@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"net"
 	"sort"
 	"strconv"
@@ -326,7 +327,11 @@ func (e *Engine) fillSlots() {
 }
 
 func (e *Engine) callBack(q *upEntry) {
-	c, err := net.DialTimeout("tcp", net.JoinHostPort(q.ip, strconv.Itoa(q.port)), connectTimeout)
+	var c net.Conn
+	err := errors.New("blocked by the IP filter")
+	if !e.blocked(q.ip) {
+		c, err = net.DialTimeout("tcp", net.JoinHostPort(q.ip, strconv.Itoa(q.port)), connectTimeout)
+	}
 	if err != nil {
 		e.mu.Lock()
 		q.dialing, q.port = false, 0 // unreachable: it keeps its place and is served when it asks again

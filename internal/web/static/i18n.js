@@ -47,6 +47,9 @@ en: {
   method: "Where", m_auto: "Server and Kad", m_server: "Server only", type: "Type", min_size: "Min size (MB)", max_size: "Max size (MB)", min_sources: "Min sources", extension: "Extension",
   k_any: "Any", k_video: "Video", k_audio: "Audio", k_image: "Image", k_document: "Document", k_program: "Program", k_archive: "Archive", k_iso: "Disc image",
   rs_downloading: "downloading", rs_shared: "already shared", hidden_n: "{0} left out by the filters", filter_results: "Filter these results", close: "Close", network: "Network", queue_rank: "Queue",
+  ipfilter: "IP filter", ipf_enabled: "Refuse connections with the addresses in the list", ipf_url: "Address of the list (ipfilter.dat or PeerGuardian text, also zipped)", ipf_level: "Block ranges with a level below", ipf_days: "Update every (days)",
+  ipf_state: "{0} ranges in force · {1} connections refused since start · list of {2}", ipf_empty: "No list loaded yet. KMule downloads it a few seconds after the start.", ipf_empty_short: "no list", ipf_updating: "updating",
+  ipf_error: "The last update failed: {0}", ipf_update: "Update now", ipf_started: "Update started", ipf_ranges: "{0} ranges", ipf_blocked: "{0} refused",
 },
 it: {
   overview: "Panoramica", downloads: "Download", transfers: "Trasferimenti", search: "Ricerca", sharing: "Condivisione", settings: "Impostazioni", log: "Registro",
@@ -95,5 +98,8 @@ it: {
   method: "Dove", m_auto: "Server e Kad", m_server: "Solo server", type: "Tipo", min_size: "Dim. minima (MB)", max_size: "Dim. massima (MB)", min_sources: "Fonti minime", extension: "Estensione",
   k_any: "Qualsiasi", k_video: "Video", k_audio: "Audio", k_image: "Immagine", k_document: "Documento", k_program: "Programma", k_archive: "Archivio", k_iso: "Immagine disco",
   rs_downloading: "in download", rs_shared: "già condiviso", hidden_n: "{0} esclusi dai filtri", filter_results: "Filtra questi risultati", close: "Chiudi", network: "Rete", queue_rank: "Coda",
+  ipfilter: "Filtro IP", ipf_enabled: "Rifiuta le connessioni con gli indirizzi della lista", ipf_url: "Indirizzo della lista (ipfilter.dat o testo PeerGuardian, anche zippata)", ipf_level: "Blocca gli intervalli con livello inferiore a", ipf_days: "Aggiorna ogni (giorni)",
+  ipf_state: "{0} intervalli in vigore · {1} connessioni rifiutate dall'avvio · lista del {2}", ipf_empty: "Nessuna lista caricata. KMule la scarica pochi secondi dopo l'avvio.", ipf_empty_short: "nessuna lista", ipf_updating: "in aggiornamento",
+  ipf_error: "L'ultimo aggiornamento non è riuscito: {0}", ipf_update: "Aggiorna ora", ipf_started: "Aggiornamento avviato", ipf_ranges: "{0} intervalli", ipf_blocked: "{0} rifiutate",
 },
 };

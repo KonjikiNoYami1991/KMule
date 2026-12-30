@@ -144,6 +144,10 @@ func (s *Server) Handler() http.Handler {
 		s.eng.CloseSearch(id)
 		reply(w, nil)
 	})
+	a("POST /api/ipfilter/update", func(w http.ResponseWriter, r *http.Request) {
+		go s.eng.UpdateIPFilter() // the list is large; the page follows the progress in the overview
+		reply(w, nil)
+	})
 	a("GET /api/transfers", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Transfers()) })
 	a("GET /api/downloads/{hash}", func(w http.ResponseWriter, r *http.Request) {
 		h, err := ed2k.ParseHash(r.PathValue("hash"))

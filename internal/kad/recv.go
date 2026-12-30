@@ -26,6 +26,9 @@ func (n *Node) readLoop() {
 			continue
 		}
 		addr.IP = ip
+		if n.cfg.Blocked != nil && n.cfg.Blocked(ip) {
+			continue
+		}
 		n.mu.Lock()
 		n.flood[ip.String()]++
 		tooMany := n.flood[ip.String()] > floodLimit

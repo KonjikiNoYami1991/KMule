@@ -119,6 +119,10 @@ func (e *Engine) runServer(addr string) {
 	e.mu.Lock()
 	e.srvState.Trying = addr
 	e.mu.Unlock()
+	if e.blocked(addr) {
+		e.Logf("server %s is blocked by the IP filter", addr)
+		return
+	}
 	c, err := net.DialTimeout("tcp", addr, connectTimeout)
 	if err != nil {
 		return
@@ -388,7 +392,7 @@ func (e *Engine) answerCallback(addr string, crypt byte, hash ed2k.Hash) {
 	mode := e.obfModeLocked()
 	e.mu.Unlock()
 	obf := wantObfuscation(mode, crypt, hash)
-	if busy || (!obf && mode == obfRequired) {
+	if busy || (!obf && mode == obfRequired) || e.blocked(addr) {
 		return
 	}
 	c, err := net.DialTimeout("tcp", addr, connectTimeout)

@@ -715,6 +715,9 @@ func (e *Engine) addSource(d *Download, addr string, lowID uint32, origin string
 		if !e.set.AllowLAN && (ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast()) {
 			return
 		}
+		if e.ipf.Blocked(ip) {
+			return
+		}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -792,7 +795,11 @@ func (e *Engine) dialSource(d *Download, s *source) {
 		delete(e.busyAddrs, s.addr)
 		e.mu.Unlock()
 	}()
-	c, err := net.DialTimeout("tcp", s.addr, connectTimeout)
+	var c net.Conn
+	err := errors.New("blocked by the IP filter")
+	if !e.blocked(s.addr) {
+		c, err = net.DialTimeout("tcp", s.addr, connectTimeout)
+	}
 	if err != nil {
 		d.mu.Lock()
 		s.busy, s.state, s.nextTry = false, srcFailed, time.Now().Add(retryInterval)

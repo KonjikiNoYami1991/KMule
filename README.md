@@ -143,6 +143,11 @@ being silently empty.
 - **Search**: several searches side by side in tabs, on the server, on Kad or on
   both; filters for type, size, sources and extension; files already shared or
   being downloaded are marked.
+- **IP filter**: KMule refuses connections, sources, servers and Kad contacts
+  whose address is in a block list. The list (eMule's `ipfilter.dat` or the
+  PeerGuardian text format, also zipped) is downloaded from
+  `https://upd.emule-security.org/ipfilter.zip` and refreshed every seven days;
+  the address, the level and the interval are in Settings.
 - Every table sorts by its columns. Long tables draw only the rows on screen, and
   the page receives only the downloads that changed, so thousands of downloads do
   not slow the page down. The engine never waits for the interface: they are
@@ -150,7 +155,7 @@ being silently empty.
 
 ## Planned next
 
-In this order: an IP filter with automatic updates; VPN support from an exported
+In this order: VPN support from an exported
 `.ovpn` file and credentials, with all traffic stopped when the tunnel drops, good
 behaviour with a Low ID, and a choice of DNS server (for Pi-hole or AdGuard Home);
 the rest of stage 2; then stage 3, with protection based on what a client does
@@ -331,6 +336,11 @@ Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
 - **Ricerca**: più ricerche affiancate in schede, sul server, su Kad o su
   entrambi; filtri per tipo, dimensione, fonti ed estensione; i file già
   condivisi o in download sono segnalati.
+- **Filtro IP**: KMule rifiuta connessioni, fonti, server e contatti Kad il cui
+  indirizzo è in una lista di blocco. La lista (`ipfilter.dat` di eMule o il
+  formato testo PeerGuardian, anche zippata) viene scaricata da
+  `https://upd.emule-security.org/ipfilter.zip` e aggiornata ogni sette giorni;
+  indirizzo, livello e intervallo sono nelle Impostazioni.
 - Ogni tabella si ordina per colonna. Le tabelle lunghe disegnano solo le righe a
   schermo e la pagina riceve solo i download cambiati, quindi migliaia di
   download non la rallentano. Il motore non aspetta mai l'interfaccia: sono
@@ -338,7 +348,7 @@ Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
 
 ## Prossimi passi
 
-In quest'ordine: filtro IP con aggiornamento automatico; supporto VPN da file
+In quest'ordine: supporto VPN da file
 `.ovpn` esportato e credenziali, con tutto il traffico fermato se il tunnel cade,
 buon funzionamento con ID basso e scelta del server DNS (per Pi-hole o AdGuard
 Home); il resto della tappa 2; poi la tappa 3, con una protezione basata su ciò

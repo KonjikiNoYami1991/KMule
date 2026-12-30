@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"kmule/internal/ed2k"
+	"kmule/internal/ipfilter"
 	"kmule/internal/kad"
 )
 
@@ -47,6 +48,10 @@ type Settings struct {
 	KadDisabled   bool      `json:"kad_disabled"`
 	NodesURL      string    `json:"nodes_dat_url"`
 	KadNodes      []string  `json:"kad_nodes"` // "host:port" of Kad nodes to start from
+	IPFilterOff   bool      `json:"ipfilter_off"`
+	IPFilterURL   string    `json:"ipfilter_url"`
+	IPFilterLevel int       `json:"ipfilter_level"` // ranges below this level are blocked; eMule uses 127
+	IPFilterDays  int       `json:"ipfilter_days"`  // days between updates of the list
 	UserHash      ed2k.Hash `json:"user_hash"`
 }
 
@@ -74,12 +79,18 @@ type Engine struct {
 	callbacks map[uint32]ed2k.Hash
 	busyAddrs map[string]bool
 
-	srv        *serverConn
-	kad        *kad.Node
-	srvState   ServerState
-	search     *Search // the search whose answers the server is sending
-	searches   []*Search
-	srvAsked   []*Search // sent to the server and not answered yet, oldest first
+	srv      *serverConn
+	kad      *kad.Node
+	srvState ServerState
+	search   *Search // the search whose answers the server is sending
+	searches []*Search
+	srvAsked []*Search // sent to the server and not answered yet, oldest first
+
+	ipf        *ipfilter.Filter
+	ipRanges   []ipfilter.Range
+	ipUpdated  time.Time
+	ipUpdating bool
+	ipError    string
 	searchSeq  int
 	ln         net.Listener
 	logLines   []string
@@ -94,7 +105,7 @@ func Open(dataDir string) (*Engine, error) {
 		dataDir: dataDir, downloads: map[ed2k.Hash]*Download{}, shared: map[ed2k.Hash]*SharedFile{},
 		known: map[string]knownFile{}, peers: map[*peer]struct{}{}, upActive: map[*peer]*upSession{},
 		callbacks: map[uint32]ed2k.Hash{}, busyAddrs: map[string]bool{}, rescan: make(chan struct{}, 1), stop: make(chan struct{}),
-		changedSrv: make(chan struct{}, 1), started: time.Now(), limiter: &limiter{},
+		changedSrv: make(chan struct{}, 1), started: time.Now(), limiter: &limiter{}, ipf: &ipfilter.Filter{},
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, err
@@ -120,6 +131,7 @@ func Open(dataDir string) (*Engine, error) {
 		json.Unmarshal(b, &e.known)
 	}
 	e.set.Obfuscation = e.obfModeLocked()
+	e.ipfilterDefaultsLocked()
 	e.limiter.set(e.set.UploadLimitKB)
 	return e, e.saveSettings()
 }
@@ -196,6 +208,7 @@ func (e *Engine) Start() error {
 	go e.shareLoop()
 	go e.serverLoop()
 	go e.tickLoop()
+	go e.ipfilterLoop()
 	e.startKad()
 	return nil
 }
@@ -228,7 +241,7 @@ func (e *Engine) acceptLoop() {
 		e.mu.Lock()
 		tooMany := len(e.peers) >= maxPeers
 		e.mu.Unlock()
-		if tooMany {
+		if tooMany || e.blocked(c.RemoteAddr().String()) {
 			c.Close()
 			continue
 		}
@@ -572,24 +585,25 @@ func reason(i DownloadInfo, online bool) string {
 
 // Overview is the status summary.
 type Overview struct {
-	Version       string      `json:"version"`
-	Server        ServerState `json:"server"`
-	Kad           kad.Status  `json:"kad"`
-	TCPPort       int         `json:"tcp_port"`
-	DownloadSpeed int64       `json:"download_speed"`
-	UploadSpeed   int64       `json:"upload_speed"`
-	Uploaded      int64       `json:"uploaded"`
-	Downloads     int         `json:"downloads"`
-	SharedFiles   int         `json:"shared_files"`
-	Peers         int         `json:"peers"`
-	UploadSlots   int         `json:"upload_slots"`
-	UploadActive  int         `json:"upload_active"`
-	UploadQueue   int         `json:"upload_queue"`
-	Scanning      bool        `json:"scanning"`
-	TempFree      int64       `json:"temp_free"`
-	IncomingFree  int64       `json:"incoming_free"`
-	TempOK        bool        `json:"temp_ok"`
-	IncomingOK    bool        `json:"incoming_ok"`
+	Version       string         `json:"version"`
+	Server        ServerState    `json:"server"`
+	Kad           kad.Status     `json:"kad"`
+	TCPPort       int            `json:"tcp_port"`
+	DownloadSpeed int64          `json:"download_speed"`
+	UploadSpeed   int64          `json:"upload_speed"`
+	Uploaded      int64          `json:"uploaded"`
+	Downloads     int            `json:"downloads"`
+	SharedFiles   int            `json:"shared_files"`
+	Peers         int            `json:"peers"`
+	UploadSlots   int            `json:"upload_slots"`
+	UploadActive  int            `json:"upload_active"`
+	UploadQueue   int            `json:"upload_queue"`
+	Scanning      bool           `json:"scanning"`
+	TempFree      int64          `json:"temp_free"`
+	IncomingFree  int64          `json:"incoming_free"`
+	TempOK        bool           `json:"temp_ok"`
+	IncomingOK    bool           `json:"incoming_ok"`
+	IPFilter      IPFilterStatus `json:"ipfilter"`
 }
 
 // Overview returns the status summary.
@@ -608,6 +622,7 @@ func (e *Engine) Overview() Overview {
 	o.Kad = e.KadStatus()
 	o.TempFree, o.TempOK = freeSpace(temp), writable(temp)
 	o.IncomingFree, o.IncomingOK = freeSpace(incoming), writable(incoming)
+	o.IPFilter = e.IPFilter()
 	return o
 }
 
@@ -647,12 +662,27 @@ func (e *Engine) UpdateSettings(change func(*Settings)) error {
 		return errors.New("port must be 1-65535, upload slots 1-100, upload limit 0 or more")
 	}
 	e.set.Obfuscation = e.obfModeLocked()
+	e.ipfilterDefaultsLocked()
 	e.limiter.set(e.set.UploadLimitKB)
 	err := e.saveSettings()
 	e.mu.Unlock()
+	e.applyIPFilter()
 	select {
 	case e.rescan <- struct{}{}:
 	default:
 	}
 	return err
+}
+
+// ipfilterDefaultsLocked fills in the IP filter settings that are not set.
+func (e *Engine) ipfilterDefaultsLocked() {
+	if e.set.IPFilterURL == "" {
+		e.set.IPFilterURL = defaultIPFilterURL
+	}
+	if e.set.IPFilterLevel < 1 || e.set.IPFilterLevel > 255 {
+		e.set.IPFilterLevel = 127
+	}
+	if e.set.IPFilterDays < 1 || e.set.IPFilterDays > 365 {
+		e.set.IPFilterDays = 7
+	}
 }

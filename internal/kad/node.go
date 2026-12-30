@@ -34,6 +34,7 @@ type Config struct {
 	Logf     func(string, ...any)
 	Debug    bool
 	Probe    func(addr string) bool // can a TCP connection be opened to addr?
+	Blocked  func(ip net.IP) bool   // the IP filter, or nil
 	StateDir string
 }
 
@@ -221,7 +222,7 @@ func (n *Node) goodIP(ip net.IP) bool {
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
 		return n.cfg.AllowLAN
 	}
-	return true
+	return n.cfg.Blocked == nil || !n.cfg.Blocked(ip)
 }
 
 func subnetOf(ip net.IP) string { return string(ip[:3]) }

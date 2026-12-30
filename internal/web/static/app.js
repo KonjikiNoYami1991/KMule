@@ -258,6 +258,7 @@ const VIEWS = {
       card(t("upload"), rate(ov.upload_speed), t("total_uploaded", bytes(ov.uploaded))),
       card(t("upload_slots"), ov.upload_active + " / " + ov.upload_slots, t("in_queue", ov.upload_queue)),
       card(t("sharing"), ov.shared_files, ov.scanning ? t("scanning") : t("peers") + ": " + ov.peers),
+      card(t("ipfilter"), !ov.ipfilter.enabled ? t("kad_off") : ov.ipfilter.updating ? t("ipf_updating") : ov.ipfilter.ranges ? t("ipf_ranges", ov.ipfilter.ranges.toLocaleString(lang)) : t("ipf_empty_short"), ov.ipfilter.enabled ? t("ipf_blocked", ov.ipfilter.blocked.toLocaleString(lang)) : ""),
       card(t("free_space"), bytes(ov.incoming_free), t("temp") + ": " + bytes(ov.temp_free))));
   },
 
@@ -470,6 +471,7 @@ const VIEWS = {
         upload_limit_kb: Number(g("limit", s.upload_limit_kb)), temp_dir: g("temp", s.temp_dir), incoming_dir: g("incoming", s.incoming_dir),
         server_met_url: g("met", s.server_met_url), allow_lan: g("lan", s.allow_lan), obfuscation: g("obf", s.obfuscation),
         udp_port: Number(g("udp", s.udp_port)), kad_disabled: !g("kad", !s.kad_disabled), nodes_dat_url: g("nodes", s.nodes_dat_url),
+        ipfilter_off: !g("ipf", !s.ipfilter_off), ipfilter_url: g("ipfurl", s.ipfilter_url), ipfilter_level: Number(g("ipflevel", s.ipfilter_level)), ipfilter_days: Number(g("ipfdays", s.ipfilter_days)),
         kad_nodes: String(g("kadnodes", (s.kad_nodes || []).join("\n"))).split(/\s+/).filter(Boolean),
         servers: String(g("servers", (s.servers || []).join("\n"))).split(/\s+/).filter(Boolean),
       });
@@ -482,6 +484,7 @@ const VIEWS = {
       clearDraft("pw-"); toast(t("password_changed")); render();
     });
     const panel = (title, ...kids) => h("div", { class: "panel" }, h("header", {}, title), h("div", { class: "body" }, kids));
+    const ipf = state.ov && state.ov.ipfilter;
     return h("div", {},
       panel(t("s_network"), h("div", { class: "form2" }, f("nick", t("nick"), "text", s.nick), f("port", t("tcp_port"), "number", s.tcp_port, { min: 1, max: 65535 })),
         h("div", { class: "form2" }, h("div", {}, h("label", { for: "set-obf" }, t("obfuscation")), choice("set-obf", s.obfuscation, [["on", t("obf_on")], ["required", t("obf_required")], ["off", t("obf_off")]]), h("div", { class: "hint" }, t("obf_hint")))),
@@ -492,6 +495,13 @@ const VIEWS = {
       panel("Kad", h("label", { class: "check" }, field("set-kad", "checkbox", !s.kad_disabled), t("kad_enabled")),
         h("div", { class: "form2" }, f("udp", t("udp_port"), "number", s.udp_port, { min: 1, max: 65535 }), f("nodes", t("nodes_dat"), "text", s.nodes_dat_url)),
         f("kadnodes", t("kad_nodes"), "textarea", (s.kad_nodes || []).join("\n"))),
+      panel(t("ipfilter"), h("label", { class: "check" }, field("set-ipf", "checkbox", !s.ipfilter_off), t("ipf_enabled")),
+        f("ipfurl", t("ipf_url"), "text", s.ipfilter_url),
+        h("div", { class: "form2" }, f("ipflevel", t("ipf_level"), "number", s.ipfilter_level, { min: 1, max: 255 }), f("ipfdays", t("ipf_days"), "number", s.ipfilter_days, { min: 1, max: 365 })),
+        ipf ? h("div", { class: "row" }, h("span", { class: "hint grow" },
+          ipf.updating ? t("ipf_updating") : ipf.ranges ? t("ipf_state", ipf.ranges.toLocaleString(lang), ipf.blocked.toLocaleString(lang), new Date(ipf.updated).toLocaleString(lang)) : t("ipf_empty"),
+          ipf.error ? h("div", { class: "why stop" }, t("ipf_error", ipf.error)) : null),
+          h("button", { class: "btn small", disabled: ipf.updating, onclick: guard(async () => { await api("POST", "ipfilter/update"); toast(t("ipf_started")); refresh(); }) }, t("ipf_update"))) : null),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),
       panel(t("change_password"), h("div", { class: "form2" },
         h("div", {}, h("label", { for: "pw-old" }, t("password_old")), field("pw-old", "password", "", { autocomplete: "current-password" })),

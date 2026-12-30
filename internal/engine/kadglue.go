@@ -34,6 +34,7 @@ func (e *Engine) startKad() {
 		UserHash: set.UserHash, TCPPort: set.TCPPort, UDPPort: set.UDPPort, AllowLAN: set.AllowLAN,
 		Crypt: func() byte { return ownCryptOptions(e.obfMode()) },
 		Logf:  e.Logf, Debug: os.Getenv("KMULE_DEBUG") != "", StateDir: e.dataDir,
+		Blocked: e.ipf.Blocked,
 		Probe: func(addr string) bool {
 			c, err := net.DialTimeout("tcp", addr, 8*time.Second)
 			if err != nil {

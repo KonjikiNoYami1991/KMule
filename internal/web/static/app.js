@@ -113,7 +113,7 @@ function render() {
   const seg = (label, kind, value) => h("span", { class: "seg" }, h("b", {}, label), kind ? h("i", { class: "dot " + kind }) : null, value);
   const kad = ov ? ov.kad : null;
   const top = h("div", { class: "top" }, h("h1", {}, t(state.tab === "downloads" ? "transfers" : state.tab)), !ov ? null : h("div", { class: "statusbar" },
-    srv.connected ? seg("eD2K", srv.high_id ? "ok" : "warn", (srv.name || srv.address) + " · " + (srv.high_id ? t("high_id") : t("low_id")))
+    srv.connected ? seg("eD2K", srv.high_id ? "ok" : "warn", (srv.name || srv.address) + " · " + (srv.high_id ? t("high_id") : t("low_id")) + (srv.obfuscated ? " · " + t("obf_short") : ""))
       : seg("eD2K", "bad", srv.trying ? t("connecting_to", srv.trying) : t("offline")),
     !kad.running ? seg("Kad", "", t("kad_off")) : !kad.verified ? seg("Kad", "bad", t("kad_connecting"))
       : seg("Kad", kad.firewalled ? "warn" : "ok", (kad.firewalled ? t(kad.buddy ? "kad_buddy" : "kad_firewalled") : t("kad_open")) + " · " + t("kad_contacts", kad.verified)),

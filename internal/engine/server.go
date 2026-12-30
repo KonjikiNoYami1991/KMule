@@ -15,18 +15,19 @@ import (
 
 // ServerState is the connection to an eD2K server.
 type ServerState struct {
-	Connected bool   `json:"connected"`
-	HighID    bool   `json:"high_id"`
-	ClientID  uint32 `json:"client_id"`
-	Name      string `json:"name"`
-	Address   string `json:"address"`
-	Users     uint32 `json:"users"`
-	Files     uint32 `json:"files"`
-	Message   string `json:"message"`
-	Trying    string `json:"trying"`
-	Known     int    `json:"known_servers"`
-	ip        uint32
-	port      uint16
+	Connected  bool   `json:"connected"`
+	HighID     bool   `json:"high_id"`
+	ClientID   uint32 `json:"client_id"`
+	Name       string `json:"name"`
+	Address    string `json:"address"`
+	Obfuscated bool   `json:"obfuscated"` // the connection to the server is obfuscated
+	Users      uint32 `json:"users"`
+	Files      uint32 `json:"files"`
+	Message    string `json:"message"`
+	Trying     string `json:"trying"`
+	Known      int    `json:"known_servers"`
+	ip         uint32
+	port       uint16
 }
 
 type serverConn struct {
@@ -119,7 +120,7 @@ func (e *Engine) runServer(addr string) {
 		e.Logf("server %s is blocked by the IP filter", addr)
 		return
 	}
-	c, err := e.dial(addr, connectTimeout)
+	c, obfuscated, err := e.dialServer(addr)
 	if err != nil {
 		return
 	}
@@ -185,6 +186,11 @@ func (e *Engine) runServer(addr string) {
 				return
 			}
 			s.flags = r.U32() // absent on very old servers: reads as 0
+			if r.Len() >= 12 {
+				r.U32() // its main port
+				r.U32() // our address as it sees it
+				e.noteObfPort(addr, uint16(r.U32()))
+			}
 			loggedIn = true
 			host, _, _ := net.SplitHostPort(addr)
 			ip := net.ParseIP(host).To4()
@@ -192,6 +198,7 @@ func (e *Engine) runServer(addr string) {
 			e.srv = s
 			st := &e.srvState
 			st.Connected, st.ClientID, st.HighID, st.Address, st.Trying = true, id, id >= 1<<24, addr, ""
+			st.Obfuscated = obfuscated
 			if ip != nil {
 				st.ip = uint32(ip[0]) | uint32(ip[1])<<8 | uint32(ip[2])<<16 | uint32(ip[3])<<24
 			}

@@ -6,7 +6,11 @@ package main
 
 import (
 	"bufio"
+	"crypto/rand"
+	"crypto/rc4"
+	"encoding/binary"
 	"flag"
+	"io"
 	"log"
 	"net"
 	"strconv"
@@ -15,6 +19,7 @@ import (
 	"time"
 
 	"kmule/internal/ed2k"
+	"kmule/internal/engine"
 )
 
 type client struct {
@@ -39,6 +44,7 @@ var (
 	lowIDs  = map[uint32]net.Conn{}
 	nextLow = uint32(1000)
 	writeMu sync.Mutex
+	tcpPort int
 )
 
 func main() {
@@ -49,7 +55,10 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("test server listening on %s", *listen)
+	_, portStr, _ := net.SplitHostPort(*listen)
+	tcpPort, _ = strconv.Atoi(portStr)
 	go serveUDP(*listen)
+	go serveObfuscated()
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -117,6 +126,9 @@ func serve(c net.Conn) {
 			w.Reset()
 			w.U32(me.id)
 			w.U32(0x0001 | 0x0008 | 0x0010 | 0x0100 | 0x0400)
+			w.U32(uint32(tcpPort))
+			w.U32(me.id) // the client's address as the server sees it
+			w.U32(uint32(tcpPort + 2))
 			send(c, ed2k.OpIDChange, w.Bytes())
 			w.Reset()
 			mu.Lock()
@@ -291,7 +303,11 @@ func serveUDP(listen string) {
 			w.U32(1000)
 			w.U32(5000)
 			w.U32(10000)
-			w.U32(0x01 | 0x02 | 0x08 | 0x10 | 0x20 | 0x100) // several files per request, new search, new tags, unicode, sizes, large files
+			w.U32(0x01 | 0x02 | 0x08 | 0x10 | 0x20 | 0x100 | 0x400) // several files per request, new search, new tags, unicode, sizes, large files, obfuscated TCP
+			w.U32(0)                                                // Low ID users
+			w.U16(0)                                                // no obfuscated UDP
+			w.U16(uint16(tcpPort + 2))                              // the obfuscated TCP port
+			w.U32(0)                                                // UDP key
 			add(0x97, w.Bytes())
 		case 0x9A, 0x94: // sources for one or more files
 			for r.Len() >= 16 {
@@ -352,5 +368,74 @@ func serveUDP(listen string) {
 		if len(out) > 0 {
 			conn.WriteToUDP(out, addr)
 		}
+	}
+}
+
+// rc4Conn is a connection whose two directions are RC4 streams.
+type rc4Conn struct {
+	net.Conn
+	in, out *rc4.Cipher
+}
+
+func (c *rc4Conn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	c.in.XORKeyStream(b[:n], b[:n])
+	return n, err
+}
+
+func (c *rc4Conn) Write(b []byte) (int, error) {
+	buf := make([]byte, len(b))
+	c.out.XORKeyStream(buf, b)
+	return c.Conn.Write(buf)
+}
+
+// serveObfuscated takes obfuscated connections on the TCP port plus two:
+// the server's side of the key exchange, then the usual protocol.
+func serveObfuscated() {
+	ln, err := net.Listen("tcp", ":"+strconv.Itoa(tcpPort+2))
+	if err != nil {
+		log.Printf("no obfuscated port: %v", err)
+		return
+	}
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			c.SetDeadline(time.Now().Add(20 * time.Second))
+			head := make([]byte, 1+96+1) // marker, the client's key exchange value, padding length
+			if _, err := io.ReadFull(c, head); err != nil {
+				c.Close()
+				return
+			}
+			if _, err := io.CopyN(io.Discard, c, int64(head[97])); err != nil {
+				c.Close()
+				return
+			}
+			dh := engine.NewDHExchange()
+			secret := dh.Secret(head[1:97])
+			if secret == nil {
+				c.Close()
+				return
+			}
+			oc := &rc4Conn{Conn: c, in: engine.ServerStreamKey(secret, 34), out: engine.ServerStreamKey(secret, 203)}
+			c.Write(dh.Public)
+			msg := binary.LittleEndian.AppendUint32(nil, 0x835E6FC4)
+			pad := make([]byte, 5)
+			rand.Read(pad)
+			msg = append(msg, 0, 0, byte(len(pad))) // methods supported, preferred, padding length
+			oc.Write(append(msg, pad...))
+			var ans [6]byte // magic, method selected, padding length
+			if _, err := io.ReadFull(oc, ans[:]); err != nil || binary.LittleEndian.Uint32(ans[:4]) != 0x835E6FC4 {
+				log.Printf("obfuscated connection from %s: handshake failed", c.RemoteAddr())
+				c.Close()
+				return
+			}
+			io.CopyN(io.Discard, oc, int64(ans[5]))
+			c.SetDeadline(time.Time{})
+			log.Printf("obfuscated connection from %s", c.RemoteAddr())
+			serve(oc)
+		}()
 	}
 }

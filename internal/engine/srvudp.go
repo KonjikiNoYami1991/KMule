@@ -152,19 +152,12 @@ func (e *Engine) srvUDPLoop() {
 		for _, s := range servers {
 			if time.Since(s.statAsked) > srvStatEvery {
 				stat = s
-				var b [2]byte
-				rand.Read(b[:])
-				s.challenge = 0x55AA0000 | uint32(binary.LittleEndian.Uint16(b[:]))
-				s.statAsked = time.Now()
-				s.unanswered++
 				break
 			}
 		}
 		u.mu.Unlock()
 		if stat != nil {
-			var w ed2k.Writer
-			w.U32(stat.challenge)
-			e.srvUDPSend(stat, opGlobServStatReq, w.Bytes())
+			e.srvUDPStat(stat)
 			continue
 		}
 		// Source requests.
@@ -209,6 +202,24 @@ func (e *Engine) srvUDPLoop() {
 			e.srvUDPSend(s, op, data)
 		}
 	}
+}
+
+// srvUDPStat asks a server for its status: users, files, what it can do.
+func (e *Engine) srvUDPStat(s *udpServer) {
+	if e.sudp.conn == nil {
+		return
+	}
+	var b [2]byte
+	rand.Read(b[:])
+	e.sudp.mu.Lock()
+	s.challenge = 0x55AA0000 | uint32(binary.LittleEndian.Uint16(b[:]))
+	s.statAsked = time.Now()
+	s.unanswered++
+	challenge := s.challenge
+	e.sudp.mu.Unlock()
+	var w ed2k.Writer
+	w.U32(challenge)
+	e.srvUDPSend(s, opGlobServStatReq, w.Bytes())
 }
 
 // srvUDPWanted lists the downloads that could use more sources.
@@ -318,8 +329,8 @@ func (e *Engine) onServerStat(s *udpServer, r *ed2k.Reader) {
 	}
 	u := &e.sudp
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	if challenge != s.challenge {
+		u.mu.Unlock()
 		return
 	}
 	s.unanswered = 0
@@ -330,6 +341,15 @@ func (e *Engine) onServerStat(s *udpServer, r *ed2k.Reader) {
 		r.U32() // hard file limit
 		s.flags = r.U32()
 	}
+	obf := uint16(0)
+	if r.Len() >= 8 {
+		r.U32() // Low ID users
+		r.U16() // UDP obfuscation port
+		obf = r.U16()
+	}
+	addr := s.addr
+	u.mu.Unlock()
+	e.noteObfPort(addr, obf)
 }
 
 // onGlobalSources reads one or more source lists. A server may put

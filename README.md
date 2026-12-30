@@ -93,7 +93,7 @@ changed. Go, standard library only.
 | Stage | Content | State |
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
-| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), UDP re-ask (**done**), compressed blocks (**done**), AICH, obfuscation toward the server | in progress |
+| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), UDP re-ask (**done**), compressed blocks (**done**), obfuscation toward the server (**done**), AICH | in progress |
 | 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
@@ -138,6 +138,8 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   rank back;
 - compressed blocks: a 25 MB text file went from KMule to KMule and from KMule
   to aMule as 10.9 MB on the wire (both checked by SHA-256);
+- obfuscated connection to the server: login, search and sources over the
+  key exchange and the encrypted stream, against the test server;
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
@@ -147,8 +149,10 @@ and the Proxmox script on a real host.
 
 Known limits, which matter on the real network:
 
-- Obfuscation covers the connections between clients and Kad. The connection to
-  the server is still plain.
+- Obfuscation covers the connections between clients, Kad and the connection
+  to the server (when the server has an obfuscation port). The UDP requests to
+  the other servers are still plain. The server side was only tried against
+  KMule's own test server.
 - Kad reaches sources with an open port and firewalled sources that have a
   buddy. It does not do the direct UDP callback (source type 6) and has no UDP
   firewall test of its own, so a firewalled KMule always goes through a buddy.
@@ -333,7 +337,7 @@ kept in a file readable only by KMule's user and root, not encrypted.
 
 ## Planned next
 
-The rest of stage 2 (AICH, obfuscation toward the server); then stage 3, with protection based on what a client
+AICH, the last piece of stage 2; then stage 3, with protection based on what a client
 does rather than on its name.
 
 ## Development
@@ -438,7 +442,7 @@ standard.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
-| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), richiesta UDP alle code (**fatto**), blocchi compressi (**fatto**), AICH, offuscamento verso il server | in corso |
+| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), richiesta UDP alle code (**fatto**), blocchi compressi (**fatto**), offuscamento verso il server (**fatto**), AICH | in corso |
 | 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
@@ -488,6 +492,8 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   connessione TCP, e ha ricevuto la sua posizione;
 - blocchi compressi: un file di testo da 25 MB è passato da KMule a KMule e da
   KMule ad aMule come 10,9 MB sulla rete (entrambi controllati con SHA-256);
+- connessione offuscata al server: accesso, ricerca e fonti attraverso lo
+  scambio di chiavi e il flusso cifrato, con il server di prova;
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
@@ -497,8 +503,10 @@ e lo script Proxmox su un host vero.
 
 Limiti noti, che sulla rete vera contano:
 
-- L'offuscamento copre le connessioni tra client e Kad. La connessione al server
-  è ancora in chiaro.
+- L'offuscamento copre le connessioni tra client, Kad e la connessione al
+  server (quando il server ha una porta per l'offuscamento). Le richieste UDP
+  agli altri server sono ancora in chiaro. Il lato server è stato provato solo
+  con il server di prova di KMule.
 - Kad raggiunge le fonti con la porta aperta e quelle dietro firewall che hanno
   un buddy. Non fa la callback diretta via UDP (fonti di tipo 6) e non ha una
   sua prova del firewall UDP, quindi un KMule dietro firewall passa sempre da un
@@ -690,7 +698,7 @@ root, non cifrato.
 
 ## Prossimi passi
 
-Il resto della tappa 2 (AICH, offuscamento verso il server); poi la tappa 3, con una protezione basata su ciò che un
+AICH, l'ultimo pezzo della tappa 2; poi la tappa 3, con una protezione basata su ciò che un
 client fa e non sul suo nome.
 
 ## Sviluppo

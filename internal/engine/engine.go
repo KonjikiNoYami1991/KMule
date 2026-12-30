@@ -89,7 +89,8 @@ type Engine struct {
 	srvState ServerState
 	srvList  []string // the servers known, as the server loop last saw them
 	sudp     srvUDP
-	search   *Search // the search whose answers the server is sending
+	srvObf   map[string]uint16 // obfuscation port of each server that told us, 0 for none
+	search   *Search           // the search whose answers the server is sending
 	searches []*Search
 	srvAsked []*Search // sent to the server and not answered yet, oldest first
 

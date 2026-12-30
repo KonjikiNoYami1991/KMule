@@ -7,7 +7,31 @@ const TEXTS = { en: {} };
 let LANGS = [{ code: "en", name: "English" }];
 const RTL = ["ar", "he", "fa", "ur"];
 let lang = "en";
-const t = (key, ...args) => ((TEXTS[lang] || {})[key] || TEXTS.en[key] || key).replace(/\{(\d)\}/g, (_, i) => args[i]);
+// Plural rules follow the language a text is written in. European
+// Portuguese, which the pt file is written in, counts zero as plural.
+const PLURAL_LOCALE = { pt: "pt-PT" };
+const pluralRules = {};
+function pluralOf(code, n) {
+  try { return (pluralRules[code] = pluralRules[code] || new Intl.PluralRules(PLURAL_LOCALE[code] || code)).select(n); } catch (_) { return "other"; }
+}
+// t returns a text with its {0}, {1}… filled in. A number is written the
+// way the language writes numbers. {0|one:file|other:files} picks a form
+// by the plural class of that number in the text's language (zero, one,
+// two, few, many, other; "other" is used for a missing class), and # inside
+// a form stands for the number.
+function t(key, ...args) {
+  let code = lang, text = (TEXTS[lang] || {})[key];
+  if (!text) { code = "en"; text = TEXTS.en[key]; }
+  if (!text) return key;
+  const show = (v) => typeof v === "number" ? v.toLocaleString(lang) : v;
+  return text.replace(/\{(\d)(?:\|([^{}]*))?\}/g, (_, i, forms) => {
+    if (forms === undefined) return show(args[i]);
+    const n = Number(args[i]), found = {};
+    for (const f of forms.split("|")) { const c = f.indexOf(":"); found[f.slice(0, c)] = f.slice(c + 1); }
+    const form = found[pluralOf(code, n)];
+    return (form !== undefined ? form : found.other || "").replace(/#/g, show(args[i]));
+  });
+}
 
 async function loadLang(code) {
   if (!TEXTS[code] || code === "en" && !Object.keys(TEXTS.en).length) {

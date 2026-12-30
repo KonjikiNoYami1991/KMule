@@ -28,11 +28,48 @@ func TestLanguages(t *testing.T) {
 	read("index.json", &index)
 	en := map[string]string{}
 	read("en.json", &en)
-	holes := regexp.MustCompile(`\{\d\}`)
+	// A placeholder is {0} or a choice of plural forms, {0|one:…|other:…}.
+	holes := regexp.MustCompile(`\{(\d)(?:\|([^{}]*))?\}`)
+	classes := map[string]bool{"zero": true, "one": true, "two": true, "few": true, "many": true, "other": true}
 	set := func(s string) string {
-		found := holes.FindAllString(s, -1)
+		seen := map[string]bool{}
+		for _, m := range holes.FindAllStringSubmatch(s, -1) {
+			seen[m[1]] = true
+		}
+		found := make([]string, 0, len(seen))
+		for n := range seen {
+			found = append(found, n)
+		}
 		sort.Strings(found)
 		return strings.Join(found, "")
+	}
+	// plurals reports what is wrong with the plural forms of a text.
+	plurals := func(s string) string {
+		for _, m := range holes.FindAllStringSubmatch(s, -1) {
+			if !strings.Contains(m[0], "|") {
+				continue
+			}
+			other := false
+			for _, form := range strings.Split(m[2], "|") {
+				class, _, ok := strings.Cut(form, ":")
+				if !ok || !classes[class] {
+					return "bad plural form " + form
+				}
+				other = other || class == "other"
+			}
+			if !other {
+				return "no form for other in " + m[0]
+			}
+		}
+		if rest := holes.ReplaceAllString(s, ""); strings.ContainsAny(rest, "{}") {
+			return "stray brace"
+		}
+		return ""
+	}
+	for key, text := range en {
+		if why := plurals(text); why != "" {
+			t.Errorf("en: %s: %s", key, why)
+		}
 	}
 	if len(index) == 0 || index[0].Code != "en" {
 		t.Fatal("index.json must start with English")
@@ -51,6 +88,8 @@ func TestLanguages(t *testing.T) {
 				missing++
 			case strings.TrimSpace(got) == "":
 				t.Errorf("%s: %s is empty", l.Code, key)
+			case plurals(got) != "":
+				t.Errorf("%s: %s: %s", l.Code, key, plurals(got))
 			case set(got) != set(ref):
 				t.Errorf("%s: %s has placeholders %q, English has %q", l.Code, key, set(got), set(ref))
 			}

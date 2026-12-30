@@ -359,7 +359,7 @@ const VIEWS = {
     const reconnect = h("button", { class: "btn small", onclick: guard(() => api("POST", "server/reconnect")) }, t("reconnect"));
     if (ov.vpn.enabled && ov.vpn.state !== "up") note("bad", t("p_vpn"), t("p_vpn_" + (ov.vpn.state === "no_helper" ? "helper" : "text")) + (ov.vpn.problem ? " " + ov.vpn.problem : ""), h("button", { class: "btn small", onclick: () => go("vpn") }, "VPN"));
     if (!srv.connected) note(ov.kad.verified ? "warn" : "bad", t("p_offline"), t("p_offline_text", srv.known_servers));
-    else if (!srv.high_id) note("warn", t("p_lowid", ov.tcp_port), t("p_lowid_text", ov.tcp_port), reconnect);
+    else if (!srv.high_id) note("warn", t("p_lowid", String(ov.tcp_port)), t("p_lowid_text", String(ov.tcp_port)), reconnect);
     const s = state.data.settings || {};
     if (!ov.temp_ok) note("bad", t("p_temp"), t("p_folder_text", s.temp_dir || t("temp")));
     if (!ov.incoming_ok) note("bad", t("p_incoming"), t("p_folder_text", s.incoming_dir || t("incoming")));
@@ -371,14 +371,14 @@ const VIEWS = {
     const card = (title, big, sub) => h("div", { class: "card" }, h("h3", {}, title), h("div", { class: "big" }, big), h("div", { class: "sub" }, sub));
     return h("div", {}, notes, h("div", { class: "grid" },
       card(t("server"), srv.connected ? (srv.high_id ? t("high_id") : t("low_id")) : t("offline"),
-        srv.connected ? (srv.name || srv.address) + " · " + t("users", srv.users.toLocaleString()) : (srv.trying ? t("connecting_to", srv.trying) : "")),
+        srv.connected ? (srv.name || srv.address) + " · " + t("users", srv.users) : (srv.trying ? t("connecting_to", srv.trying) : "")),
       card("Kad", !ov.kad.running ? t("kad_off") : !ov.kad.verified ? t("kad_connecting") : ov.kad.firewalled ? t(ov.kad.buddy ? "kad_buddy" : "kad_firewalled") : t("kad_open"),
         ov.kad.running ? t("kad_contacts", ov.kad.verified) + " · " + t("kad_indexed", ov.kad.indexed) : ""),
       card(t("download"), rate(ov.download_speed), t("files_n", ov.downloads)),
       card(t("upload"), rate(ov.upload_speed), t("total_uploaded", bytes(ov.uploaded))),
       card(t("upload_slots"), ov.upload_active + " / " + ov.upload_slots, t("in_queue", ov.upload_queue)),
       card(t("sharing"), ov.shared_files, ov.scanning ? t("scanning") : t("peers") + ": " + ov.peers),
-      card(t("ipfilter"), !ov.ipfilter.enabled ? t("kad_off") : ov.ipfilter.updating ? t("ipf_updating") : ov.ipfilter.ranges ? t("ipf_ranges", ov.ipfilter.ranges.toLocaleString(lang)) : t("ipf_empty_short"), ov.ipfilter.enabled ? t("ipf_blocked", ov.ipfilter.blocked.toLocaleString(lang)) : ""),
+      card(t("ipfilter"), !ov.ipfilter.enabled ? t("kad_off") : ov.ipfilter.updating ? t("ipf_updating") : ov.ipfilter.ranges ? t("ipf_ranges", ov.ipfilter.ranges) : t("ipf_empty_short"), ov.ipfilter.enabled ? t("ipf_blocked", ov.ipfilter.blocked) : ""),
       card(t("free_space"), bytes(ov.incoming_free), t("temp") + ": " + bytes(ov.temp_free))));
   },
 
@@ -769,7 +769,7 @@ const VIEWS = {
         f("ipfurl", t("ipf_url"), "text", s.ipfilter_url),
         h("div", { class: "form2" }, f("ipflevel", t("ipf_level"), "number", s.ipfilter_level, { min: 1, max: 255 }), f("ipfdays", t("ipf_days"), "number", s.ipfilter_days, { min: 1, max: 365 })),
         ipf ? h("div", { class: "row" }, h("span", { class: "hint grow" },
-          ipf.updating ? t("ipf_updating") : ipf.ranges ? t("ipf_state", ipf.ranges.toLocaleString(lang), ipf.blocked.toLocaleString(lang), new Date(ipf.updated).toLocaleString(lang)) : t("ipf_empty"),
+          ipf.updating ? t("ipf_updating") : ipf.ranges ? t("ipf_state", ipf.ranges, ipf.blocked, new Date(ipf.updated).toLocaleString(lang)) : t("ipf_empty"),
           ipf.error ? h("div", { class: "why stop" }, t("ipf_error", ipf.error)) : null),
           h("button", { class: "btn small", disabled: ipf.updating, onclick: guard(async () => { await api("POST", "ipfilter/update"); toast(t("ipf_started")); refresh(); }) }, t("ipf_update"))) : null),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),

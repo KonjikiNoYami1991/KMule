@@ -338,8 +338,12 @@ other eight are machine translations that no native speaker has reviewed yet**:
 expect some awkward wording, and corrections are welcome. Each language is one
 file in `internal/web/static/lang/`, listed in `index.json`; a text missing from
 a language is shown in English, and `go test ./internal/web` checks every file
-against English (unknown keys, empty texts, placeholders). Plural forms are not
-handled yet: counts use neutral wording.
+against English (unknown keys, empty texts, placeholders, plural forms). Counts
+follow each language's plural rules, as the browser knows them: a text holds its
+forms as `{0|one:file|other:files}`, with the classes the language has (Russian
+`few`, Arabic `two`, `few` and `many`). Japanese and Chinese need none; Russian
+and Arabic have forms for part of their texts, and the rest keeps a wording that
+reads the same with any number.
 
 ## VPN
 
@@ -753,8 +757,12 @@ rivisto**: aspettati qualche frase goffa, e le correzioni sono benvenute. Ogni
 lingua è un file in `internal/web/static/lang/`, elencato in `index.json`; un
 testo che manca in una lingua viene mostrato in inglese, e `go test
 ./internal/web` controlla ogni file rispetto all'inglese (chiavi sconosciute,
-testi vuoti, segnaposto). Le forme plurali non sono ancora gestite: i conteggi
-usano formule neutre.
+testi vuoti, segnaposto, forme plurali). I conteggi seguono le regole del
+plurale di ogni lingua, così come le conosce il browser: un testo tiene le sue
+forme come `{0|one:file|other:files}`, con le classi che la lingua ha (il russo
+`few`, l'arabo `two`, `few` e `many`). Giapponese e cinese non ne hanno bisogno;
+russo e arabo hanno le forme per una parte dei testi, e il resto mantiene una
+formula che si legge allo stesso modo con qualsiasi numero.
 
 ## VPN
 

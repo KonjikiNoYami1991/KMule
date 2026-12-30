@@ -179,7 +179,7 @@ func (p *peer) onSourceRequest(r *ed2k.Reader, second bool) error {
 		if n >= sxMaxSent {
 			break
 		}
-		if s.lowID != 0 || (s.state != srcTransferring && s.state != srcQueued) || s.addr == net.JoinHostPort(p.ip, strconv.Itoa(p.port)) {
+		if s.lowID != 0 || s.buddy != nil || (s.state != srcTransferring && s.state != srcQueued) || s.addr == net.JoinHostPort(p.ip, strconv.Itoa(p.port)) {
 			continue
 		}
 		id, port, ok := sxID(s.addr, version >= 3)

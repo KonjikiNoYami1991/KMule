@@ -118,6 +118,7 @@
  "kad_connecting": "connecting",
  "kad_open": "open",
  "kad_firewalled": "firewalled",
+ "kad_buddy": "firewalled, reachable through a buddy",
  "kad_contacts": "contacts: {0}",
  "kad_indexed": "{0} entries stored for the network",
  "queue_rank": "Queue",

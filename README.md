@@ -93,7 +93,7 @@ changed. Go, standard library only.
 | Stage | Content | State |
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
-| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad, AICH, UDP re-ask, compression | in progress |
+| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), AICH, UDP re-ask, compression | in progress |
 | 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
@@ -123,20 +123,27 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   Kad, given aMule as its only source, learned a second source from aMule and
   finished the file from both; aMule asked that KMule for sources and got one
   (file checked by SHA-256);
+- Low ID on Kad, with buddies: a KMule with a closed port and no server found
+  an open KMule as its buddy, kept the link to it and published its file with
+  the buddy's address; another KMule and aMule each found that source in Kad,
+  asked the buddy, were called back by the firewalled node and downloaded the
+  file (checked by SHA-256);
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
-cannot reach the network), a callback asked to a Low ID aMule, Low ID on Kad
-(buddies), files over 4 GB, the systemd service
+cannot reach the network), a callback asked to a Low ID aMule, files over 4 GB, the systemd service
 and the Proxmox script on a real host.
 
 Known limits, which matter on the real network:
 
 - Obfuscation covers the connections between clients and Kad. The connection to
   the server is still plain.
-- Kad is a first version: it reaches sources with an open port only (no buddies
-  or callbacks for firewalled ones yet), and what it stores for the network is
-  lost on restart.
+- Kad reaches sources with an open port and firewalled sources that have a
+  buddy. It does not do the direct UDP callback (source type 6) and has no UDP
+  firewall test of its own, so a firewalled KMule always goes through a buddy.
+  A buddy serves one client at a time, as in eMule, and none is looked for when
+  obfuscation is set to required, because a callback cannot ask for it. What
+  Kad stores for the network is lost on restart.
 - Search does not ask all servers over UDP ("global" search) yet: it asks the
   connected server and Kad.
 - No credits yet: the upload queue is ordered by waiting time.
@@ -305,14 +312,16 @@ VPN switched off. Not tested: a commercial provider, a real Proxmox host, the
 systemd unit.
 
 What to expect: most providers do not forward ports, so behind them KMule has a
-Low ID and a firewalled Kad. Every change of tunnel changes the public address
+Low ID and a firewalled Kad. On Kad it then looks for a buddy, an open node
+that passes connection requests on, and the status bar says so when it has one.
+Two nodes that are both firewalled still cannot reach each other. Every change of tunnel changes the public address
 and interrupts the transfers, which then resume. The password of a profile is
 kept in a file readable only by KMule's user and root, not encrypted.
 
 ## Planned next
 
-Low ID on Kad (buddies and callbacks for firewalled nodes), which matters behind
-a VPN; the rest of stage 2; then stage 3, with protection based on what a client
+The rest of stage 2 (AICH, UDP re-ask, compression, obfuscation toward the
+server, global server search); then stage 3, with protection based on what a client
 does rather than on its name.
 
 ## Development
@@ -417,7 +426,7 @@ standard.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
-| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad, AICH, richiesta UDP, compressione | in corso |
+| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), AICH, richiesta UDP, compressione | in corso |
 | 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
@@ -450,20 +459,27 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   come unica fonte, ha imparato da aMule una seconda fonte e ha finito il file
   da entrambe; aMule ha chiesto fonti a quel KMule e ne ha ricevuta una (file
   controllato con SHA-256);
+- ID basso su Kad, con i buddy: un KMule con la porta chiusa e senza server ha
+  trovato un KMule aperto come buddy, ha tenuto il collegamento con lui e ha
+  pubblicato il suo file con l'indirizzo del buddy; un altro KMule e aMule hanno
+  trovato quella fonte in Kad, hanno chiesto al buddy, sono stati richiamati dal
+  nodo dietro firewall e hanno scaricato il file (controllato con SHA-256);
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
-raggiunge la rete), una callback chiesta a un aMule con ID basso, ID basso su Kad
-(buddy), file oltre i 4 GB, il servizio systemd
+raggiunge la rete), una callback chiesta a un aMule con ID basso, file oltre i 4 GB, il servizio systemd
 e lo script Proxmox su un host vero.
 
 Limiti noti, che sulla rete vera contano:
 
 - L'offuscamento copre le connessioni tra client e Kad. La connessione al server
   è ancora in chiaro.
-- Kad è una prima versione: raggiunge solo le fonti con la porta aperta (niente
-  buddy né callback per quelle dietro firewall, per ora), e quello che conserva
-  per la rete si perde al riavvio.
+- Kad raggiunge le fonti con la porta aperta e quelle dietro firewall che hanno
+  un buddy. Non fa la callback diretta via UDP (fonti di tipo 6) e non ha una
+  sua prova del firewall UDP, quindi un KMule dietro firewall passa sempre da un
+  buddy. Un buddy serve un client alla volta, come in eMule, e non viene cercato
+  quando l'offuscamento è impostato su obbligatorio, perché una callback non
+  può chiederlo. Quello che Kad conserva per la rete si perde al riavvio.
 - La ricerca non interroga ancora tutti i server via UDP (ricerca "globale"):
   chiede al server collegato e a Kad.
 - Niente crediti, per ora: la coda di upload è ordinata per tempo di attesa.
@@ -636,16 +652,18 @@ dopo una ricaduta, tutti i server giù, assistente fermato, VPN spenta. Non
 provato: un provider commerciale, un host Proxmox vero, l'unità systemd.
 
 Cosa aspettarsi: la maggior parte dei provider non inoltra porte, quindi dietro
-di loro KMule ha ID basso e Kad dietro firewall. Ogni cambio di tunnel cambia
+di loro KMule ha ID basso e Kad dietro firewall. Su Kad cerca allora un buddy,
+un nodo aperto che gli inoltra le richieste di connessione, e la barra di stato
+lo indica quando ne ha uno. Due nodi entrambi dietro firewall continuano a non
+potersi raggiungere. Ogni cambio di tunnel cambia
 l'indirizzo pubblico e interrompe i trasferimenti, che poi riprendono. La
 password di un profilo è in un file leggibile solo dall'utente di KMule e da
 root, non cifrato.
 
 ## Prossimi passi
 
-ID basso su Kad (buddy e callback per i nodi dietro firewall), che dietro una VPN
-conta;
-il resto della tappa 2; poi la tappa 3, con una protezione basata su ciò che un
+Il resto della tappa 2 (AICH, richiesta UDP, compressione, offuscamento verso il
+server, ricerca globale sui server); poi la tappa 3, con una protezione basata su ciò che un
 client fa e non sul suo nome.
 
 ## Sviluppo

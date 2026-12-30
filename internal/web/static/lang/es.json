@@ -31,7 +31,7 @@
  "s_network": "Red", "nick": "Apodo", "tcp_port": "Puerto TCP para clientes", "s_upload": "Subida", "slots": "Ranuras de subida", "limit": "Límite de subida en KB/s (0 = ninguno)",
  "s_folders": "Carpetas", "temp_dir": "Carpeta temporal", "incoming_dir": "Carpeta de archivos completados", "s_servers": "Servidores", "server_met": "Dirección de la lista de servidores (server.met)",
  "servers_extra": "Tus propios servidores, un host:puerto por línea, se prueban primero", "allow_lan": "Permitir fuentes de la red local",
- "kad_off": "apagado", "kad_connecting": "conectando", "kad_open": "abierto", "kad_firewalled": "tras cortafuegos", "kad_contacts": "contactos: {0}", "kad_indexed": "{0} entradas guardadas para la red",
+ "kad_off": "apagado", "kad_connecting": "conectando", "kad_open": "abierto", "kad_firewalled": "tras cortafuegos", "kad_buddy": "tras cortafuegos, accesible mediante un buddy", "kad_contacts": "contactos: {0}", "kad_indexed": "{0} entradas guardadas para la red",
  "queue_rank": "Cola", "network": "Red", "kad_enabled": "Usar Kad", "udp_port": "Puerto UDP para Kad", "nodes_dat": "Dirección de la lista de nodos Kad (nodes.dat)", "kad_nodes": "Tus propios nodos Kad, un host:puerto por línea",
  "obfuscation": "Ofuscación de protocolo", "obf_on": "Activada: ofuscar siempre que el otro cliente pueda", "obf_required": "Obligatoria: rechazar conexiones sin ofuscar", "obf_off": "Desactivada",
  "obf_hint": "Muchos clientes solo aceptan conexiones ofuscadas. «Obligatoria» oculta más, pero pierde las fuentes que no pueden usarla.",

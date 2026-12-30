@@ -32,6 +32,8 @@ func (e *Engine) startKad() {
 		Crypt: func() byte { return ownCryptOptions(e.obfMode()) },
 		Logf:  e.Logf, Debug: os.Getenv("KMULE_DEBUG") != "", StateDir: e.dataDir,
 		Blocked: e.ipf.Blocked, Allowed: e.online,
+		NoBuddy:    func() bool { return e.obfMode() == obfRequired }, // callbacks cannot ask for obfuscation
+		BuddyFound: e.buddyFound, BuddyWanted: e.buddyWanted, Relay: e.relayCallback,
 		Probe: func(addr string) bool {
 			if !e.online() {
 				return false
@@ -78,6 +80,7 @@ func (e *Engine) kadLoop(node *kad.Node) {
 	searching := make(chan struct{}, kadSearches)
 	publishing := make(chan struct{}, 1)
 	wasConnected := false
+	lastBuddy := ""
 	var pmu sync.Mutex // guards published and keywords, which the publishing goroutine updates
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
@@ -144,6 +147,10 @@ func (e *Engine) kadLoop(node *kad.Node) {
 				found := 0
 				node.FindSources(d.Hash, d.Size, func(s kad.Source) {
 					found++
+					if s.Firewalled {
+						e.addKadFirewalled(d, s)
+						return
+					}
 					e.addSource(d, net.JoinHostPort(s.IP, strconv.Itoa(int(s.TCP))), 0, "kad", s.Crypt, s.UserHash)
 				})
 				if found > 0 {
@@ -152,9 +159,17 @@ func (e *Engine) kadLoop(node *kad.Node) {
 			}(d)
 		}
 
-		// Publishing: one thing at a time, and only when others can reach us.
-		if node.Firewalled() {
+		// Publishing: one thing at a time, and only when others can reach us,
+		// directly or through a buddy.
+		st := node.Status()
+		if st.Firewalled && st.Buddy == "" {
 			continue
+		}
+		if st.Buddy != lastBuddy { // sources carry the buddy's address: publish them again
+			lastBuddy = st.Buddy
+			pmu.Lock()
+			published = map[ed2k.Hash]time.Time{}
+			pmu.Unlock()
 		}
 		// Pace it: quickly on a big network, where each publication goes
 		// to different nodes, slowly on a small one, so as not to flood it.

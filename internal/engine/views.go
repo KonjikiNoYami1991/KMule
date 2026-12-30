@@ -181,7 +181,10 @@ func (e *Engine) DownloadDetail(h ed2k.Hash) (*DownloadDetail, error) {
 	now := time.Now()
 	for _, s := range d.sources {
 		si := SourceInfo{Address: s.addr, Name: s.name, Software: s.software, Origin: s.origin, State: s.state, Rank: s.rank,
-			LowID: s.lowID != 0, Obfuscated: s.obf, Parts: -1, Speed: s.speed, Received: s.recv, Fails: s.fails}
+			LowID: s.lowID != 0 || s.buddy != nil, Obfuscated: s.obf, Parts: -1, Speed: s.speed, Received: s.recv, Fails: s.fails}
+		if s.buddy != nil {
+			si.Address = "Kad, via " + s.buddy.ip
+		}
 		if s.lowID != 0 {
 			si.Address = "Low ID " + strconv.FormatUint(uint64(s.lowID), 10)
 		}

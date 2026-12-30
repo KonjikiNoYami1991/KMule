@@ -84,6 +84,7 @@ type Engine struct {
 
 	srv      *serverConn
 	kad      *kad.Node
+	buddies  buddyState
 	srvState ServerState
 	search   *Search // the search whose answers the server is sending
 	searches []*Search

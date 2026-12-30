@@ -31,7 +31,7 @@
  "s_network": "الشبكة", "nick": "الاسم المستعار", "tcp_port": "منفذ TCP للعملاء", "s_upload": "الرفع", "slots": "خانات الرفع", "limit": "حد الرفع بالكيلوبايت/ث (0 = بلا حد)",
  "s_folders": "المجلدات", "temp_dir": "المجلد المؤقت", "incoming_dir": "مجلد الملفات المكتملة", "s_servers": "الخوادم", "server_met": "عنوان قائمة الخوادم (server.met)",
  "servers_extra": "خوادمك الخاصة، host:port في كل سطر، تُجرَّب أولًا", "allow_lan": "السماح بمصادر الشبكة المحلية",
- "kad_off": "متوقف", "kad_connecting": "جارٍ الاتصال", "kad_open": "مفتوح", "kad_firewalled": "خلف جدار ناري", "kad_contacts": "جهات الاتصال: {0}", "kad_indexed": "{0} مدخلة محفوظة للشبكة",
+ "kad_off": "متوقف", "kad_connecting": "جارٍ الاتصال", "kad_open": "مفتوح", "kad_firewalled": "خلف جدار ناري", "kad_buddy": "خلف جدار ناري، يمكن الوصول عبر وسيط (buddy)", "kad_contacts": "جهات الاتصال: {0}", "kad_indexed": "{0} مدخلة محفوظة للشبكة",
  "queue_rank": "الطابور", "network": "الشبكة", "kad_enabled": "استخدام Kad", "udp_port": "منفذ UDP لـ Kad", "nodes_dat": "عنوان قائمة عقد Kad (nodes.dat)", "kad_nodes": "عقد Kad الخاصة بك، host:port في كل سطر",
  "obfuscation": "تمويه البروتوكول", "obf_on": "مفعّل: التمويه كلما أمكن للعميل الآخر", "obf_required": "إلزامي: رفض الاتصالات غير المموّهة", "obf_off": "معطّل",
  "obf_hint": "كثير من العملاء لا يقبلون إلا الاتصالات المموّهة. «إلزامي» يخفي أكثر لكنه يخسر المصادر التي لا تدعمه.",

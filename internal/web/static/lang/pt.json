@@ -31,7 +31,7 @@
  "s_network": "Rede", "nick": "Alcunha", "tcp_port": "Porta TCP para clientes", "s_upload": "Upload", "slots": "Slots de upload", "limit": "Limite de upload em KB/s (0 = nenhum)",
  "s_folders": "Pastas", "temp_dir": "Pasta temporária", "incoming_dir": "Pasta dos ficheiros concluídos", "s_servers": "Servidores", "server_met": "Endereço da lista de servidores (server.met)",
  "servers_extra": "Os seus servidores, um host:porta por linha, tentados primeiro", "allow_lan": "Permitir fontes na rede local",
- "kad_off": "desligado", "kad_connecting": "a ligar", "kad_open": "aberto", "kad_firewalled": "atrás de firewall", "kad_contacts": "contactos: {0}", "kad_indexed": "{0} entradas guardadas para a rede",
+ "kad_off": "desligado", "kad_connecting": "a ligar", "kad_open": "aberto", "kad_firewalled": "atrás de firewall", "kad_buddy": "atrás de firewall, acessível através de um buddy", "kad_contacts": "contactos: {0}", "kad_indexed": "{0} entradas guardadas para a rede",
  "queue_rank": "Fila", "network": "Rede", "kad_enabled": "Usar o Kad", "udp_port": "Porta UDP para o Kad", "nodes_dat": "Endereço da lista de nós Kad (nodes.dat)", "kad_nodes": "Os seus nós Kad, um host:porta por linha",
  "obfuscation": "Ofuscação do protocolo", "obf_on": "Ligada: ofuscar sempre que o outro cliente consiga", "obf_required": "Obrigatória: recusar ligações sem ofuscação", "obf_off": "Desligada",
  "obf_hint": "Muitos clientes só aceitam ligações ofuscadas. «Obrigatória» esconde mais, mas perde as fontes que não a suportam.",

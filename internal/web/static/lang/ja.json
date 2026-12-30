@@ -31,7 +31,7 @@
  "s_network": "ネットワーク", "nick": "ニックネーム", "tcp_port": "クライアント用 TCP ポート", "s_upload": "アップロード", "slots": "アップロード枠", "limit": "アップロード上限 KB/s（0 = なし）",
  "s_folders": "フォルダー", "temp_dir": "一時フォルダー", "incoming_dir": "完了ファイルのフォルダー", "s_servers": "サーバー", "server_met": "サーバーリストのアドレス（server.met）",
  "servers_extra": "独自のサーバー（1 行に ホスト:ポート を 1 つ、最初に試行）", "allow_lan": "ローカルネットワーク上のソースを許可",
- "kad_off": "オフ", "kad_connecting": "接続中", "kad_open": "オープン", "kad_firewalled": "ファイアウォール内", "kad_contacts": "コンタクト: {0}", "kad_indexed": "ネットワーク用に {0} 件を保持",
+ "kad_off": "オフ", "kad_connecting": "接続中", "kad_open": "オープン", "kad_firewalled": "ファイアウォール内", "kad_buddy": "ファイアウォール内、バディ経由で接続可能", "kad_contacts": "コンタクト: {0}", "kad_indexed": "ネットワーク用に {0} 件を保持",
  "queue_rank": "順位", "network": "ネットワーク", "kad_enabled": "Kad を使う", "udp_port": "Kad 用 UDP ポート", "nodes_dat": "Kad ノードリストのアドレス（nodes.dat）", "kad_nodes": "独自の Kad ノード（1 行に ホスト:ポート を 1 つ）",
  "obfuscation": "プロトコル難読化", "obf_on": "オン: 相手が対応していれば難読化する", "obf_required": "必須: 平文の接続を拒否する", "obf_off": "オフ",
  "obf_hint": "難読化した接続しか受け付けないクライアントは多くあります。「必須」はより隠せますが、対応していないソースを失います。",

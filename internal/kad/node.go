@@ -21,6 +21,8 @@ const (
 	trackFor       = 3 * time.Minute
 	contactTimeout = 2 * time.Hour // a contact not heard from for this long is asked again
 	maxFails       = 2
+	buddyAfter     = 45 * time.Second // how long a firewall check may take before we believe "firewalled"
+	buddyEvery     = 5 * time.Minute  // between searches while we have no buddy
 )
 
 // Config is what the node needs from its owner.
@@ -36,7 +38,14 @@ type Config struct {
 	Probe    func(addr string) bool // can a TCP connection be opened to addr?
 	Blocked  func(ip net.IP) bool   // the IP filter, or nil
 	Allowed  func() bool            // may packets be sent and read right now? nil = always
-	StateDir string
+
+	// Buddies: an open node that passes connection requests on to a node
+	// behind a firewall, over a TCP link the firewalled node keeps open.
+	NoBuddy     func() bool                                                      // true when we must not look for a buddy
+	BuddyFound  func(ip string, tcp, udp uint16, userHash ed2k.Hash, crypt byte) // a node agreed to be our buddy
+	BuddyWanted func(ip string, tcp uint16, userHash ed2k.Hash, buddyID ID) bool // a firewalled node asks us to be its buddy
+	Relay       func(buddyID ID, payload []byte)                                 // a callback request for the node we serve
+	StateDir    string
 }
 
 type contact struct {
@@ -72,6 +81,10 @@ type Node struct {
 	fwAcks   int
 	fwNeed   int // acks that show our TCP port is open: two, or one on a tiny network
 	fwAsked  time.Time
+	fwOpen   bool // result of the last finished check: our TCP port is reachable
+	buddyIP  net.IP
+	buddyUDP uint16
+	buddyAsk time.Time  // when we last looked for a buddy
 	stores   map[ID]int // publish answers per target
 
 	index *index
@@ -84,6 +97,7 @@ type Status struct {
 	Contacts   int    `json:"contacts"`
 	Verified   int    `json:"verified"`
 	Firewalled bool   `json:"firewalled"`
+	Buddy      string `json:"buddy"` // the node that relays callbacks to us while we are firewalled
 	ExternalIP string `json:"external_ip"`
 	Indexed    int    `json:"indexed"`
 }
@@ -174,7 +188,10 @@ func (n *Node) debugf(format string, args ...any) {
 func (n *Node) Status() Status {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	s := Status{Running: true, Firewalled: n.fwAcks < n.fwNeed, Indexed: n.index.size()}
+	s := Status{Running: true, Firewalled: !n.fwOpen, Indexed: n.index.size()}
+	if n.buddyIP != nil {
+		s.Buddy = n.buddyIP.String()
+	}
 	if n.extIP != nil {
 		s.ExternalIP = n.extIP.String()
 	}
@@ -191,7 +208,7 @@ func (n *Node) Status() Status {
 func (n *Node) Firewalled() bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.fwAcks < n.fwNeed
+	return !n.fwOpen
 }
 
 // Connected says whether the node knows contacts that answer.
@@ -449,14 +466,27 @@ func (n *Node) maintain() {
 		}
 		// Ask sooner while the answer is still "firewalled": the first nodes may not have replied.
 		again := time.Hour
-		if n.fwAcks < n.fwNeed {
+		if !n.fwOpen {
 			again = 5 * time.Minute
 		}
 		checkFW := verified >= 1 && time.Since(n.fwAsked) > again
 		if checkFW {
+			if !n.fwAsked.IsZero() && n.fwAcks < n.fwNeed {
+				n.fwOpen = false // the round that just ended brought too few acks
+			}
 			n.fwAsked, n.fwAcks = time.Now(), 0
 		}
+		// Firewalled for a while and without a buddy: look for one.
+		findBuddy := !checkFW && !n.fwOpen && n.buddyIP == nil && verified >= 1 && !n.fwAsked.IsZero() &&
+			time.Since(n.fwAsked) > buddyAfter && time.Since(n.buddyAsk) > buddyEvery &&
+			n.cfg.BuddyFound != nil && (n.cfg.NoBuddy == nil || !n.cfg.NoBuddy())
+		if findBuddy {
+			n.buddyAsk = time.Now()
+		}
 		n.mu.Unlock()
+		if findBuddy {
+			go n.findBuddy()
+		}
 		body := n.details()
 		for _, c := range hello {
 			n.sendTo(c, opHelloReq, body)
@@ -491,7 +521,7 @@ func (n *Node) checkFirewall() {
 	rand.Read(random[:])
 	list := n.closest(random, 4, true, nil)
 	n.mu.Lock()
-	n.fwNeed = min(2, len(list))
+	n.fwNeed = max(1, min(2, len(list)))
 	n.mu.Unlock()
 	for _, c := range list {
 		if c.Version >= 7 {
@@ -506,8 +536,16 @@ func (n *Node) checkFirewall() {
 // and said so on that connection, as newer clients do.
 func (n *Node) TCPAck(ip string) {
 	if parsed := net.ParseIP(ip).To4(); parsed != nil && (n.asked(parsed, opFirewalled2) || n.asked(parsed, opFirewalledReq)) {
-		n.mu.Lock()
-		n.fwAcks++
-		n.mu.Unlock()
+		n.fwAck()
 	}
+}
+
+// fwAck counts one proof that our TCP port is reachable.
+func (n *Node) fwAck() {
+	n.mu.Lock()
+	n.fwAcks++
+	if n.fwAcks >= n.fwNeed {
+		n.fwOpen = true
+	}
+	n.mu.Unlock()
 }

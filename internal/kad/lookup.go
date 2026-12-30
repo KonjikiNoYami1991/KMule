@@ -145,6 +145,13 @@ type Source struct {
 	TCP      uint16
 	UserHash ed2k.Hash
 	Crypt    byte
+
+	// A source behind a firewall cannot be connected to. Its buddy is asked
+	// to make it connect to us instead.
+	Firewalled bool
+	BuddyIP    string
+	BuddyPort  uint16
+	BuddyID    ID
 }
 
 // onResults registers a handler for search results about target while fn
@@ -178,12 +185,21 @@ func (n *Node) FindSources(file ed2k.Hash, size int64, found func(Source)) int {
 	handle := func(id ID, tags []Tag) {
 		typ := tagInt(tags, tagSourceType)
 		ip, port := ipFromNumber(uint32(tagInt(tags, tagSourceIP))), tagInt(tags, tagSourcePort)
-		// Types 1 and 4 are clients with an open port. The others sit behind
-		// a firewall and need a buddy or a callback, which comes later.
-		if (typ != 1 && typ != 4) || port == 0 || port > 65535 || !n.goodIP(ip) {
+		src := Source{IP: ip.String(), TCP: uint16(port), UserHash: id.Hash(), Crypt: byte(tagInt(tags, tagEncryption)) & 0x07}
+		switch typ {
+		case 1, 4: // clients with an open port
+			if port == 0 || port > 65535 || !n.goodIP(ip) {
+				return
+			}
+		case 3, 5: // behind a firewall, reachable through a buddy
+			if !readBuddy(tags, &src) || !n.goodIP(net.ParseIP(src.BuddyIP).To4()) || src.BuddyID == n.BuddyID() {
+				n.debugf("firewalled source without a usable buddy: %+v", tags)
+				return
+			}
+		default: // 6 is a direct UDP callback, which we do not do yet
 			return
 		}
-		found(Source{IP: ip.String(), TCP: uint16(port), UserHash: id.Hash(), Crypt: byte(tagInt(tags, tagEncryption)) & 0x07})
+		found(src)
 	}
 	// What other nodes stored here counts too: we may be one of the nodes
 	// responsible for this file.
@@ -210,6 +226,15 @@ func (n *Node) PublishSource(file ed2k.Hash, size int64) int {
 		typ = 4
 	}
 	tags := []Tag{intTag(tagSourceType, typ), intTag(tagSourcePort, uint64(n.cfg.TCPPort)), intTag(tagFileSize, uint64(size)), intTag(tagEncryption, uint64(n.cfg.Crypt()))}
+	if n.Firewalled() {
+		// Types 3 and 5 say: ask my buddy. Without a buddy nobody could reach us.
+		buddy := n.buddyTags()
+		if buddy == nil {
+			return 0
+		}
+		tags[0] = intTag(tagSourceType, typ+2-typ/4) // 1 becomes 3, 4 becomes 5
+		tags = append(tags, buddy...)
+	}
 	me := FromHash(n.cfg.UserHash)
 	return n.publish(target, func(c *contact) {
 		var w ed2k.Writer

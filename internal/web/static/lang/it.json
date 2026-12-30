@@ -118,6 +118,7 @@
  "kad_connecting": "in collegamento",
  "kad_open": "aperto",
  "kad_firewalled": "dietro firewall",
+ "kad_buddy": "dietro firewall, raggiungibile tramite buddy",
  "kad_contacts": "contatti: {0}",
  "kad_indexed": "{0} voci conservate per la rete",
  "queue_rank": "Coda",

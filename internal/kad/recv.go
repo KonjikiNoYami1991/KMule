@@ -332,10 +332,17 @@ func (n *Node) handle(addr *net.UDPAddr, opcode byte, data []byte, senderKey uin
 
 	case opFirewalledAck:
 		if n.asked(addr.IP, opFirewalled2) || n.asked(addr.IP, opFirewalledReq) {
-			n.mu.Lock()
-			n.fwAcks++
-			n.mu.Unlock()
+			n.fwAck()
 		}
+
+	case opFindBuddyReq:
+		n.onFindBuddyReq(addr, r, reply)
+
+	case opFindBuddyRes:
+		n.onFindBuddyRes(addr, r)
+
+	case opCallbackReq:
+		n.onCallbackReq(addr, r)
 
 	case opPing:
 		var w ed2k.Writer

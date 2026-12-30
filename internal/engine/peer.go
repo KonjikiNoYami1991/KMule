@@ -47,8 +47,9 @@ type source struct {
 	state    string
 	rank     int
 	userHash ed2k.Hash
-	crypt    byte // crypt options, as the server or the client itself reported them
-	plain    bool // an obfuscated attempt failed: use a plain connection next
+	crypt    byte      // crypt options, as the server or the client itself reported them
+	plain    bool      // an obfuscated attempt failed: use a plain connection next
+	buddy    *kadBuddy // set for a firewalled Kad source: where to ask for a callback
 	nextTry  time.Time
 	busy     bool
 	fails    int
@@ -85,6 +86,8 @@ type peer struct {
 	sx2        bool // the peer does source exchange 2
 	sxServed   bool // we answered its source request on this connection
 	obfuscated bool
+	buddy      bool   // a Kad buddy link, in either role: kept open, quiet for long
+	buddyUDP   uint16 // set on a connection we open to a node that agreed to be our buddy
 
 	// download side
 	dl      *Download
@@ -140,6 +143,11 @@ func (e *Engine) hello(answer bool) []byte {
 	id, nick, port := e.srvState.ClientID, e.set.Nick, e.set.TCPPort
 	hash, srvIP, srvPort := e.set.UserHash, e.srvState.ip, e.srvState.port
 	crypt := uint32(ownCryptOptions(e.obfModeLocked()))
+	kadVer, udp := uint32(0), uint32(0)
+	if e.kad != nil {
+		kadVer = 8 // buddies ignore pings from clients that do not announce Kad
+		udp = uint32(e.set.UDPPort)
+	}
 	e.mu.Unlock()
 	var w ed2k.Writer
 	if !answer {
@@ -148,12 +156,21 @@ func (e *Engine) hello(answer bool) []byte {
 	w.Hash(hash)
 	w.U32(id)
 	w.U16(uint16(port))
-	w.U32(5)
+	tags := uint32(5)
+	if udp != 0 {
+		tags++
+	}
+	w.U32(tags)
 	w.TagStr(ed2k.TagName, nick)
 	w.TagU32(ed2k.TagVersion, 0x3C)
-	w.TagU32(ed2k.TagMiscOpts1, 1<<28|4<<12|1<<2)    // unicode; source exchange 1 version 4; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7) // source exchange 2; large files; crypt layer supported, requested, required
+	w.TagU32(ed2k.TagMiscOpts1, 1<<28|4<<12|1<<2)           // unicode; source exchange 1 version 4; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer) // source exchange 2; large files; crypt layer supported, requested, required; Kad version
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
+	if udp != 0 {
+		// Kad port and client UDP port, the same socket here. A firewalled
+		// client publishes its buddy's port from this tag.
+		w.TagU32(0xF9, udp<<16|udp)
+	}
 	w.U32(srvIP)
 	w.U16(srvPort)
 	return w.Bytes()
@@ -169,6 +186,7 @@ func (p *peer) run() {
 		p.close()
 		p.endDownload()
 		e.endUpload(p, false)
+		e.buddyGone(p)
 		e.mu.Lock()
 		delete(e.peers, p)
 		e.mu.Unlock()
@@ -180,7 +198,11 @@ func (p *peer) run() {
 		}
 	}
 	for {
-		p.c.SetReadDeadline(time.Now().Add(idleTimeout))
+		wait := idleTimeout
+		if p.buddy {
+			wait = buddyIdleTimeout
+		}
+		p.c.SetReadDeadline(time.Now().Add(wait))
 		pkt, err := ed2k.ReadPacket(p.r)
 		if err != nil {
 			p.debugf("connection ended: %v", err)
@@ -220,6 +242,15 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		case 0xA8: // OP_KAD_FWTCPCHECK_ACK: the peer reached us for a Kad firewall check
 			if node := p.e.kadNode(); node != nil {
 				node.TCPAck(p.ip)
+			}
+		case opCallback:
+			p.onBuddyCallback(pkt.Data)
+		case opBuddyPing:
+			p.e.buddies.mu.Lock()
+			served := p.e.buddies.served == p
+			p.e.buddies.mu.Unlock()
+			if served {
+				return p.send(ed2k.ProtoEmule, opBuddyPong, nil)
 			}
 		case opRequestSources, opRequestSources2:
 			return p.onSourceRequest(r, pkt.Opcode == opRequestSources2)
@@ -475,7 +506,17 @@ func (p *peer) afterHello() error {
 	if p.grant != nil { // we called back a queued peer to give it its slot
 		return e.grantSlot(p, p.grant)
 	}
+	if p.buddyUDP != 0 {
+		e.buddyLinked(p)
+		return nil
+	}
+	if !p.outgoing && e.buddyArrived(p) {
+		return nil
+	}
 	if !p.outgoing {
+		p.attachKadCallback() // a firewalled Kad source that we asked its buddy to send
+	}
+	if !p.outgoing && p.dl == nil {
 		// A Low ID source that we asked the server to send to us.
 		e.mu.Lock()
 		h, ok := e.callbacks[p.clientID]
@@ -753,6 +794,7 @@ func (e *Engine) connectSources(d *Download) {
 	total := len(e.peers)
 	highID, connected := e.srvState.HighID, e.srvState.Connected
 	e.mu.Unlock()
+	callable := e.canBeCalled()
 	d.mu.Lock()
 	if d.Paused || d.finished {
 		d.mu.Unlock()
@@ -771,6 +813,21 @@ func (e *Engine) connectSources(d *Download) {
 			break
 		}
 		if s.busy || now.Before(s.nextTry) {
+			continue
+		}
+		if s.buddy != nil {
+			// A firewalled Kad source connects to us when its buddy tells it to.
+			if !callable {
+				s.state = srcLowID
+				continue
+			}
+			s.fails++
+			if s.fails > 4 { // its buddy never answers: gone
+				delete(d.sources, s.addr)
+				continue
+			}
+			s.state, s.nextTry = srcConnecting, now.Add(retryInterval)
+			go e.requestKadCallback(d, s.userHash, *s.buddy)
 			continue
 		}
 		if s.lowID != 0 {

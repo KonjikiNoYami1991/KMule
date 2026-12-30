@@ -31,7 +31,7 @@
  "s_network": "Netzwerk", "nick": "Spitzname", "tcp_port": "TCP-Port für Clients", "s_upload": "Upload", "slots": "Upload-Slots", "limit": "Upload-Limit in KB/s (0 = keines)",
  "s_folders": "Ordner", "temp_dir": "Temporärer Ordner", "incoming_dir": "Ordner für fertige Dateien", "s_servers": "Server", "server_met": "Adresse der Serverliste (server.met)",
  "servers_extra": "Eigene Server, je Zeile ein Host:Port, werden zuerst probiert", "allow_lan": "Quellen im lokalen Netz zulassen",
- "kad_off": "aus", "kad_connecting": "verbindet", "kad_open": "offen", "kad_firewalled": "hinter Firewall", "kad_contacts": "Kontakte: {0}", "kad_indexed": "{0} Einträge für das Netz gespeichert",
+ "kad_off": "aus", "kad_connecting": "verbindet", "kad_open": "offen", "kad_firewalled": "hinter Firewall", "kad_buddy": "hinter Firewall, über einen Buddy erreichbar", "kad_contacts": "Kontakte: {0}", "kad_indexed": "{0} Einträge für das Netz gespeichert",
  "queue_rank": "Platz", "network": "Netz", "kad_enabled": "Kad verwenden", "udp_port": "UDP-Port für Kad", "nodes_dat": "Adresse der Kad-Knotenliste (nodes.dat)", "kad_nodes": "Eigene Kad-Knoten, je Zeile ein Host:Port",
  "obfuscation": "Protokollverschleierung", "obf_on": "An: verschleiern, wann immer der andere Client es kann", "obf_required": "Pflicht: unverschleierte Verbindungen ablehnen", "obf_off": "Aus",
  "obf_hint": "Viele Clients nehmen nur verschleierte Verbindungen an. „Pflicht“ verbirgt mehr, verliert aber die Quellen, die es nicht können.",

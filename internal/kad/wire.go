@@ -33,9 +33,12 @@ const (
 	opPublishRes    = 0x4B
 	opPublishResAck = 0x4C
 	opFirewalledReq = 0x50
+	opFindBuddyReq  = 0x51
+	opCallbackReq   = 0x52
 	opFirewalled2   = 0x53
 	opFirewalledRes = 0x58
 	opFirewalledAck = 0x59
+	opFindBuddyRes  = 0x5A
 	opPing          = 0x60
 	opPong          = 0x61
 
@@ -53,6 +56,9 @@ const (
 	tagSources    = "\x15"
 	tagEncryption = "\xF3"
 	tagMiscOpts   = "\xF2"
+	tagBuddyHash  = "\xF8"
+	tagServerPort = "\xFA" // UDP port of a firewalled source's buddy
+	tagServerIP   = "\xFB" // address of that buddy
 	tagSourceUDP  = "\xFC"
 	tagSourcePort = "\xFD"
 	tagSourceIP   = "\xFE"

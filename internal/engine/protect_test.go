@@ -1,0 +1,89 @@
+package engine
+
+import (
+	"testing"
+	"time"
+
+	"kmule/internal/ed2k"
+)
+
+func TestAskingTooOften(t *testing.T) {
+	e := &Engine{}
+	q := &upEntry{ip: "11.0.0.9", name: "x"}
+	e.upQueue = []*upEntry{q}
+	now := time.Now()
+	// On time, every half hour: never a strike.
+	for i := 0; i < 10; i++ {
+		now = now.Add(30 * time.Minute)
+		if !e.askedLocked(q, now) || q.strikes != 0 {
+			t.Fatal("a client asking on time got a strike")
+		}
+	}
+	// One early ask is forgiven by the next one on time.
+	e.askedLocked(q, now.Add(time.Minute))
+	if q.strikes != 1 {
+		t.Fatal("an early ask is a strike")
+	}
+	now = now.Add(31 * time.Minute)
+	e.askedLocked(q, now)
+	if q.strikes != 0 {
+		t.Fatal("an ask on time should take the strike away")
+	}
+	// Hammering every ten seconds: banned at the fourth.
+	banned := 0
+	for i := 1; i <= 4; i++ {
+		if !e.askedLocked(q, now.Add(time.Duration(i)*10*time.Second)) {
+			banned = i
+		}
+	}
+	if banned != 4 || !e.bannedLocked("11.0.0.9") || len(e.upQueue) != 0 {
+		t.Fatalf("banned at ask %d, queue %d", banned, len(e.upQueue))
+	}
+	// With protection off nobody is banned.
+	e2 := &Engine{}
+	e2.set.ProtectionOff = true
+	q2 := &upEntry{ip: "11.0.0.9"}
+	for i := 1; i <= 10; i++ {
+		if !e2.askedLocked(q2, now.Add(time.Duration(i)*time.Second)) {
+			t.Fatal("banned with protection off")
+		}
+	}
+}
+
+func TestHelloCheck(t *testing.T) {
+	e := &Engine{}
+	e.set.UserHash = ed2k.Hash{9, 9}
+	if e.helloCheck(&peer{ip: "11.0.0.5", userHash: e.set.UserHash}, 4662) || !e.bannedLocked("11.0.0.5") {
+		t.Fatal("a client with our own user hash was let in")
+	}
+	// The same client reconnecting, and a second client behind the same
+	// address on another port, are fine.
+	for i := 0; i < 20; i++ {
+		if !e.helloCheck(&peer{ip: "11.0.0.6", userHash: ed2k.Hash{1}}, 4662) || !e.helloCheck(&peer{ip: "11.0.0.6", userHash: ed2k.Hash{2}}, 4663) {
+			t.Fatal("refused")
+		}
+	}
+	if e.bannedLocked("11.0.0.6") {
+		t.Fatal("two clients behind one address were taken for a hash changer")
+	}
+	// A new user hash at every connection from the same port is not.
+	for i := 0; i < 5; i++ {
+		e.helloCheck(&peer{ip: "11.0.0.7", userHash: ed2k.Hash{byte(10 + i)}}, 4662)
+	}
+	if !e.bannedLocked("11.0.0.7") {
+		t.Fatal("a hash changer was not caught")
+	}
+}
+
+func TestCorruptSenders(t *testing.T) {
+	e := &Engine{}
+	d := &Download{sources: map[string]*source{"11.0.0.8:4662": {addr: "11.0.0.8:4662"}, "11.0.0.9:4662": {addr: "11.0.0.9:4662"}}}
+	// .8 sent 50 blocks, one damaged: an accident. .9 sent 3, all damaged.
+	e.corruptSenders(d, map[string]int{"11.0.0.8": 50, "11.0.0.9": 3}, map[string]int{"11.0.0.8": 1, "11.0.0.9": 3})
+	if e.bannedLocked("11.0.0.8") || !e.bannedLocked("11.0.0.9") {
+		t.Fatal("wrong sender blamed")
+	}
+	if d.sources["11.0.0.9:4662"].state != srcFailed || d.sources["11.0.0.8:4662"].state == srcFailed {
+		t.Fatal("the sender of damaged data is still used as a source")
+	}
+}

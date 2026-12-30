@@ -392,6 +392,9 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		if !p.outgoing {
 			p.port = listenPort
 		}
+		if !p.e.helloCheck(p, listenPort) {
+			return errProtocol
+		}
 		if pkt.Opcode == ed2k.OpHello {
 			if err := p.send(ed2k.ProtoEdonkey, ed2k.OpHelloAnswer, p.e.hello(true)); err != nil {
 				return err
@@ -776,6 +779,7 @@ func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
 		}
 		if pb.got == pb.rng.len() {
 			p.pending = append(p.pending[:i], p.pending[i+1:]...)
+			p.dl.noteSender(pb.ref, p.ip)
 			verified, err := p.dl.blockArrived(pb.ref)
 			if err != nil {
 				p.e.Logf("%s: %v", p.dl.Name, err)

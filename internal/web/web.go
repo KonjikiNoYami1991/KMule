@@ -139,6 +139,15 @@ func (s *Server) Handler() http.Handler {
 		reply(w, map[string]any{"folders": folders, "files": files})
 	})
 	a("POST /api/shared/bulk", s.sharedBulk)
+	a("POST /api/bans/remove", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Address string }
+		if json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in) != nil || in.Address == "" {
+			fail(w, 400, "bad request")
+			return
+		}
+		s.eng.Unban(in.Address)
+		reply(w, nil)
+	})
 	a("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.GetSettings()) })
 	a("PUT /api/settings", s.putSettings)
 	a("POST /api/search", s.search)

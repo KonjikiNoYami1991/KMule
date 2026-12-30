@@ -32,7 +32,9 @@ type upEntry struct {
 	dialing  bool
 	name     string
 	software string
-	credits  bool // its credit record counts: see creditsCount
+	credits  bool      // its credit record counts: see creditsCount
+	lastAsk  time.Time // when it last asked for its file, and the strikes for asking too often
+	strikes  int
 }
 
 type upSession struct {
@@ -94,6 +96,10 @@ func (e *Engine) requestUpload(p *peer) error {
 		return p.sendHash(ed2k.OpFileReqAnsNoFile, p.upHash)
 	}
 	e.mu.Lock()
+	if e.bannedLocked(p.ip) {
+		e.mu.Unlock()
+		return nil // no answer: it finds out by waiting, like in eMule
+	}
 	if _, active := e.upActive[p]; active {
 		e.mu.Unlock()
 		p.upFile = f // the peer may go on with another file in the same session
@@ -107,12 +113,16 @@ func (e *Engine) requestUpload(p *peer) error {
 		}
 	}
 	now := time.Now()
+	if entry != nil && entry.file == p.upHash && !e.askedLocked(entry, now) {
+		e.mu.Unlock()
+		return nil
+	}
 	if entry == nil {
-		if len(e.upQueue) >= maxQueue {
+		if len(e.upQueue) >= maxQueue || (e.protectionOnLocked() && e.queuedFromLocked(p.ip) >= queuePerAddress) {
 			e.mu.Unlock()
 			return p.send(ed2k.ProtoEmule, ed2k.OpQueueRanking, make([]byte, 12)) // rank 0: queue full
 		}
-		entry = &upEntry{userHash: p.userHash, since: now}
+		entry = &upEntry{userHash: p.userHash, since: now, lastAsk: now}
 		e.upQueue = append(e.upQueue, entry)
 	}
 	entry.ip, entry.port, entry.file, entry.lastSeen, entry.p = p.ip, p.port, p.upHash, now, p
@@ -425,6 +435,7 @@ func (e *Engine) purgeQueue() {
 		}
 	}
 	e.upQueue = keep
+	e.purgeProtectLocked()
 }
 
 // sendCompressed sends a requested block packed, if packing makes it

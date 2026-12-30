@@ -398,7 +398,7 @@ const VIEWS = {
       linkCount > 1 ? h("span", { class: "n" }, t("links_n", linkCount)) : null,
       h("button", { class: "btn primary", onclick: add }, t("add"))));
     if (!list) return adder;
-    const subs = [["down", t("downloads"), list.length], ["up", t("uploads"), tr.uploads.length + " / " + tr.slots], ["queue", t("up_queue"), tr.queue.length], ["clients", t("clients"), tr.clients.length]];
+    const subs = [["down", t("downloads"), list.length], ["up", t("uploads"), tr.uploads.length + " / " + tr.slots], ["queue", t("up_queue"), tr.queue.length], ["clients", t("clients"), tr.clients.length], ["banned", t("banned"), (tr.banned || []).length]];
     const subnav = h("div", { class: "tabs" }, subs.map(([id, label, n]) =>
       h("button", { class: "tab" + (state.sub === id ? " on" : ""), onclick: () => { state.sub = id; render(); } }, label, h("span", { class: "n" }, n))));
     const who = (c) => [h("div", { class: "name" }, c.name || "—"), h("div", { class: "why" }, c.software || "")];
@@ -412,6 +412,13 @@ const VIEWS = {
       const so = sorter("queue", "rank", 1);
       return h("div", {}, subnav, table([so.th("rank", "#", "num"), so.th("name", t("client")), so.th("file", t("file")), so.th("seconds", t("waiting"), "num"), so.th("credit", t("credits"), "num"), so.th("online", t("connection"), "hide-s"), so.th("address", t("address"), "hide-s")],
         so.apply(tr.queue).map((u) => h("tr", {}, h("td", { class: "num" }, u.rank), h("td", {}, who(u)), h("td", {}, u.file), h("td", { class: "num" }, dur(u.seconds)), h("td", { class: "num" }, "×" + (u.credit || 1).toFixed(1)), h("td", { class: "hide-s" }, u.online ? t("conn_open") : t("conn_closed")), h("td", { class: "mono hide-s" }, u.address))), t("no_queue")));
+    }
+    if (state.sub === "banned") {
+      const so = sorter("banned", "address", 1);
+      const lift = (b) => guard(async () => { await api("POST", "bans/remove", { address: b.address }); refresh(); });
+      return h("div", {}, subnav, table([so.th("address", t("address")), so.th("name", t("client")), so.th("reason", t("ban_reason")), so.th("seconds", t("ban_left"), "num"), h("th", {})],
+        so.apply(tr.banned || []).map((b) => h("tr", {}, h("td", { class: "mono" }, b.address), h("td", {}, b.name || "—"), h("td", {}, t("ban_" + b.reason)), h("td", { class: "num" }, dur(b.seconds)),
+          h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", onclick: lift(b) }, t("unban")))))), t("no_banned")));
     }
     if (state.sub === "clients") {
       const so = sorter("clients", "name", 1);
@@ -705,7 +712,7 @@ const VIEWS = {
     const save = guard(async () => {
       const g = (id, fb) => val("set-" + id, fb);
       const out = Object.assign({}, s, {
-        nick: g("nick", s.nick), tcp_port: Number(g("port", s.tcp_port)), upload_slots: Number(g("slots", s.upload_slots)), slot_speed_kb: Number(g("slotspeed", s.slot_speed_kb || 0)), session_mb: Number(g("session", s.session_mb || 0)),
+        nick: g("nick", s.nick), tcp_port: Number(g("port", s.tcp_port)), upload_slots: Number(g("slots", s.upload_slots)), slot_speed_kb: Number(g("slotspeed", s.slot_speed_kb || 0)), session_mb: Number(g("session", s.session_mb || 0)), protection_off: !g("prot", !s.protection_off),
         upload_limit_kb: Number(g("limit", s.upload_limit_kb)), temp_dir: g("temp", s.temp_dir), incoming_dir: g("incoming", s.incoming_dir),
         server_met_url: g("met", s.server_met_url), allow_lan: g("lan", s.allow_lan), obfuscation: g("obf", s.obfuscation),
         udp_port: Number(g("udp", s.udp_port)), kad_disabled: !g("kad", !s.kad_disabled), nodes_dat_url: g("nodes", s.nodes_dat_url),
@@ -730,6 +737,7 @@ const VIEWS = {
       panel(t("s_upload"), h("div", { class: "form2" }, f("slots", t("slots"), "number", s.upload_slots, { min: 0, max: 100 }), f("limit", t("limit"), "number", s.upload_limit_kb, { min: 0 })),
         h("div", { class: "form2" }, f("slotspeed", t("slot_speed"), "number", s.slot_speed_kb || 0, { min: 0 }), f("session", t("session_mb"), "number", s.session_mb || 0, { min: 0, max: 4096 })),
         h("div", { class: "hint" }, t("slots_hint"))),
+      panel(t("protection"), h("label", { class: "check" }, field("set-prot", "checkbox", !s.protection_off), t("prot_on")), h("div", { class: "hint" }, t("prot_hint"))),
       panel(t("s_folders"), h("div", { class: "form2" }, f("temp", t("temp_dir"), "text", s.temp_dir), f("incoming", t("incoming_dir"), "text", s.incoming_dir))),
       panel(t("s_servers"), f("met", t("server_met"), "text", s.server_met_url), f("servers", t("servers_extra"), "textarea", (s.servers || []).join("\n"))),
       panel("Kad", h("label", { class: "check" }, field("set-kad", "checkbox", !s.kad_disabled), t("kad_enabled")),

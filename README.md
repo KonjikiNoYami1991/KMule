@@ -94,7 +94,7 @@ changed. Go, standard library only.
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
 | 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), UDP re-ask (**done**), compressed blocks (**done**), obfuscation toward the server (**done**), AICH repair of damaged parts (**done**) | done, with the limits listed below |
-| 3 | Credits with secure identification (**done**), slot control (**done**), PowerShare and file priorities (**done**), protection based on behaviour (the MorphXT ideas, brought up to date) | in progress |
+| 3 | Credits with secure identification (**done**), slot control (**done**), PowerShare and file priorities (**done**), protection based on behaviour (**first rules done**) (the MorphXT ideas, brought up to date) | done, with the limits listed below |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
 
@@ -183,6 +183,16 @@ Known limits, which matter on the real network:
   An installation made before this version keeps its fixed number of slots
   until it is set to 0 in the settings. These rules are covered by unit tests;
   they have not been watched under a real queue.
+- Protection refuses upload for two hours to a client that presents KMule's
+  own user hash, changes user hash more than three times in an hour at the same
+  address and port, asks for the same file sooner than every 590 seconds four
+  times (eMule's rule), or sent at least two damaged blocks making up 32% or
+  more of what it sent for a repaired part. One address waits in the queue with
+  three clients at most. No rule looks at client names or mod strings. The
+  refused clients are listed under Transfers, where a ban can be lifted, and
+  the whole thing can be turned off in the settings. The rules are covered by
+  unit tests and a normal aMule download passed untouched; no rule has met a
+  real misbehaving client yet. Bans are forgotten at a restart.
 - AICH repairs a part only when the file's AICH hash is trusted: it came with
   the link (`h=` field), or ten sources at different addresses reported the same
   one (eMule's rule). The hash is not yet taken from search results or from Kad.
@@ -372,9 +382,8 @@ kept in a file readable only by KMule's user and root, not encrypted.
 
 ## Planned next
 
-Stage 3: PowerShare, slot control, credits with secure identification, and protection
-based on what a client does rather than on its name. Then the gaps left in stage 2
-(see the known limits).
+A run on the real eD2K and Kad network, which the lab cannot reach, and the fixes it
+will call for. Then the gaps listed under the known limits, and the desktop clients.
 
 ## Development
 
@@ -479,7 +488,7 @@ standard.
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
 | 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), richiesta UDP alle code (**fatto**), blocchi compressi (**fatto**), offuscamento verso il server (**fatto**), riparazione AICH delle parti danneggiate (**fatta**) | fatta, con i limiti elencati sotto |
-| 3 | Crediti con identificazione sicura (**fatti**), controllo degli slot (**fatto**), PowerShare e priorità dei file (**fatti**), protezione basata sul comportamento (le idee di MorphXT, aggiornate) | in corso |
+| 3 | Crediti con identificazione sicura (**fatti**), controllo degli slot (**fatto**), PowerShare e priorità dei file (**fatti**), protezione basata sul comportamento (**prime regole fatte**) (le idee di MorphXT, aggiornate) | fatta, con i limiti elencati sotto |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
 
@@ -575,6 +584,17 @@ Limiti noti, che sulla rete vera contano:
   versione conserva il suo numero fisso di slot finché non lo porti a 0 nelle
   impostazioni. Queste regole sono coperte da test unitari; non sono state
   osservate con una coda vera.
+- La protezione nega l'upload per due ore a un client che presenta l'hash utente
+  di KMule stesso, cambia hash utente più di tre volte in un'ora dallo stesso
+  indirizzo e porta, chiede lo stesso file prima di 590 secondi per quattro
+  volte (la regola di eMule), o ha inviato almeno due blocchi danneggiati pari
+  al 32% o più di quanto ha inviato per una parte riparata. Un indirizzo resta
+  in coda con tre client al massimo. Nessuna regola guarda i nomi dei client o
+  le stringhe delle mod. I client rifiutati sono elencati in Trasferimenti, dove
+  il blocco si può togliere, e tutto si può spegnere nelle impostazioni. Le
+  regole sono coperte da test unitari e un normale download di aMule è passato
+  indenne; nessuna regola ha ancora incontrato un vero client scorretto. I
+  blocchi vengono dimenticati al riavvio.
 - AICH ripara una parte solo quando l'hash AICH del file è fidato: è arrivato
   con il link (campo `h=`), oppure dieci fonti a indirizzi diversi hanno riferito
   lo stesso (la regola di eMule). L'hash non viene ancora preso dai risultati di
@@ -772,9 +792,8 @@ root, non cifrato.
 
 ## Prossimi passi
 
-La tappa 3: PowerShare, controllo degli slot, crediti con identificazione sicura e una
-protezione basata su ciò che un client fa e non sul suo nome. Poi i buchi rimasti nella
-tappa 2 (vedi i limiti noti).
+Una prova sulla rete eD2K e Kad vera, che il laboratorio non raggiunge, e le correzioni
+che richiederà. Poi i buchi elencati nei limiti noti e i client desktop.
 
 ## Sviluppo
 

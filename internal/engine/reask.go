@@ -199,6 +199,10 @@ func (e *Engine) onReaskPing(addr *net.UDPAddr, data []byte) {
 		}
 		return
 	}
+	if !e.askedLocked(entry, time.Now()) {
+		e.mu.Unlock()
+		return
+	}
 	entry.lastSeen = time.Now()
 	entry.udpPort = uint16(addr.Port)
 	rank := e.rankLocked(entry)

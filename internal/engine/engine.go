@@ -40,6 +40,7 @@ type Settings struct {
 	UploadSlots   int       `json:"upload_slots"`    // 0 = as many as the upload limit and the slot speed give
 	SlotSpeedKB   int       `json:"slot_speed_kb"`   // speed aimed at per slot when the number is automatic; 0 = 50
 	SessionMB     int       `json:"session_mb"`      // data a client gets per turn in a slot; 0 = 10
+	ProtectionOff bool      `json:"protection_off"`  // no bans for clients that break the rules
 	UploadLimitKB int       `json:"upload_limit_kb"` // 0 = no limit
 	TempDir       string    `json:"temp_dir"`
 	IncomingDir   string    `json:"incoming_dir"`
@@ -94,7 +95,9 @@ type Engine struct {
 	credits    creditStore
 	sharePrefs map[ed2k.Hash]*sharePref // priority and PowerShare of shared files
 	prefsDirty bool
-	srvList    []string // the servers known, as the server loop last saw them
+	bans       map[string]*banRec   // clients refused upload, by address
+	hashSeen   map[string]*hashSeen // user hashes seen at each address and port
+	srvList    []string             // the servers known, as the server loop last saw them
 	sudp       srvUDP
 	srvObf     map[string]uint16 // obfuscation port of each server that told us, 0 for none
 	search     *Search           // the search whose answers the server is sending

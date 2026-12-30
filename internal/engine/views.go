@@ -273,6 +273,7 @@ type Transfers struct {
 	Queue   []UploadInfo `json:"queue"`
 	Clients []ClientInfo `json:"clients"`
 	Slots   int          `json:"slots"`
+	Banned  []BanInfo    `json:"banned"`
 }
 
 func (e *Engine) fileNameLocked(h ed2k.Hash) string {
@@ -332,5 +333,6 @@ func (e *Engine) Transfers() Transfers {
 		r.d.mu.Unlock()
 	}
 	sort.Slice(out.Clients, func(i, j int) bool { return out.Clients[i].Address < out.Clients[j].Address })
+	out.Banned = e.Banned()
 	return out
 }

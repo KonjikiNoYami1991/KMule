@@ -238,6 +238,10 @@ func (p *peer) onAICHAnswer(data []byte) error {
 		return fail("the recovery data finds nothing wrong")
 	default:
 		p.e.Logf("%s: part %d had %d damaged blocks out of %d; the rest is kept", d.Name, asked, bad, total)
+		d.mu.Lock()
+		who := d.lastBlame
+		d.mu.Unlock()
+		p.e.corruptSenders(d, who.sent, who.bad)
 	}
 	return nil
 }
@@ -287,6 +291,20 @@ func (d *Download) recoveryOver(part int, states []uint8) bool {
 	return true
 }
 
+// noteSender remembers who sent a block, for the day its part needs repair.
+func (d *Download) noteSender(r blockRef, ip string) {
+	d.mu.Lock()
+	if d.blockFrom == nil {
+		d.blockFrom = map[blockRef]string{}
+	}
+	d.blockFrom[r] = ip
+	d.mu.Unlock()
+}
+
+// blame counts, for the last repaired part, how many blocks each sender
+// sent and how many of them were damaged.
+type blame struct{ sent, bad map[string]int }
+
 // repair compares the blocks of a part with their hashes and gives back
 // only the damaged ones.
 func (d *Download) repair(part int, hashes []ed2k.AICHHash) (bad, total int, ok bool) {
@@ -326,6 +344,15 @@ func (d *Download) repair(part int, hashes []ed2k.AICHHash) (bad, total int, ok 
 		return 0, 0, false
 	}
 	d.mu.Lock()
+	d.lastBlame = blame{map[string]int{}, map[string]int{}}
+	for i := range states {
+		if ip := d.blockFrom[blockRef{part, i}]; ip != "" {
+			d.lastBlame.sent[ip]++
+			if states[i] != blockDone {
+				d.lastBlame.bad[ip]++
+			}
+		}
+	}
 	d.Saved += kept
 	if d.repaired == nil {
 		d.repaired = map[int]bool{}

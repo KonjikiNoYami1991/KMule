@@ -53,6 +53,8 @@ type Download struct {
 	aichVotes  map[string]ed2k.AICHHash // root reported by each source address
 	recovering map[int]bool             // parts that failed and wait for recovery data
 	repaired   map[int]bool             // parts repaired once already
+	blockFrom  map[blockRef]string      // who sent each block of the parts in progress
+	lastBlame  blame
 
 	// The part map is drawn again only when something in it changed.
 	availVer int // bumped when a source's parts become known or a source goes
@@ -257,6 +259,11 @@ func (d *Download) blockArrived(r blockRef) (partVerified bool, err error) {
 	}
 	delete(d.blocks, r.part)
 	delete(d.repaired, r.part)
+	for b := range d.blockFrom {
+		if b.part == r.part {
+			delete(d.blockFrom, b)
+		}
+	}
 	d.Done[r.part] = true
 	return true, d.save()
 }

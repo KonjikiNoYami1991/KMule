@@ -221,6 +221,16 @@ func (p *peer) uploadLoop() {
 		case req = <-p.upReqs:
 		}
 		large := req.file.size > 0xFFFFFFFF
+		if p.dataComp {
+			sent, err := p.sendCompressed(req, large)
+			if err != nil {
+				p.close()
+				return
+			}
+			if sent {
+				req.rng.start = req.rng.end // nothing left to send plain
+			}
+		}
 		for off := req.rng.start; off < req.rng.end; {
 			e.mu.Lock()
 			sess := e.upActive[p]
@@ -377,4 +387,54 @@ func (e *Engine) purgeQueue() {
 		}
 	}
 	e.upQueue = keep
+}
+
+// sendCompressed sends a requested block packed, if packing makes it
+// smaller. sent is false when the block is to go out plain.
+func (p *peer) sendCompressed(req upReq, large bool) (sent bool, err error) {
+	e := p.e
+	e.mu.Lock()
+	sess := e.upActive[p]
+	e.mu.Unlock()
+	if sess == nil {
+		return false, nil
+	}
+	data := make([]byte, req.rng.len())
+	if err := req.file.read(data, req.rng.start); err != nil {
+		e.Logf("cannot read %s for upload: %v", req.file.name, err)
+		return false, err
+	}
+	z := compressBlock(req.file.name, data)
+	if z == nil {
+		return false, nil
+	}
+	for off := 0; off < len(z); {
+		n := min(uploadPacketSize, len(z)-off)
+		e.limiter.wait(n)
+		var w ed2k.Writer
+		w.Hash(req.hash)
+		op := byte(opCompressedPart)
+		if large {
+			op = opCompressedPart64
+			w.U64(uint64(req.rng.start))
+		} else {
+			w.U32(uint32(req.rng.start))
+		}
+		w.U32(uint32(len(z)))
+		w.Write(z[off : off+n])
+		if err := p.send(ed2k.ProtoEmule, op, w.Bytes()); err != nil {
+			return true, err
+		}
+		off += n
+		e.mu.Lock()
+		e.upBytes += int64(n)
+		e.mu.Unlock()
+	}
+	e.mu.Lock()
+	sess.sent += req.rng.len() // the session is measured in file data, not in bytes on the wire
+	if req.file.shared != nil {
+		req.file.shared.Uploaded += req.rng.len()
+	}
+	e.mu.Unlock()
+	return true, nil
 }

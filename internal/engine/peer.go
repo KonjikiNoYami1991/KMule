@@ -89,6 +89,7 @@ type peer struct {
 	sxServed   bool // we answered its source request on this connection
 	udpPort    uint16
 	udpVer     byte
+	dataComp   bool // it takes compressed blocks
 	obfuscated bool
 	buddy      bool   // a Kad buddy link, in either role: kept open, quiet for long
 	buddyUDP   uint16 // set on a connection we open to a node that agreed to be our buddy
@@ -112,9 +113,10 @@ type peer struct {
 }
 
 type pendingBlock struct {
-	ref blockRef
-	rng span
-	got int64
+	ref  blockRef
+	rng  span
+	got  int64
+	zbuf []byte // compressed data of the block, collected until it is all there
 }
 
 func (e *Engine) newPeer(c net.Conn, outgoing bool) *peer {
@@ -171,8 +173,8 @@ func (e *Engine) hello(answer bool) []byte {
 	if udp != 0 {
 		udpVer = udpVersion
 	}
-	w.TagU32(ed2k.TagMiscOpts1, 1<<28|udpVer<<24|4<<12|1<<2) // unicode; UDP version; source exchange 1 version 4; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)  // source exchange 2; large files; crypt layer supported, requested, required; Kad version
+	w.TagU32(ed2k.TagMiscOpts1, 1<<28|udpVer<<24|1<<20|4<<12|1<<2) // unicode; UDP version; compressed blocks; source exchange 1 version 4; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)        // source exchange 2; large files; crypt layer supported, requested, required; Kad version
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	if udp != 0 {
 		// Kad port and client UDP port, the same socket here. A firewalled
@@ -275,6 +277,19 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 			return p.onSourceRequest(r, pkt.Opcode == opRequestSources2)
 		case opAnswerSources, opAnswerSources2:
 			p.onSourceAnswer(r, pkt.Opcode == opAnswerSources2)
+		case opCompressedPart, opCompressedPart64:
+			h := r.Hash()
+			var start int64
+			if pkt.Opcode == opCompressedPart64 {
+				start = int64(r.U64())
+			} else {
+				start = int64(r.U32())
+			}
+			size := r.U32()
+			if r.Err != nil {
+				return r.Err
+			}
+			return p.onCompressed(h, start, int(size), r.Rest())
 		case ed2k.OpSendingPart64:
 			h := r.Hash()
 			start, end := r.U64(), r.U64()
@@ -321,6 +336,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 			case ed2k.TagMiscOpts1:
 				p.sx1 = byte(t.Int>>12) & 0x0f
 				p.udpVer = byte(t.Int>>24) & 0x0f
+				p.dataComp = t.Int>>20&0x0f != 0
 			case ed2k.TagMiscOpts2:
 				p.crypt = byte(t.Int>>7) & 0x07
 				p.sx2 = t.Int>>10&1 == 1

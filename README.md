@@ -148,11 +148,14 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
 - credits and secure identification: KMule checked aMule's signature and aMule
   reported the KMule node as identified; the queue order with credits is covered
   by unit tests, not yet by a lab run with several waiting clients;
+- a file of 4.7 GB (64-bit offsets, AICH with 32-bit places): aMule downloaded it
+  from KMule and KMule from aMule, byte for byte the same, each time with one
+  byte damaged on purpose and one 180 KB block repaired;
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
 cannot reach the network), a callback asked to a Low ID aMule, aMule or eMule as the buddy of a KMule,
-files over 4 GB, the systemd service
+the systemd service
 and the Proxmox script on a real host.
 
 Known limits, which matter on the real network:
@@ -197,7 +200,7 @@ Known limits, which matter on the real network:
   the link (`h=` field), or ten sources at different addresses reported the same
   one (eMule's rule). The hash is not yet taken from search results or from Kad.
   Files shared before this version are hashed once more, in the background, to
-  build their tree. Not tried with files over 4 GB.
+  build their tree.
 - Kad reaches sources with an open port and firewalled sources that have a
   buddy. It does not do the direct UDP callback (source type 6) and has no UDP
   firewall test of its own, so a firewalled KMule always goes through a buddy.
@@ -548,11 +551,14 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   ha indicato il nodo KMule come identificato; l'ordine della coda con i crediti
   è coperto da test unitari, non ancora da una prova in laboratorio con più
   client in attesa;
+- un file da 4,7 GB (offset a 64 bit, AICH con posizioni a 32 bit): aMule lo ha
+  scaricato da KMule e KMule da aMule, identico byte per byte, ogni volta con un
+  byte rovinato apposta e un solo blocco da 180 KB riparato;
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
 raggiunge la rete), una callback chiesta a un aMule con ID basso, aMule o eMule come buddy di un
-KMule, file oltre i 4 GB, il servizio systemd
+KMule, il servizio systemd
 e lo script Proxmox su un host vero.
 
 Limiti noti, che sulla rete vera contano:
@@ -599,8 +605,7 @@ Limiti noti, che sulla rete vera contano:
   con il link (campo `h=`), oppure dieci fonti a indirizzi diversi hanno riferito
   lo stesso (la regola di eMule). L'hash non viene ancora preso dai risultati di
   ricerca né da Kad. I file condivisi prima di questa versione vengono passati
-  un'altra volta, in sottofondo, per costruire il loro albero. Non provato con
-  file oltre i 4 GB.
+  un'altra volta, in sottofondo, per costruire il loro albero.
 - Kad raggiunge le fonti con la porta aperta e quelle dietro firewall che hanno
   un buddy. Non fa la callback diretta via UDP (fonti di tipo 6) e non ha una
   sua prova del firewall UDP, quindi un KMule dietro firewall passa sempre da un

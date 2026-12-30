@@ -1,21 +1,99 @@
-# KMule
+<a id="kmule"></a>
+<p align="center"><img src="docs/img/icon.svg" width="84" alt="KMule"></p>
+<h1 align="center">KMule</h1>
+<p align="center"><b>An eDonkey (eD2K) and Kad client written from scratch for servers.</b><br>
+Proxmox LXC · Docker · VM · one static binary · built-in web interface</p>
+<p align="center"><b>English</b> · <a href="#italiano">Italiano</a></p>
+<p align="center">
+<a href="#at-a-glance">At a glance</a> ·
+<a href="#quick-start">Quick start</a> ·
+<a href="#how-it-is-built">How it is built</a> ·
+<a href="#status-stage-2-of-3">Status</a> ·
+<a href="#installation">Installation</a> ·
+<a href="#the-interface">Interface</a> ·
+<a href="#vpn">VPN</a>
+</p>
 
-**English** · [Italiano](#italiano)
+![The Transfers page with 400 downloads, three of them selected and the right-click menu open](docs/img/transfers.png)
 
-An eDonkey (eD2K) client written from scratch for servers: Proxmox LXC, VMs, Docker.
-One static binary with its own engine and a built-in web interface. The reference
-for features is classic eMule and the MorphXT mod, brought up to date with what
-current eMule releases and mods do. Desktop clients for all platforms come later.
+KMule has its own engine: it is not a layer over aMule. The reference for features
+is classic eMule and the MorphXT mod, brought up to date with what current eMule
+releases and mods do. Desktop clients for all platforms come later. There are no
+releases: KMule is built and installed with the commands below, straight from this
+repository.
 
-There are no releases: KMule is built and installed with the commands below,
-straight from this repository.
+## At a glance
 
-## Status: stage 1 of 3
+| | What KMule does today |
+|---|---|
+| **Networks** | eD2K servers and Kad, with protocol obfuscation between clients and on Kad |
+| **Transfers** | Part map per file, sources with client, state and queue position, priorities, categories |
+| **Long lists** | Compact rows, filters by state and name, multiple selection, group actions, right-click menu; smooth with thousands of downloads |
+| **Search** | Server, Kad or both; several searches in tabs; filters by type, size, sources, extension |
+| **Sharing** | Shared folders with a diagnosis of what is not shared and why |
+| **Protection** | IP filter with automatic updates; VPN with several `.ovpn` profiles, failover, controlled return and kill switch |
+| **DNS** | A resolver of your choice, such as Pi-hole or AdGuard Home, with a test |
+| **Running it** | One binary without dependencies, unprivileged user, systemd service, web interface in English and Italian, light and dark |
+
+Everything in the table was tested in a lab against aMule 3.2.0, a test eD2K
+server and two OpenVPN servers. **Nothing has been confirmed on the real eD2K
+network yet**: the development environment cannot reach it. The details are in
+[Status](#status-stage-2-of-3).
+
+| Sources of a download | VPN with failover |
+|---|---|
+| ![A download opened to show its sources](docs/img/sources.png) | ![The VPN page while on a backup profile](docs/img/vpn.png) |
+
+The screenshots come from the lab: made-up file names and addresses from private or reserved test ranges.
+
+## Quick start
+
+```bash
+git clone <this repository> KMule && cd KMule
+
+# Proxmox LXC (on the host, as root)
+./proxmox/create-kmule-lxc.sh
+
+# Docker
+docker compose -f docker/kmule/compose.yaml up -d --build
+
+# VM or any Debian or Ubuntu server (as root)
+./install.sh
+```
+
+Then open `http://<address>:4711` and enter the setup code that the installer
+printed. Ports: TCP 4662 and UDP 4672 for the network, TCP 4711 for the web
+interface. Options and updates are in [Installation](#installation).
+
+## How it is built
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTP 4711| W[Web interface and API]
+  subgraph K[kmule: one binary, unprivileged user]
+    W --> E[Engine]
+    E --> S[eD2K servers]
+    E --> P[Clients: download, upload, obfuscation]
+    E --> D[Kad over UDP]
+    E --> F[IP filter]
+  end
+  H[kmule -vpn-helper: root, optional] -->|status| E
+  H --> O[OpenVPN tunnels]
+  H --> N[nftables kill switch]
+  P --> O
+  S --> O
+  D --> O
+```
+
+The engine never waits for the interface, and the interface asks only for what
+changed. Go, standard library only.
+
+## Status: stage 2 of 3
 
 | Stage | Content | State |
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
-| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), source exchange, AICH, UDP re-ask, compression | in progress |
+| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID behaviour, source exchange, AICH, UDP re-ask, compression | in progress |
 | 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
@@ -43,7 +121,7 @@ Not tested yet: real eD2K servers and real sources (the development environment
 cannot reach the network), Low ID callbacks, files over 4 GB, the systemd service
 and the Proxmox script on a real host.
 
-Known limits of stage 1, which matter on the real network:
+Known limits, which matter on the real network:
 
 - Obfuscation covers the connections between clients and Kad. The connection to
   the server is still plain.
@@ -238,25 +316,84 @@ under the same licence.
 
 <a id="italiano"></a>
 
-# KMule (Italiano)
+---
 
-[English](#kmule) · **Italiano**
+<p align="center"><img src="docs/img/icon.svg" width="84" alt="KMule"></p>
+<h1 align="center">KMule (Italiano)</h1>
+<p align="center"><b>Un client eDonkey (eD2K) e Kad scritto da zero per i server.</b><br>
+Proxmox LXC · Docker · VM · un solo eseguibile statico · interfaccia web integrata</p>
+<p align="center"><a href="#kmule">English</a> · <b>Italiano</b></p>
+<p align="center">
+<a href="#in-breve">In breve</a> ·
+<a href="#avvio-rapido">Avvio rapido</a> ·
+<a href="#come-è-fatto">Com'è fatto</a> ·
+<a href="#stato-tappa-2-di-3">Stato</a> ·
+<a href="#installazione">Installazione</a> ·
+<a href="#linterfaccia">Interfaccia</a> ·
+<a href="#vpn-1">VPN</a>
+</p>
 
-Un client eDonkey (eD2K) scritto da zero per i server: Proxmox LXC, VM, Docker.
-Un solo eseguibile statico con motore proprio e interfaccia web integrata. Il
-riferimento per le funzioni è eMule classico e la mod MorphXT, aggiornati a quello
-che fanno le versioni e le mod di eMule di oggi. I client desktop per tutte le
-piattaforme arriveranno dopo.
+KMule ha un motore proprio: non è uno strato sopra aMule. Il riferimento per le
+funzioni è eMule classico e la mod MorphXT, aggiornati a quello che fanno le
+versioni e le mod di eMule di oggi. I client desktop per tutte le piattaforme
+arriveranno dopo. Niente release: KMule si compila e si installa con i comandi qui
+sotto, direttamente da questo repository.
 
-Niente release: KMule si compila e si installa con i comandi qui sotto,
-direttamente da questo repository.
+## In breve
 
-## Stato: tappa 1 di 3
+| | Cosa fa KMule oggi |
+|---|---|
+| **Reti** | Server eD2K e Kad, con offuscamento del protocollo tra client e su Kad |
+| **Trasferimenti** | Mappa delle parti per file, fonti con client, stato e posizione in coda, priorità, categorie |
+| **Liste lunghe** | Righe compatte, filtri per stato e nome, selezione multipla, azioni di gruppo, menu col tasto destro; fluida con migliaia di download |
+| **Ricerca** | Server, Kad o entrambi; più ricerche in schede; filtri per tipo, dimensione, fonti, estensione |
+| **Condivisione** | Cartelle condivise con la diagnosi di cosa non viene condiviso e perché |
+| **Protezione** | Filtro IP con aggiornamento automatico; VPN con più profili `.ovpn`, riserva, ritorno controllato e blocco del traffico |
+| **DNS** | Un resolver a tua scelta, come Pi-hole o AdGuard Home, con prova |
+| **Esecuzione** | Un eseguibile senza dipendenze, utente senza privilegi, servizio systemd, interfaccia web in italiano e inglese, chiara e scura |
+
+Tutto ciò che è in tabella è stato provato in laboratorio con aMule 3.2.0, un
+server eD2K di prova e due server OpenVPN. **Nulla è ancora confermato sulla rete
+eD2K vera**: l'ambiente di sviluppo non la raggiunge. I dettagli sono in
+[Stato](#stato-tappa-2-di-3).
+
+Le schermate sono all'inizio della pagina, nella parte in inglese; vengono dal
+laboratorio, con nomi di file inventati e indirizzi di reti private o riservate alle prove.
+
+## Avvio rapido
+
+```bash
+git clone <questo repository> KMule && cd KMule
+
+# Proxmox LXC (sull'host, come root)
+./proxmox/create-kmule-lxc.sh
+
+# Docker
+docker compose -f docker/kmule/compose.yaml up -d --build
+
+# VM o qualunque server Debian o Ubuntu (come root)
+./install.sh
+```
+
+Poi apri `http://<indirizzo>:4711` e inserisci il codice di configurazione
+stampato dall'installatore. Porte: TCP 4662 e UDP 4672 per la rete, TCP 4711 per
+l'interfaccia web. Opzioni e aggiornamenti sono in [Installazione](#installazione).
+
+## Come è fatto
+
+Lo schema è nella parte in inglese, in [How it is built](#how-it-is-built). In
+breve: un solo eseguibile che gira come utente senza privilegi e contiene motore,
+interfaccia web e API; un assistente facoltativo con i permessi di root che fa
+solo tunnel OpenVPN e regole del firewall. Il motore non aspetta mai
+l'interfaccia, e l'interfaccia chiede solo ciò che è cambiato. Go, solo libreria
+standard.
+
+## Stato: tappa 2 di 3
 
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
-| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), scambio fonti, AICH, richiesta UDP, compressione | in corso |
+| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), comportamento con ID basso, scambio fonti, AICH, richiesta UDP, compressione | in corso |
 | 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
@@ -287,7 +424,7 @@ Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
 raggiunge la rete), callback con ID basso, file oltre i 4 GB, il servizio systemd
 e lo script Proxmox su un host vero.
 
-Limiti noti della tappa 1, che sulla rete vera contano:
+Limiti noti, che sulla rete vera contano:
 
 - L'offuscamento copre le connessioni tra client e Kad. La connessione al server
   è ancora in chiaro.

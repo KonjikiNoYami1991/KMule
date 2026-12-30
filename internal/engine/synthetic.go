@@ -38,8 +38,8 @@ func (e *Engine) SyntheticLoad(downloads, sourcesEach int) {
 			d.Done[p] = rng.Intn(3) == 0
 		}
 		states := profiles[i%len(profiles)]
-		for s := 0; s < sourcesEach && states != nil; s++ {
-			src := &source{addr: fmt.Sprintf("%d.%d.%d.%d:4662", 11+rng.Intn(180), rng.Intn(256), rng.Intn(256), 1+rng.Intn(254)),
+		for s := 0; s < sourcesEach && states != nil; s++ { // addresses from 198.18.0.0/15, reserved for tests
+			src := &source{addr: fmt.Sprintf("198.%d.%d.%d:4662", 18+rng.Intn(2), rng.Intn(256), 1+rng.Intn(254)),
 				origin: []string{"server", "kad"}[s%2], state: states[rng.Intn(len(states))], name: fmt.Sprintf("user%d", rng.Intn(1e6)),
 				software: soft[rng.Intn(len(soft))], obf: s%3 != 0, nextTry: never, busy: true}
 			if src.state == srcQueued {

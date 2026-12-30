@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"encoding/json"
 	"net"
+	"os"
 	"sort"
 	"strconv"
 	"time"
@@ -72,6 +74,8 @@ func (e *Engine) banLocked(ip, name, reason string) {
 		return
 	}
 	e.bans[ip] = &banRec{until: time.Now().Add(banTime), reason: reason, name: name}
+	e.bansDirty = true
+	go e.saveBans()
 	keep := e.upQueue[:0]
 	for _, q := range e.upQueue {
 		if q.ip != ip {
@@ -105,7 +109,55 @@ func (e *Engine) bannedLocked(ip string) bool {
 func (e *Engine) Unban(ip string) {
 	e.mu.Lock()
 	delete(e.bans, ip)
+	e.bansDirty = true
 	e.mu.Unlock()
+	e.saveBans()
+}
+
+type banFile struct {
+	Until  int64  `json:"until"`
+	Reason string `json:"reason"`
+	Name   string `json:"name,omitempty"`
+}
+
+// loadBans brings back the bans that had not run out at the last stop.
+func (e *Engine) loadBans() {
+	b, err := os.ReadFile(e.path("bans.json"))
+	if err != nil {
+		return
+	}
+	var in map[string]banFile
+	if json.Unmarshal(b, &in) != nil {
+		return
+	}
+	e.bans = map[string]*banRec{}
+	now := time.Now()
+	for ip, f := range in {
+		until := time.Unix(f.Until, 0)
+		if net.ParseIP(ip) != nil && until.After(now) && until.Before(now.Add(banTime+time.Minute)) && banReasons[f.Reason] != "" {
+			e.bans[ip] = &banRec{until: until, reason: f.Reason, name: ed2k.SafeName(f.Name)}
+		}
+	}
+}
+
+func (e *Engine) saveBans() {
+	e.mu.Lock()
+	if !e.bansDirty || e.dataDir == "" {
+		e.mu.Unlock()
+		return
+	}
+	out := map[string]banFile{}
+	now := time.Now()
+	for ip, b := range e.bans {
+		if b.until.After(now) {
+			out[ip] = banFile{b.until.Unix(), b.reason, b.name}
+		}
+	}
+	e.bansDirty = false
+	e.mu.Unlock()
+	if b, err := json.Marshal(out); err == nil {
+		writeFileAtomic(e.path("bans.json"), b, 0o600)
+	}
 }
 
 // Banned lists the clients refused right now.

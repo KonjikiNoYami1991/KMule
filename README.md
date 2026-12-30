@@ -178,8 +178,8 @@ Known limits, which matter on the real network:
   PowerShare file come before all others in the queue. MorphXT's automatic mode,
   which follows the number of complete sources, is not there: KMule does not
   yet learn that number for the files it shares. A file's priority (very low to
-  release) multiplies the score with eMule's figures. Both are set one file at a
-  time for now.
+  release) multiplies the score with eMule's figures. Both can be set on one
+  file or on all the files left by the name filter.
 - Upload slots are automatic for new installations: the upload limit divided by
   the speed aimed at per slot (50 KB/s unless changed), from 2 to 100; with no
   limit, 20 or more as the upload grows. When all slots are busy and together
@@ -198,7 +198,7 @@ Known limits, which matter on the real network:
   refused clients are listed under Transfers, where a ban can be lifted, and
   the whole thing can be turned off in the settings. The rules are covered by
   unit tests and a normal aMule download passed untouched; no rule has met a
-  real misbehaving client yet. Bans are forgotten at a restart.
+  real misbehaving client yet. Bans are kept across restarts.
 - AICH repairs a part only when the file's AICH hash is trusted: it came with
   the link (`h=` field), or ten sources at different addresses reported the same
   one (eMule's rule). The hash is not yet taken from search results or from Kad.
@@ -584,7 +584,8 @@ Limiti noti, che sulla rete vera contano:
   tutti gli altri nella coda. Manca la modalità automatica di MorphXT, che segue
   il numero di fonti complete: KMule non conosce ancora quel numero per i file
   che condivide. La priorità di un file (da molto bassa a release) moltiplica il
-  punteggio con i valori di eMule. Per ora si impostano un file alla volta.
+  punteggio con i valori di eMule. Si impostano su un file o su tutti quelli
+  lasciati dal filtro per nome.
 - Gli slot di upload sono automatici per le nuove installazioni: il limite di
   upload diviso per la velocità cercata per slot (50 KB/s se non la cambi), da
   2 a 100; senza limite, 20 o più al crescere dell'upload. Quando tutti gli slot
@@ -605,7 +606,7 @@ Limiti noti, che sulla rete vera contano:
   il blocco si può togliere, e tutto si può spegnere nelle impostazioni. Le
   regole sono coperte da test unitari e un normale download di aMule è passato
   indenne; nessuna regola ha ancora incontrato un vero client scorretto. I
-  blocchi vengono dimenticati al riavvio.
+  blocchi restano anche dopo un riavvio.
 - AICH ripara una parte solo quando l'hash AICH del file è fidato: è arrivato
   con il link (campo `h=`), oppure dieci fonti a indirizzi diversi hanno riferito
   lo stesso (la regola di eMule). L'hash non viene ancora preso dai risultati di

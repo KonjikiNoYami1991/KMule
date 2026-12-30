@@ -87,3 +87,22 @@ func TestCorruptSenders(t *testing.T) {
 		t.Fatal("the sender of damaged data is still used as a source")
 	}
 }
+
+func TestBansSurviveRestart(t *testing.T) {
+	dir := t.TempDir()
+	e := &Engine{dataDir: dir}
+	e.banLocked("11.0.0.9", "x", "aggressive")
+	e.bansDirty = true
+	e.saveBans()
+	again := &Engine{dataDir: dir}
+	again.loadBans()
+	if !again.bannedLocked("11.0.0.9") || again.bans["11.0.0.9"].reason != "aggressive" {
+		t.Fatal("the ban was lost at the restart")
+	}
+	again.Unban("11.0.0.9")
+	third := &Engine{dataDir: dir}
+	third.loadBans()
+	if third.bannedLocked("11.0.0.9") {
+		t.Fatal("a lifted ban came back")
+	}
+}

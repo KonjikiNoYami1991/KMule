@@ -95,7 +95,8 @@ type Engine struct {
 	credits    creditStore
 	sharePrefs map[ed2k.Hash]*sharePref // priority and PowerShare of shared files
 	prefsDirty bool
-	bans       map[string]*banRec   // clients refused upload, by address
+	bans       map[string]*banRec // clients refused upload, by address
+	bansDirty  bool
 	hashSeen   map[string]*hashSeen // user hashes seen at each address and port
 	srvList    []string             // the servers known, as the server loop last saw them
 	sudp       srvUDP
@@ -229,6 +230,7 @@ func (e *Engine) Start() error {
 	e.loadDownloads()
 	e.credits.load(e.path("credits.json"))
 	e.loadSharePrefs()
+	e.loadBans()
 	if id, err := loadIdentity(e.path("identity.json")); err != nil {
 		e.Logf("secure identification is off: %v", err)
 	} else {
@@ -271,6 +273,7 @@ func (e *Engine) Stop() {
 	e.mu.Unlock()
 	e.credits.save(e.path("credits.json"))
 	e.saveSharePrefs()
+	e.saveBans()
 }
 
 func (e *Engine) acceptLoop() {

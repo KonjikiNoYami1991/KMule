@@ -240,15 +240,17 @@ func (e *Engine) DownloadDetail(h ed2k.Hash) (*DownloadDetail, error) {
 
 // UploadInfo is a client we are sending to, or one waiting in our queue.
 type UploadInfo struct {
-	Address  string `json:"address"`
-	Name     string `json:"name"`
-	Software string `json:"software"`
-	File     string `json:"file"`
-	Sent     int64  `json:"sent"`
-	Speed    int64  `json:"speed"`
-	Seconds  int64  `json:"seconds"` // in the slot, or waiting
-	Rank     int    `json:"rank"`
-	Online   bool   `json:"online"` // the connection is open
+	Address  string  `json:"address"`
+	Name     string  `json:"name"`
+	Software string  `json:"software"`
+	File     string  `json:"file"`
+	Sent     int64   `json:"sent"`
+	Speed    int64   `json:"speed"`
+	Seconds  int64   `json:"seconds"` // in the slot, or waiting
+	Rank     int     `json:"rank"`
+	Online   bool    `json:"online"` // the connection is open
+	Credit   float64 `json:"credit"` // what its credits multiply its waiting time by, 1 to 10
+	Ident    string  `json:"ident"`  // "", pending, ok, failed, bad_key
 }
 
 // ClientInfo is one open connection.
@@ -262,6 +264,7 @@ type ClientInfo struct {
 	DownState  string `json:"down_state"`
 	Upload     string `json:"upload"` // file it takes from us
 	Seconds    int64  `json:"seconds"`
+	Ident      string `json:"ident"`
 }
 
 // Transfers is the upload side of the transfers page.
@@ -295,7 +298,8 @@ func (e *Engine) Transfers() Transfers {
 	out := Transfers{Uploads: []UploadInfo{}, Queue: []UploadInfo{}, Clients: []ClientInfo{}, Slots: e.set.UploadSlots}
 	for p, s := range e.upActive {
 		out.Uploads = append(out.Uploads, UploadInfo{Address: net.JoinHostPort(p.ip, strconv.Itoa(p.port)), Name: p.name, Software: p.software,
-			File: e.fileNameLocked(p.upHash), Sent: s.sent, Speed: s.speed, Seconds: int64(now.Sub(s.start).Seconds()), Online: true})
+			File: e.fileNameLocked(p.upHash), Sent: s.sent, Speed: s.speed, Seconds: int64(now.Sub(s.start).Seconds()), Online: true,
+			Credit: e.credits.ratio(p.userHash, p.creditsCount()), Ident: identNames[p.ident.Load()]})
 	}
 	sort.Slice(out.Uploads, func(i, j int) bool { return out.Uploads[i].Seconds > out.Uploads[j].Seconds })
 	for i, q := range e.sortedQueueLocked() {
@@ -303,14 +307,15 @@ func (e *Engine) Transfers() Transfers {
 			break
 		}
 		out.Queue = append(out.Queue, UploadInfo{Address: net.JoinHostPort(q.ip, strconv.Itoa(q.port)), Name: q.name, Software: q.software,
-			File: e.fileNameLocked(q.file), Seconds: int64(now.Sub(q.since).Seconds()), Rank: i + 1, Online: q.p != nil})
+			File: e.fileNameLocked(q.file), Seconds: int64(now.Sub(q.since).Seconds()), Rank: i + 1, Online: q.p != nil,
+			Credit: e.credits.ratio(q.userHash, q.credits)})
 	}
 	for p := range e.peers {
 		if !p.gotHello {
 			continue
 		}
 		c := ClientInfo{Address: net.JoinHostPort(p.ip, strconv.Itoa(p.port)), Name: p.name, Software: p.software, Incoming: !p.outgoing,
-			Obfuscated: p.obfuscated, Seconds: int64(now.Sub(p.since).Seconds())}
+			Obfuscated: p.obfuscated, Seconds: int64(now.Sub(p.since).Seconds()), Ident: identNames[p.ident.Load()]}
 		if d, s := p.dl, p.src; d != nil && s != nil {
 			c.Download = d.Name
 			pending = append(pending, srcRef{len(out.Clients), d, s})

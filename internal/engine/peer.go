@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kmule/internal/ed2k"
@@ -70,31 +71,39 @@ type source struct {
 // peer is one TCP connection to another client. The same connection can
 // carry a download from the peer and an upload to it.
 type peer struct {
-	e          *Engine
-	c          net.Conn
-	r          *bufio.Reader
-	wmu        sync.Mutex
-	outgoing   bool
-	ip         string
-	port       int
-	userHash   ed2k.Hash
-	name       string
-	software   string
-	since      time.Time
-	clientID   uint32
-	gotHello   bool
-	crypt      byte // crypt options from the peer's hello
-	sx1        byte // source exchange 1 version the peer announced
-	sx2        bool // the peer does source exchange 2
-	sxServed   bool // we answered its source request on this connection
-	udpPort    uint16
-	udpVer     byte
-	dataComp   bool // it takes compressed blocks
-	aich       peerAICH
-	aichServed time.Time // when we last sent it recovery data
-	obfuscated bool
-	buddy      bool   // a Kad buddy link, in either role: kept open, quiet for long
-	buddyUDP   uint16 // set on a connection we open to a node that agreed to be our buddy
+	e        *Engine
+	c        net.Conn
+	r        *bufio.Reader
+	wmu      sync.Mutex
+	outgoing bool
+	ip       string
+	port     int
+	userHash ed2k.Hash
+	name     string
+	software string
+	since    time.Time
+	clientID uint32
+	gotHello bool
+	crypt    byte // crypt options from the peer's hello
+	sx1      byte // source exchange 1 version the peer announced
+	sx2      bool // the peer does source exchange 2
+	sxServed bool // we answered its source request on this connection
+	udpPort  uint16
+	udpVer   byte
+	dataComp bool // it takes compressed blocks
+	aich     peerAICH
+
+	// secure identification
+	ident         atomic.Int32 // identNone and the others
+	secVer        byte         // versions the peer announced: bit 0 the first, bit 1 the second
+	challengeFor  uint32       // what we asked it to sign
+	challengeFrom uint32       // what it asked us to sign
+	sigWanted     byte         // it asked for our signature (1) or key and signature (2)
+	peerKey       []byte       // its public key
+	aichServed    time.Time    // when we last sent it recovery data
+	obfuscated    bool
+	buddy         bool   // a Kad buddy link, in either role: kept open, quiet for long
+	buddyUDP      uint16 // set on a connection we open to a node that agreed to be our buddy
 
 	// download side
 	dl      *Download
@@ -175,8 +184,8 @@ func (e *Engine) hello(answer bool) []byte {
 	if udp != 0 {
 		udpVer = udpVersion
 	}
-	w.TagU32(ed2k.TagMiscOpts1, 1<<29|1<<28|udpVer<<24|1<<20|4<<12|1<<2) // AICH; unicode; UDP version; compressed blocks; source exchange 1 version 4; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)              // source exchange 2; large files; crypt layer supported, requested, required; Kad version
+	w.TagU32(ed2k.TagMiscOpts1, 1<<29|1<<28|udpVer<<24|1<<20|secIdent<<16|4<<12|1<<2) // AICH; unicode; (secure identification, both versions); UDP version; compressed blocks; source exchange 1 version 4; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)                           // source exchange 2; large files; crypt layer supported, requested, required; Kad version
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	if udp != 0 {
 		// Kad port and client UDP port, the same socket here. A firewalled
@@ -279,6 +288,12 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 			return p.onSourceRequest(r, pkt.Opcode == opRequestSources2)
 		case opAnswerSources, opAnswerSources2:
 			p.onSourceAnswer(r, pkt.Opcode == opAnswerSources2)
+		case opSecIdentState:
+			return p.onSecIdentState(pkt.Data)
+		case opPublicKey:
+			return p.onPublicKey(pkt.Data)
+		case opSignature:
+			return p.onSignature(pkt.Data)
 		case opAICHFileHashReq:
 			return p.onAICHFileHashReq(pkt.Data)
 		case opAICHFileHashAns:
@@ -348,6 +363,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 				p.udpVer = byte(t.Int>>24) & 0x0f
 				p.dataComp = t.Int>>20&0x0f != 0
 				p.aich.can.Store(t.Int>>29&0x07 != 0)
+				p.secVer = byte(t.Int>>16) & 0x03
 			case ed2k.TagMiscOpts2:
 				p.crypt = byte(t.Int>>7) & 0x07
 				p.sx2 = t.Int>>10&1 == 1
@@ -552,6 +568,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 // afterHello runs once both sides know each other.
 func (p *peer) afterHello() error {
 	e := p.e
+	p.startIdent()
 	if p.grant != nil { // we called back a queued peer to give it its slot
 		return e.grantSlot(p, p.grant)
 	}
@@ -751,6 +768,7 @@ func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
 			return err
 		}
 		pb.got += int64(len(data))
+		p.credit(0, int64(len(data)))
 		if p.src != nil {
 			p.dl.mu.Lock()
 			p.src.recv += int64(len(data))

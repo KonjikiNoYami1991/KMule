@@ -410,13 +410,13 @@ const VIEWS = {
     }
     if (state.sub === "queue") {
       const so = sorter("queue", "rank", 1);
-      return h("div", {}, subnav, table([so.th("rank", "#", "num"), so.th("name", t("client")), so.th("file", t("file")), so.th("seconds", t("waiting"), "num"), so.th("online", t("connection"), "hide-s"), so.th("address", t("address"), "hide-s")],
-        so.apply(tr.queue).map((u) => h("tr", {}, h("td", { class: "num" }, u.rank), h("td", {}, who(u)), h("td", {}, u.file), h("td", { class: "num" }, dur(u.seconds)), h("td", { class: "hide-s" }, u.online ? t("conn_open") : t("conn_closed")), h("td", { class: "mono hide-s" }, u.address))), t("no_queue")));
+      return h("div", {}, subnav, table([so.th("rank", "#", "num"), so.th("name", t("client")), so.th("file", t("file")), so.th("seconds", t("waiting"), "num"), so.th("credit", t("credits"), "num"), so.th("online", t("connection"), "hide-s"), so.th("address", t("address"), "hide-s")],
+        so.apply(tr.queue).map((u) => h("tr", {}, h("td", { class: "num" }, u.rank), h("td", {}, who(u)), h("td", {}, u.file), h("td", { class: "num" }, dur(u.seconds)), h("td", { class: "num" }, "×" + (u.credit || 1).toFixed(1)), h("td", { class: "hide-s" }, u.online ? t("conn_open") : t("conn_closed")), h("td", { class: "mono hide-s" }, u.address))), t("no_queue")));
     }
     if (state.sub === "clients") {
       const so = sorter("clients", "name", 1);
-      return h("div", {}, subnav, table([so.th("name", t("client")), so.th("address", t("address")), so.th("incoming", t("direction"), "hide-s"), so.th("obfuscated", t("obf_short"), "hide-s"), so.th("download", "↓ " + t("file")), so.th("upload", "↑ " + t("file")), so.th("seconds", t("time"), "num hide-s")],
-        so.apply(tr.clients).map((c) => h("tr", {}, h("td", {}, who(c)), h("td", { class: "mono" }, c.address), h("td", { class: "hide-s" }, c.incoming ? t("dir_in") : t("dir_out")), h("td", { class: "hide-s" }, c.obfuscated ? t("yes") : t("no")),
+      return h("div", {}, subnav, table([so.th("name", t("client")), so.th("address", t("address")), so.th("incoming", t("direction"), "hide-s"), so.th("obfuscated", t("obf_short"), "hide-s"), so.th("ident", t("identity"), "hide-s"), so.th("download", "↓ " + t("file")), so.th("upload", "↑ " + t("file")), so.th("seconds", t("time"), "num hide-s")],
+        so.apply(tr.clients).map((c) => h("tr", {}, h("td", {}, who(c)), h("td", { class: "mono" }, c.address), h("td", { class: "hide-s" }, c.incoming ? t("dir_in") : t("dir_out")), h("td", { class: "hide-s" }, c.obfuscated ? t("yes") : t("no")), h("td", { class: "hide-s" }, t("id_" + (c.ident || "none"))),
           h("td", {}, c.download ? [c.download, h("div", { class: "why" }, t("st_" + c.down_state))] : "—"), h("td", {}, c.upload || "—"), h("td", { class: "num hide-s" }, dur(c.seconds)))), t("no_clients")));
     }
 

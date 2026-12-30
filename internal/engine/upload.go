@@ -33,6 +33,7 @@ type upEntry struct {
 	dialing  bool
 	name     string
 	software string
+	credits  bool // its credit record counts: see creditsCount
 }
 
 type upSession struct {
@@ -119,6 +120,7 @@ func (e *Engine) requestUpload(p *peer) error {
 	entry.crypt = p.crypt
 	entry.udpPort, entry.udpVer = p.udpPort, p.udpVer
 	entry.name, entry.software = p.name, p.software
+	entry.credits = p.creditsCount()
 	free := len(e.upActive) < e.set.UploadSlots
 	first := e.sortedQueueLocked()[0] == entry
 	rank := e.rankLocked(entry)
@@ -132,11 +134,27 @@ func (e *Engine) requestUpload(p *peer) error {
 	return p.send(ed2k.ProtoEmule, ed2k.OpQueueRanking, w.Bytes())
 }
 
-// sortedQueueLocked orders the queue by waiting time. Credits, PowerShare
-// and the other score rules of stage 3 will plug in here.
+// score is what orders the queue: the seconds waited, multiplied by what
+// the client's credits are worth.
+func (e *Engine) scoreLocked(q *upEntry, now time.Time) float64 {
+	return now.Sub(q.since).Seconds() * e.credits.ratio(q.userHash, q.credits)
+}
+
+// sortedQueueLocked orders the queue by score, highest first; equal scores
+// by who came first.
 func (e *Engine) sortedQueueLocked() []*upEntry {
 	q := append([]*upEntry(nil), e.upQueue...)
-	sort.SliceStable(q, func(i, j int) bool { return q[i].since.Before(q[j].since) })
+	now := time.Now()
+	score := make(map[*upEntry]float64, len(q))
+	for _, x := range q {
+		score[x] = e.scoreLocked(x, now)
+	}
+	sort.SliceStable(q, func(i, j int) bool {
+		if score[q[i]] != score[q[j]] {
+			return score[q[i]] > score[q[j]]
+		}
+		return q[i].since.Before(q[j].since)
+	})
 	return q
 }
 
@@ -270,6 +288,7 @@ func (p *peer) uploadLoop() {
 			e.mu.Lock()
 			e.upBytes += int64(n)
 			sess.sent += int64(n)
+			p.credit(int64(n), 0)
 			if req.file.shared != nil {
 				req.file.shared.Uploaded += int64(n)
 			}
@@ -300,7 +319,7 @@ func (e *Engine) endUpload(p *peer, requeue bool) {
 	}
 	if was && requeue {
 		now := time.Now()
-		e.upQueue = append(e.upQueue, &upEntry{userHash: p.userHash, ip: p.ip, port: p.port, file: p.upHash, since: now, lastSeen: now, p: p, name: p.name, software: p.software})
+		e.upQueue = append(e.upQueue, &upEntry{userHash: p.userHash, ip: p.ip, port: p.port, file: p.upHash, since: now, lastSeen: now, p: p, name: p.name, software: p.software, credits: p.creditsCount()})
 	}
 	e.mu.Unlock()
 	if was {
@@ -435,6 +454,7 @@ func (p *peer) sendCompressed(req upReq, large bool) (sent bool, err error) {
 	}
 	e.mu.Lock()
 	sess.sent += req.rng.len() // the session is measured in file data, not in bytes on the wire
+	p.credit(req.rng.len(), 0)
 	if req.file.shared != nil {
 		req.file.shared.Uploaded += req.rng.len()
 	}

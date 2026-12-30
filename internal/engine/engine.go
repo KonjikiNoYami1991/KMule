@@ -87,6 +87,8 @@ type Engine struct {
 	buddies  buddyState
 	reasks   map[string]*pendingReask // UDP reasks sent, by the address asked
 	srvState ServerState
+	identity *identity // our key pair for secure identification, nil if it could not be made
+	credits  creditStore
 	srvList  []string // the servers known, as the server loop last saw them
 	sudp     srvUDP
 	srvObf   map[string]uint16 // obfuscation port of each server that told us, 0 for none
@@ -217,6 +219,12 @@ func (e *Engine) Start() error {
 		}
 	}
 	e.loadDownloads()
+	e.credits.load(e.path("credits.json"))
+	if id, err := loadIdentity(e.path("identity.json")); err != nil {
+		e.Logf("secure identification is off: %v", err)
+	} else {
+		e.identity = id
+	}
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", e.set.TCPPort))
 	if err != nil {
 		return fmt.Errorf("cannot listen on TCP port %d: %w", e.set.TCPPort, err)
@@ -230,6 +238,7 @@ func (e *Engine) Start() error {
 	go e.serverLoop()
 	go e.tickLoop()
 	go e.ipfilterLoop()
+	go e.creditsLoop()
 	e.startKad()
 	return nil
 }
@@ -251,6 +260,7 @@ func (e *Engine) Stop() {
 		d.save()
 	}
 	e.mu.Unlock()
+	e.credits.save(e.path("credits.json"))
 }
 
 func (e *Engine) acceptLoop() {

@@ -11,6 +11,7 @@
 #   KMULE_SHARE      folder to share, subfolders included       (default: none)
 #   KMULE_LISTEN     address of the web interface               (default :4711)
 #   KMULE_TCP_PORT   TCP port for other clients                 (default 4662)
+#   KMULE_UDP_PORT   UDP port for Kad                           (default 4672)
 set -euo pipefail
 
 GO_MIN_MINOR=24               # go.mod asks for Go 1.24
@@ -20,6 +21,7 @@ DOWNLOADS=${KMULE_DOWNLOADS:-/srv/kmule}
 SHARE=${KMULE_SHARE:-}
 LISTEN=${KMULE_LISTEN:-:4711}
 TCP_PORT=${KMULE_TCP_PORT:-4662}
+UDP_PORT=${KMULE_UDP_PORT:-4672}
 RUN_USER=kmule
 
 say() { printf '\n== %s\n' "$*"; }
@@ -29,7 +31,7 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 command -v apt-get >/dev/null || die "this installer supports Debian and Ubuntu"
 SRC=$(cd "$(dirname "$0")" && pwd)
 [ -f "$SRC/go.mod" ] || die "run this from a clone of the KMule repository"
-case "$TCP_PORT" in ''|*[!0-9]*) die "KMULE_TCP_PORT must be a number" ;; esac
+case "$TCP_PORT$UDP_PORT" in ''|*[!0-9]*) die "KMULE_TCP_PORT and KMULE_UDP_PORT must be numbers" ;; esac
 
 go_ok() { # true when the given go binary is new enough
   local v; v=$("$1" env GOVERSION 2>/dev/null) || return 1
@@ -86,6 +88,7 @@ if [ ! -f "$STATE/engine.json" ]; then
   cat > "$STATE/engine.json" <<JSON
 {
   "tcp_port": $TCP_PORT,
+  "udp_port": $UDP_PORT,
   "temp_dir": "$(esc "$DOWNLOADS/temp")",
   "incoming_dir": "$(esc "$DOWNLOADS/incoming")",
   "shares": $SHARES
@@ -136,5 +139,5 @@ if [ -n "$CODE" ]; then
 else
   echo "A password is already set."
 fi
-echo "Forward TCP port $TCP_PORT on the router to this machine to get a High ID."
+echo "Forward TCP port $TCP_PORT and UDP port $UDP_PORT on the router to this machine (High ID, open Kad)."
 echo "Service user:   $RUN_USER (uid $(id -u "$RUN_USER")); logs: journalctl -u kmule -f"

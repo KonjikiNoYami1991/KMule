@@ -81,6 +81,7 @@ func (e *Engine) countRequest(f *offered) {
 // requestUpload handles OP_STARTUPLOADREQ: give a slot if one is free,
 // otherwise queue the peer and tell it its position.
 func (e *Engine) requestUpload(p *peer) error {
+	p.upRecent = nil // a new request for a slot starts a new session
 	f := e.lookupOffered(p.upHash)
 	if f == nil {
 		return p.sendHash(ed2k.OpFileReqAnsNoFile, p.upHash)
@@ -173,8 +174,19 @@ func (p *peer) onRequestBlock(h ed2k.Hash, start, end int64) {
 			}
 		}
 	}
+	// Clients repeat the blocks they are still waiting for in every
+	// request. Each block is sent once.
+	want := span{start, end}
+	for _, s := range p.upRecent {
+		if s == want {
+			return
+		}
+	}
 	select {
-	case p.upReqs <- upReq{p.upFile, p.upHash, span{start, end}}:
+	case p.upReqs <- upReq{p.upFile, p.upHash, want}:
+		if p.upRecent = append(p.upRecent, want); len(p.upRecent) > 16 {
+			p.upRecent = p.upRecent[1:]
+		}
 	default: // the peer asks faster than it reads; ignore the excess
 	}
 }

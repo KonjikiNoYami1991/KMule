@@ -391,8 +391,9 @@ func (e *Engine) StartSearch(query string) error {
 		return errors.New("empty search")
 	}
 	s := e.server()
-	if s == nil {
-		return errors.New("not connected to a server yet")
+	node := e.kadNode()
+	if s == nil && (node == nil || !node.Connected()) {
+		return errors.New("not connected to a server or to Kad yet")
 	}
 	var w ed2k.Writer
 	for i, word := range words { // AND(w1, AND(w2, ...))
@@ -403,8 +404,13 @@ func (e *Engine) StartSearch(query string) error {
 		w.Str(word)
 	}
 	e.mu.Lock()
-	e.search = &Search{Query: query, Started: time.Now(), Results: []SearchResult{}}
+	search := &Search{Query: query, Started: time.Now(), Results: []SearchResult{}}
+	e.search = search
 	e.mu.Unlock()
+	go e.kadSearch(query, search)
+	if s == nil {
+		return nil
+	}
 	return s.send(ed2k.OpSearchRequest, w.Bytes())
 }
 

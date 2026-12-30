@@ -90,12 +90,14 @@ function render() {
       h("button", { class: "linkbtn", onclick: guard(async () => { await api("POST", "logout"); state.view = "login"; render(); }) }, t("logout")),
       ov ? "KMule " + ov.version : ""));
   const srv = ov ? ov.server : null;
-  const pill = !srv ? null : srv.connected
-    ? h("span", { class: "pill" }, h("i", { class: "dot " + (srv.high_id ? "ok" : "warn") }), (srv.name || srv.address) + " · " + (srv.high_id ? t("high_id") : t("low_id")))
-    : h("span", { class: "pill" }, h("i", { class: "dot bad" }), srv.trying ? t("connecting_to", srv.trying) : t("offline"));
-  const top = h("div", { class: "top" }, h("h1", {}, t(state.tab)), pill,
-    ov ? h("span", { class: "pill" }, "↓ " + rate(ov.download_speed)) : null,
-    ov ? h("span", { class: "pill" }, "↑ " + rate(ov.upload_speed)) : null);
+  const seg = (label, kind, value) => h("span", { class: "seg" }, h("b", {}, label), kind ? h("i", { class: "dot " + kind }) : null, value);
+  const kad = ov ? ov.kad : null;
+  const top = h("div", { class: "top" }, h("h1", {}, t(state.tab)), !ov ? null : h("div", { class: "statusbar" },
+    srv.connected ? seg("eD2K", srv.high_id ? "ok" : "warn", (srv.name || srv.address) + " · " + (srv.high_id ? t("high_id") : t("low_id")))
+      : seg("eD2K", "bad", srv.trying ? t("connecting_to", srv.trying) : t("offline")),
+    !kad.running ? seg("Kad", "", t("kad_off")) : !kad.verified ? seg("Kad", "bad", t("kad_connecting"))
+      : seg("Kad", kad.firewalled ? "warn" : "ok", (kad.firewalled ? t("kad_firewalled") : t("kad_open")) + " · " + t("kad_contacts", kad.verified)),
+    seg("↓", "", rate(ov.download_speed)), seg("↑", "", rate(ov.upload_speed)), seg(t("peers"), "", ov.peers)));
   const keep = document.activeElement && document.activeElement.id;
   const pos = keep && document.activeElement.selectionStart;
   app.replaceChildren(h("div", { class: "shell" }, side, h("main", { class: "main" }, top, VIEWS[state.tab]())));
@@ -133,6 +135,17 @@ function choice(id, value, options) {
   el.addEventListener("change", () => { state.draft[id] = el.value; });
   return el;
 }
+state.sort = {};
+// sorter gives a table clickable headers and its rows in the chosen order.
+function sorter(id, key, dir) {
+  const s = state.sort[id] || { key, dir };
+  const plain = (o, k) => (typeof o[k] === "string" ? o[k].toLowerCase() : o[k]);
+  return {
+    apply: (rows, get) => rows.slice().sort((a, b) => { const x = (get || plain)(a, s.key), y = (get || plain)(b, s.key); return (x < y ? -1 : x > y ? 1 : 0) * s.dir; }),
+    th: (k, label, cls) => h("th", { class: (cls || "") + " sortable" + (s.key === k ? " sorted" : ""), onclick: () => { state.sort[id] = { key: k, dir: s.key === k ? -s.dir : (k === "name" || k === "type" ? 1 : -1) }; render(); } },
+      label, s.key === k ? (s.dir > 0 ? " ▲" : " ▼") : ""),
+  };
+}
 const val = (id, fallback) => (id in state.draft ? state.draft[id] : fallback);
 function clearDraft(prefix) { for (const k of Object.keys(state.draft)) if (k.startsWith(prefix)) delete state.draft[k]; }
 
@@ -144,7 +157,7 @@ const VIEWS = {
     const srv = ov.server, notes = [];
     const note = (kind, title, text, action) => notes.push(h("div", { class: "notice " + kind }, h("div", {}, h("b", {}, title), h("span", {}, text)), action));
     const reconnect = h("button", { class: "btn small", onclick: guard(() => api("POST", "server/reconnect")) }, t("reconnect"));
-    if (!srv.connected) note("bad", t("p_offline"), t("p_offline_text", srv.known_servers));
+    if (!srv.connected) note(ov.kad.verified ? "warn" : "bad", t("p_offline"), t("p_offline_text", srv.known_servers));
     else if (!srv.high_id) note("warn", t("p_lowid", ov.tcp_port), t("p_lowid_text", ov.tcp_port), reconnect);
     const s = state.data.settings || {};
     if (!ov.temp_ok) note("bad", t("p_temp"), t("p_folder_text", s.temp_dir || t("temp")));
@@ -158,6 +171,8 @@ const VIEWS = {
     return h("div", {}, notes, h("div", { class: "grid" },
       card(t("server"), srv.connected ? (srv.high_id ? t("high_id") : t("low_id")) : t("offline"),
         srv.connected ? (srv.name || srv.address) + " · " + t("users", srv.users.toLocaleString()) : (srv.trying ? t("connecting_to", srv.trying) : "")),
+      card("Kad", !ov.kad.running ? t("kad_off") : !ov.kad.verified ? t("kad_connecting") : ov.kad.firewalled ? t("kad_firewalled") : t("kad_open"),
+        ov.kad.running ? t("kad_contacts", ov.kad.verified) + " · " + t("kad_indexed", ov.kad.indexed) : ""),
       card(t("download"), rate(ov.download_speed), t("files_n", ov.downloads)),
       card(t("upload"), rate(ov.upload_speed), t("total_uploaded", bytes(ov.uploaded))),
       card(t("upload_slots"), ov.upload_active + " / " + ov.upload_slots, t("in_queue", ov.upload_queue)),
@@ -194,25 +209,29 @@ const VIEWS = {
       else await api("POST", "downloads/" + d.hash + "/" + action);
       refresh();
     });
-    const rows = list.map((d) => {
+    const so = sorter("downloads", "name", 1);
+    const rows = so.apply(list, (d, k) => k === "progress" ? (d.size ? d.done / d.size : 0) : k === "rank" ? (d.best_rank || 1e9) : k === "name" ? d.name.toLowerCase() : d[k]).map((d) => {
       const [kind, text] = why(d), pct = d.size ? (100 * d.done / d.size) : 0;
       const fill = h("i"); fill.style.width = pct.toFixed(1) + "%";
       return h("tr", {},
         h("td", {}, h("div", { class: "name" }, d.name), h("div", { class: "why " + kind }, text), h("div", { class: "bar" }, fill)),
-        h("td", { class: "num" }, pct.toFixed(1) + "%", h("div", { class: "why" }, bytes(d.done) + " / " + bytes(d.size))),
+        h("td", { class: "num hide-s" }, bytes(d.size)),
+        h("td", { class: "num" }, pct.toFixed(1) + "%", h("div", { class: "why hide-s" }, bytes(d.done))),
         h("td", { class: "num hide-s" }, d.speed ? rate(d.speed) : "—"),
         h("td", { class: "num hide-s" }, d.transferring + " / " + d.sources),
+        h("td", { class: "num hide-s" }, d.best_rank || "—"),
         h("td", {}, h("div", { class: "actions" },
           h("button", { class: "btn small", onclick: act(d, d.paused ? "resume" : "pause") }, d.paused ? t("resume") : t("pause")),
           h("button", { class: "btn small danger", onclick: act(d, "remove") }, t("remove")))));
     });
     return h("div", {}, adder, h("div", { class: "panel" }, list.length
-      ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, t("name")), h("th", { class: "num" }, t("progress")), h("th", { class: "num hide-s" }, t("speed")), h("th", { class: "num hide-s" }, t("sources")), h("th", {}))), h("tbody", {}, rows))
+      ? h("table", {}, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num hide-s"), so.th("progress", t("progress"), "num"), so.th("speed", t("speed"), "num hide-s"), so.th("sources", t("sources"), "num hide-s"), so.th("rank", t("queue_rank"), "num hide-s"), h("th", {}))), h("tbody", {}, rows))
       : h("div", { class: "empty" }, t("no_downloads"))));
   },
 
   search() {
-    const s = state.data.search, online = state.ov && state.ov.server.connected;
+    const s = state.data.search, online = state.ov && (state.ov.server.connected || state.ov.kad.verified > 0);
+    const so = sorter("search", "sources", -1);
     const run = guard(async (ev) => { ev.preventDefault(); await api("POST", "search", { query: val("q", "") }); state.data.search = null; refresh(); });
     const form = h("form", { class: "panel", onsubmit: run }, h("div", { class: "body row" },
       h("div", { class: "grow" }, field("q", "text", "", { placeholder: t("search_placeholder") })),
@@ -220,12 +239,12 @@ const VIEWS = {
       online ? null : h("div", { class: "body hint" }, t("need_server")));
     if (!s) return form;
     const get = (r) => guard(async () => { const out = await api("POST", "downloads", { links: r.link }); (out.errors || []).forEach((e) => toast(e, true)); if (out.added) toast(t("added_n", 1)); });
-    const rows = s.results.slice().sort((a, b) => b.sources - a.sources).slice(0, 300).map((r) => h("tr", {},
-      h("td", {}, h("div", { class: "name" }, r.name), r.type ? h("div", { class: "why" }, r.type) : null),
+    const rows = so.apply(s.results).slice(0, 300).map((r) => h("tr", {},
+      h("td", {}, h("div", { class: "name" }, r.name)), h("td", { class: "hide-s" }, r.type === "kad" ? "Kad" : "eD2K"),
       h("td", { class: "num" }, bytes(r.size)), h("td", { class: "num" }, r.sources), h("td", { class: "num hide-s" }, r.complete),
       h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: get(r) }, t("get"))))));
     return h("div", {}, form, h("div", { class: "panel" }, h("header", {}, t("search_for", s.query), h("span", { class: "tag" }, s.results.length)), rows.length
-      ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, t("name")), h("th", { class: "num" }, t("size")), h("th", { class: "num" }, t("availability")), h("th", { class: "num hide-s" }, t("complete")), h("th", {}))), h("tbody", {}, rows))
+      ? h("table", {}, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("type", t("network"), "hide-s"), so.th("size", t("size"), "num"), so.th("sources", t("availability"), "num"), so.th("complete", t("complete"), "num hide-s"), h("th", {}))), h("tbody", {}, rows))
       : h("div", { class: "empty" }, t("search_none"))));
   },
 
@@ -255,13 +274,14 @@ const VIEWS = {
       h("label", { class: "check" }, field("share-rec", "checkbox", true), t("with_subfolders")),
       h("button", { class: "btn primary", onclick: () => { const p = (val("share-path", "") || "").trim(); if (p) saveShares(set.shares.concat([{ path: p, recursive: val("share-rec", true) }])); } }, t("add_folder"))));
     const copy = (f) => guard(async () => { await navigator.clipboard.writeText(f.link); toast(t("copied")); });
-    const files = data.files.slice(0, 500).map((f) => h("tr", {}, h("td", {}, h("div", { class: "name" }, f.name), h("div", { class: "why" }, f.path)),
+    const so = sorter("shared", "name", 1);
+    const files = so.apply(data.files).slice(0, 500).map((f) => h("tr", {}, h("td", {}, h("div", { class: "name" }, f.name), h("div", { class: "why" }, f.path)),
       h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests),
       h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", onclick: copy(f) }, t("copy_link"))))));
     return h("div", {},
       h("div", { class: "panel" }, h("header", {}, t("shared_folders"), state.ov && state.ov.scanning ? h("span", { class: "tag" }, t("scanning")) : null), h("table", {}, h("tbody", {}, folders)), addForm),
       h("div", { class: "panel" }, h("header", {}, t("shared_files"), h("span", { class: "tag" }, data.files.length)), files.length
-        ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, t("name")), h("th", { class: "num" }, t("size")), h("th", { class: "num hide-s" }, t("uploaded")), h("th", { class: "num hide-s" }, t("requests")), h("th", {}))), h("tbody", {}, files))
+        ? h("table", {}, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num"), so.th("uploaded", t("uploaded"), "num hide-s"), so.th("requests", t("requests"), "num hide-s"), h("th", {}))), h("tbody", {}, files))
         : h("div", { class: "empty" }, t("no_shared"))));
   },
 
@@ -275,6 +295,8 @@ const VIEWS = {
         nick: g("nick", s.nick), tcp_port: Number(g("port", s.tcp_port)), upload_slots: Number(g("slots", s.upload_slots)),
         upload_limit_kb: Number(g("limit", s.upload_limit_kb)), temp_dir: g("temp", s.temp_dir), incoming_dir: g("incoming", s.incoming_dir),
         server_met_url: g("met", s.server_met_url), allow_lan: g("lan", s.allow_lan), obfuscation: g("obf", s.obfuscation),
+        udp_port: Number(g("udp", s.udp_port)), kad_disabled: !g("kad", !s.kad_disabled), nodes_dat_url: g("nodes", s.nodes_dat_url),
+        kad_nodes: String(g("kadnodes", (s.kad_nodes || []).join("\n"))).split(/\s+/).filter(Boolean),
         servers: String(g("servers", (s.servers || []).join("\n"))).split(/\s+/).filter(Boolean),
       });
       const r = await api("PUT", "settings", out);
@@ -293,6 +315,9 @@ const VIEWS = {
       panel(t("s_upload"), h("div", { class: "form2" }, f("slots", t("slots"), "number", s.upload_slots, { min: 1, max: 100 }), f("limit", t("limit"), "number", s.upload_limit_kb, { min: 0 }))),
       panel(t("s_folders"), h("div", { class: "form2" }, f("temp", t("temp_dir"), "text", s.temp_dir), f("incoming", t("incoming_dir"), "text", s.incoming_dir))),
       panel(t("s_servers"), f("met", t("server_met"), "text", s.server_met_url), f("servers", t("servers_extra"), "textarea", (s.servers || []).join("\n"))),
+      panel("Kad", h("label", { class: "check" }, field("set-kad", "checkbox", !s.kad_disabled), t("kad_enabled")),
+        h("div", { class: "form2" }, f("udp", t("udp_port"), "number", s.udp_port, { min: 1, max: 65535 }), f("nodes", t("nodes_dat"), "text", s.nodes_dat_url)),
+        f("kadnodes", t("kad_nodes"), "textarea", (s.kad_nodes || []).join("\n"))),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),
       panel(t("change_password"), h("div", { class: "form2" },
         h("div", {}, h("label", { for: "pw-old" }, t("password_old")), field("pw-old", "password", "", { autocomplete: "current-password" })),

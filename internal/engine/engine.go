@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"kmule/internal/ed2k"
+	"kmule/internal/kad"
 )
 
 // Version is shown in the UI and sent to peers.
@@ -42,6 +43,10 @@ type Settings struct {
 	Servers       []string  `json:"servers"` // "host:port", tried in order
 	AllowLAN      bool      `json:"allow_lan"`
 	Obfuscation   string    `json:"obfuscation"` // "on" (default), "required" or "off"
+	UDPPort       int       `json:"udp_port"`    // Kad
+	KadDisabled   bool      `json:"kad_disabled"`
+	NodesURL      string    `json:"nodes_dat_url"`
+	KadNodes      []string  `json:"kad_nodes"` // "host:port" of Kad nodes to start from
 	UserHash      ed2k.Hash `json:"user_hash"`
 }
 
@@ -70,6 +75,7 @@ type Engine struct {
 	busyAddrs map[string]bool
 
 	srv        *serverConn
+	kad        *kad.Node
 	srvState   ServerState
 	search     *Search
 	ln         net.Listener
@@ -94,6 +100,7 @@ func Open(dataDir string) (*Engine, error) {
 		Nick: "KMule", TCPPort: 4662, UploadSlots: 8,
 		TempDir: filepath.Join(dataDir, "temp"), IncomingDir: filepath.Join(dataDir, "incoming"),
 		ServerMetURL: "https://upd.emule-security.org/server.met",
+		UDPPort:      4672, NodesURL: "https://upd.emule-security.org/nodes.dat",
 	}
 	if b, err := os.ReadFile(e.path("engine.json")); err == nil {
 		if err := json.Unmarshal(b, &e.set); err != nil {
@@ -128,6 +135,9 @@ func (e *Engine) firstStartFromEnv() {
 	}
 	if n, err := strconv.Atoi(os.Getenv("KMULE_TCP_PORT")); err == nil && n > 0 && n < 65536 {
 		e.set.TCPPort = n
+	}
+	if n, err := strconv.Atoi(os.Getenv("KMULE_UDP_PORT")); err == nil && n > 0 && n < 65536 {
+		e.set.UDPPort = n
 	}
 }
 
@@ -183,6 +193,7 @@ func (e *Engine) Start() error {
 	go e.shareLoop()
 	go e.serverLoop()
 	go e.tickLoop()
+	e.startKad()
 	return nil
 }
 
@@ -191,6 +202,9 @@ func (e *Engine) Stop() {
 	close(e.stop)
 	if e.ln != nil {
 		e.ln.Close()
+	}
+	if n := e.kadNode(); n != nil {
+		n.Stop()
 	}
 	e.mu.Lock()
 	for p := range e.peers {
@@ -473,7 +487,9 @@ func (e *Engine) Downloads() []DownloadInfo {
 		list = append(list, d)
 	}
 	online := e.srvState.Connected
+	node := e.kad
 	e.mu.Unlock()
+	kadUp := node != nil && node.Connected()
 	sort.Slice(list, func(i, j int) bool { return list[i].Added.Before(list[j].Added) })
 	out := make([]DownloadInfo, 0, len(list))
 	for _, d := range list {
@@ -493,7 +509,7 @@ func (e *Engine) Downloads() []DownloadInfo {
 				}
 			}
 		}
-		info.Reason = reason(info, online)
+		info.Reason = reason(info, online || kadUp)
 		d.mu.Unlock()
 		out = append(out, info)
 	}
@@ -531,6 +547,7 @@ func reason(i DownloadInfo, online bool) string {
 type Overview struct {
 	Version       string      `json:"version"`
 	Server        ServerState `json:"server"`
+	Kad           kad.Status  `json:"kad"`
 	TCPPort       int         `json:"tcp_port"`
 	DownloadSpeed int64       `json:"download_speed"`
 	UploadSpeed   int64       `json:"upload_speed"`
@@ -561,6 +578,7 @@ func (e *Engine) Overview() Overview {
 	}
 	temp, incoming := e.set.TempDir, e.set.IncomingDir
 	e.mu.Unlock()
+	o.Kad = e.KadStatus()
 	o.TempFree, o.TempOK = freeSpace(temp), writable(temp)
 	o.IncomingFree, o.IncomingOK = freeSpace(incoming), writable(incoming)
 	return o
@@ -593,7 +611,10 @@ func (e *Engine) UpdateSettings(change func(*Settings)) error {
 	old := e.set
 	change(&e.set)
 	e.set.UserHash = old.UserHash
-	if e.set.TCPPort < 1 || e.set.TCPPort > 65535 || e.set.UploadSlots < 1 || e.set.UploadSlots > 100 || e.set.UploadLimitKB < 0 {
+	if e.set.UDPPort == 0 {
+		e.set.UDPPort = old.UDPPort
+	}
+	if e.set.TCPPort < 1 || e.set.TCPPort > 65535 || e.set.UDPPort < 1 || e.set.UDPPort > 65535 || e.set.UploadSlots < 1 || e.set.UploadSlots > 100 || e.set.UploadLimitKB < 0 {
 		e.set = old
 		e.mu.Unlock()
 		return errors.New("port must be 1-65535, upload slots 1-100, upload limit 0 or more")

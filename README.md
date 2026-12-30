@@ -15,7 +15,7 @@ straight from this repository.
 | Stage | Content | State |
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
-| 2 | Protocol obfuscation between clients (**done**), Kad, source exchange, AICH, UDP re-ask, compression | in progress |
+| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), source exchange, AICH, UDP re-ask, compression | in progress |
 | 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
@@ -25,6 +25,9 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
 - a 30 MB file in several parts and a small one uploaded to aMule and checked;
 - server login with High ID, file offer, source requests and keyword search;
 - obfuscated connections in both directions, with aMule set to refuse plain ones;
+- Kad with aMule on a private network: the nodes find and verify each other over
+  obfuscated UDP, the port check passes, keywords published by KMule are stored by
+  aMule and found again through it; sources published and found between KMule nodes;
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
@@ -33,9 +36,11 @@ and the Proxmox script on a real host.
 
 Known limits of stage 1, which matter on the real network:
 
-- Obfuscation covers the connections between clients. The connection to the
-  server and UDP are still plain.
-- **No Kad.** Sources come from the eD2K server only.
+- Obfuscation covers the connections between clients and Kad. The connection to
+  the server is still plain.
+- Kad is a first version: it reaches sources with an open port only (no buddies
+  or callbacks for firewalled ones yet), what it stores for the network is lost
+  on restart, and publishing sources to aMule or eMule is not confirmed yet.
 - No credits yet: the upload queue is ordered by waiting time.
 - Changing the TCP port or the download folders takes effect after a restart.
 
@@ -85,8 +90,9 @@ volume mounted on `/shared` in `docker/kmule/compose.yaml`.
 1. Open `http://<address>:4711`. The interface is in English and Italian.
 2. Enter the **setup code** printed at the end of the installation (also in
    `journalctl -u kmule`, or in the Docker logs) and choose a password.
-3. Forward **TCP 4662** on the router to the machine to get a High ID. The top bar
-   shows the server and whether the ID is high or low.
+3. Forward **TCP 4662** and **UDP 4672** on the router to the machine: the first
+   gives a High ID, the second lets Kad work. The status bar at the top shows the
+   server, whether the ID is high or low, and whether Kad is open or firewalled.
 4. In **Sharing**, add the folders to share. Each folder shows what KMule really
    sees: how many files are shared, or why none are (missing folder, no read
    permission, files that cannot be read).
@@ -94,7 +100,8 @@ volume mounted on `/shared` in `docker/kmule/compose.yaml`.
    why it is not moving: no sources, queued (with the best queue position), remote
    queue full, sources with Low ID, unreachable sources.
 
-The server list is fetched from `https://upd.emule-security.org/server.met`; the
+The server list is fetched from `https://upd.emule-security.org/server.met` and the
+Kad node list from `https://upd.emule-security.org/nodes.dat`; the
 address and your own servers can be changed in **Settings**, like the protocol
 obfuscation (on by default, can be made mandatory or turned off). Keep the web
 interface on the local network: it speaks plain HTTP, so put a reverse proxy with
@@ -156,7 +163,7 @@ direttamente da questo repository.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
-| 2 | Offuscamento del protocollo tra client (**fatto**), Kad, scambio fonti, AICH, richiesta UDP, compressione | in corso |
+| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), scambio fonti, AICH, richiesta UDP, compressione | in corso |
 | 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
@@ -168,6 +175,10 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   per parole chiave;
 - connessioni offuscate nei due sensi, con aMule impostato per rifiutare quelle
   in chiaro;
+- Kad con aMule su una rete privata: i nodi si trovano e si verificano su UDP
+  offuscato, il controllo della porta riesce, le parole chiave pubblicate da KMule
+  vengono conservate da aMule e ritrovate tramite lui; fonti pubblicate e trovate
+  tra nodi KMule;
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
@@ -176,9 +187,12 @@ e lo script Proxmox su un host vero.
 
 Limiti noti della tappa 1, che sulla rete vera contano:
 
-- L'offuscamento copre le connessioni tra client. La connessione al server e
-  l'UDP sono ancora in chiaro.
-- **Niente Kad.** Le fonti arrivano solo dal server eD2K.
+- L'offuscamento copre le connessioni tra client e Kad. La connessione al server
+  è ancora in chiaro.
+- Kad è una prima versione: raggiunge solo le fonti con la porta aperta (niente
+  buddy né callback per quelle dietro firewall, per ora), quello che conserva per
+  la rete si perde al riavvio, e la pubblicazione delle fonti verso aMule o eMule
+  non è ancora confermata.
 - Niente crediti, per ora: la coda di upload è ordinata per tempo di attesa.
 - Il cambio della porta TCP o delle cartelle di download vale dopo un riavvio.
 
@@ -229,8 +243,9 @@ cartella da condividere è il volume montato su `/shared` in
 1. Apri `http://<indirizzo>:4711`. L'interfaccia è in inglese e in italiano.
 2. Inserisci il **codice di configurazione** stampato alla fine dell'installazione
    (anche in `journalctl -u kmule`, o nei log di Docker) e scegli una password.
-3. Inoltra la **TCP 4662** sul router verso la macchina per avere l'ID alto. La
-   barra in alto mostra il server e se l'ID è alto o basso.
+3. Inoltra la **TCP 4662** e la **UDP 4672** sul router verso la macchina: la
+   prima dà l'ID alto, la seconda fa funzionare Kad. La barra di stato in alto
+   mostra il server, se l'ID è alto o basso e se Kad è aperto o dietro firewall.
 4. In **Condivisione** aggiungi le cartelle da condividere. Ogni cartella mostra
    quello che KMule vede davvero: quanti file sono condivisi, oppure perché non ce
    ne sono (cartella mancante, permesso di lettura assente, file illeggibili).
@@ -238,7 +253,8 @@ cartella da condividere è il volume montato su `/shared` in
    dice perché non si muove: nessuna fonte, in coda (con la posizione migliore),
    coda remota piena, fonti con ID basso, fonti irraggiungibili.
 
-La lista dei server viene presa da `https://upd.emule-security.org/server.met`;
+La lista dei server viene presa da `https://upd.emule-security.org/server.met` e
+quella dei nodi Kad da `https://upd.emule-security.org/nodes.dat`;
 l'indirizzo e i tuoi server si cambiano in **Impostazioni**, come l'offuscamento
 del protocollo (attivo di norma, si può rendere obbligatorio o spegnere). Tieni l'interfaccia
 web sulla rete locale: parla HTTP in chiaro, quindi prima di esporla mettile

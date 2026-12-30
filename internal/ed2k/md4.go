@@ -94,3 +94,11 @@ func (d *md4) block(p []byte) {
 	d.s[2] += c
 	d.s[3] += dd
 }
+
+// MD4Sum is the MD4 hash of b.
+func MD4Sum(b []byte) (h Hash) {
+	d := NewMD4()
+	d.Write(b)
+	copy(h[:], d.Sum(nil))
+	return
+}

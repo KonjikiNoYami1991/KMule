@@ -13,6 +13,6 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY --from=build /rootfs/ /
 COPY --from=build /kmule /kmule
 VOLUME ["/data", "/downloads"]
-EXPOSE 4662/tcp 4711/tcp
+EXPOSE 4662/tcp 4672/udp 4711/tcp
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/kmule", "-data", "/data", "-listen", ":4711"]

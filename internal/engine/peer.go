@@ -81,6 +81,7 @@ type peer struct {
 	upHash   ed2k.Hash
 	upReqs   chan upReq
 	upOnce   sync.Once
+	upRecent []span   // blocks asked lately, to send each one once
 	grant    *upEntry // set on a connection opened to give a queued peer its slot
 	closed   chan struct{}
 	closeOne sync.Once
@@ -199,6 +200,10 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		switch pkt.Opcode {
 		case ed2k.OpQueueRanking:
 			p.setQueued(int(r.U16()))
+		case 0xA8: // OP_KAD_FWTCPCHECK_ACK: the peer reached us for a Kad firewall check
+			if node := p.e.kadNode(); node != nil {
+				node.TCPAck(p.ip)
+			}
 		case ed2k.OpSendingPart64:
 			h := r.Hash()
 			start, end := r.U64(), r.U64()
@@ -615,7 +620,9 @@ func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
 		}
 		return p.requestMore()
 	}
-	return errProtocol // data we did not ask for
+	// Not something we are waiting for: most often the second copy of a
+	// block that was asked twice. It costs the peer upload, not us safety.
+	return nil
 }
 
 func (p *peer) releasePending() {

@@ -28,6 +28,15 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
 - Kad with aMule on a private network: the nodes find and verify each other over
   obfuscated UDP, the port check passes, keywords published by KMule are stored by
   aMule and found again through it; sources published and found between KMule nodes;
+- Kad sources with aMule in both directions: aMule publishes a file's source to
+  KMule nodes, another KMule finds it there and downloads the file from aMule;
+  KMule publishes a source, aMule finds it through Kad and downloads the file
+  (both checked by SHA-256);
+- the interface under load (`cmd/kmule-loadtest`, 5,000 downloads with 60 sources
+  each, 300,000 sources): 26 table rows in the page whatever the list length, a
+  full redraw in about 12 ms, the list answered by the engine in about 80 ms and
+  only the changed rows sent, 60 frames a second while scrolling in headless
+  Chromium;
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
@@ -39,8 +48,10 @@ Known limits of stage 1, which matter on the real network:
 - Obfuscation covers the connections between clients and Kad. The connection to
   the server is still plain.
 - Kad is a first version: it reaches sources with an open port only (no buddies
-  or callbacks for firewalled ones yet), what it stores for the network is lost
-  on restart, and publishing sources to aMule or eMule is not confirmed yet.
+  or callbacks for firewalled ones yet), and what it stores for the network is
+  lost on restart.
+- Search does not ask all servers over UDP ("global" search) yet: it asks the
+  connected server and Kad.
 - No credits yet: the upload queue is ordered by waiting time.
 - Changing the TCP port or the download folders takes effect after a restart.
 
@@ -121,6 +132,30 @@ chown -R 100999:100999 /mnt/data/kmule      # on the Proxmox host
 A share that KMule cannot read is reported in the **Sharing** page instead of
 being silently empty.
 
+## The interface
+
+- **Transfers**: downloads with a bar of the file's parts (complete, being
+  received, and how many sources have each missing one), priority, categories,
+  and the reason a download is not moving. A download opens to show its sources:
+  client and version, address, how it was found, state and queue position, parts
+  it has, speed. Three more views list the uploads in progress, the upload queue
+  and all open connections.
+- **Search**: several searches side by side in tabs, on the server, on Kad or on
+  both; filters for type, size, sources and extension; files already shared or
+  being downloaded are marked.
+- Every table sorts by its columns. Long tables draw only the rows on screen, and
+  the page receives only the downloads that changed, so thousands of downloads do
+  not slow the page down. The engine never waits for the interface: they are
+  separate, and a closed browser costs nothing.
+
+## Planned next
+
+In this order: an IP filter with automatic updates; VPN support from an exported
+`.ovpn` file and credentials, with all traffic stopped when the tunnel drops, good
+behaviour with a Low ID, and a choice of DNS server (for Pi-hole or AdGuard Home);
+the rest of stage 2; then stage 3, with protection based on what a client does
+rather than on its name.
+
 ## Development
 
 ```bash
@@ -129,8 +164,9 @@ go build -o kmule ./cmd/kmule && ./kmule -data ./data/dev -listen 127.0.0.1:4711
 ```
 
 Standard library only, no external modules. `cmd/ed2k-testserver` is a minimal
-eD2K server for lab tests. Setting `KMULE_DEBUG=1` logs every packet exchanged
-with other clients.
+eD2K server for lab tests, and `cmd/kmule-loadtest` serves the interface over
+thousands of made-up downloads to measure it. Setting `KMULE_DEBUG=1` logs every
+packet exchanged with other clients.
 
 The earlier engine trial (aMule 3.2.0 against MyMule 1.4.1) is still available and
 optional: see [trial/README.md](trial/README.md).
@@ -179,6 +215,15 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   offuscato, il controllo della porta riesce, le parole chiave pubblicate da KMule
   vengono conservate da aMule e ritrovate tramite lui; fonti pubblicate e trovate
   tra nodi KMule;
+- fonti Kad con aMule nei due versi: aMule pubblica la fonte di un file sui nodi
+  KMule, un altro KMule la trova lì e scarica il file da aMule; KMule pubblica
+  una fonte, aMule la trova via Kad e scarica il file (entrambi verificati con
+  SHA-256);
+- l'interfaccia sotto carico (`cmd/kmule-loadtest`, 5.000 download con 60 fonti
+  ciascuno, 300.000 fonti): 26 righe di tabella nella pagina qualunque sia la
+  lunghezza della lista, un ridisegno completo in circa 12 ms, la lista
+  restituita dal motore in circa 80 ms e inviate solo le righe cambiate, 60
+  fotogrammi al secondo durante lo scorrimento in Chromium senza schermo;
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
@@ -190,9 +235,10 @@ Limiti noti della tappa 1, che sulla rete vera contano:
 - L'offuscamento copre le connessioni tra client e Kad. La connessione al server
   è ancora in chiaro.
 - Kad è una prima versione: raggiunge solo le fonti con la porta aperta (niente
-  buddy né callback per quelle dietro firewall, per ora), quello che conserva per
-  la rete si perde al riavvio, e la pubblicazione delle fonti verso aMule o eMule
-  non è ancora confermata.
+  buddy né callback per quelle dietro firewall, per ora), e quello che conserva
+  per la rete si perde al riavvio.
+- La ricerca non interroga ancora tutti i server via UDP (ricerca "globale"):
+  chiede al server collegato e a Kad.
 - Niente crediti, per ora: la coda di upload è ordinata per tempo di attesa.
 - Il cambio della porta TCP o delle cartelle di download vale dopo un riavvio.
 
@@ -274,6 +320,30 @@ chown -R 100999:100999 /mnt/data/kmule      # sull'host Proxmox
 Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
 **Condivisione**, invece di restare vuota in silenzio.
 
+## L'interfaccia
+
+- **Trasferimenti**: download con la barra delle parti del file (complete, in
+  ricezione, e quante fonti hanno ciascuna parte mancante), priorità, categorie e
+  il motivo per cui un download è fermo. Un download si apre per mostrare le sue
+  fonti: client e versione, indirizzo, come è stata trovata, stato e posizione in
+  coda, parti possedute, velocità. Altre tre viste elencano gli upload in corso,
+  la coda di upload e tutte le connessioni aperte.
+- **Ricerca**: più ricerche affiancate in schede, sul server, su Kad o su
+  entrambi; filtri per tipo, dimensione, fonti ed estensione; i file già
+  condivisi o in download sono segnalati.
+- Ogni tabella si ordina per colonna. Le tabelle lunghe disegnano solo le righe a
+  schermo e la pagina riceve solo i download cambiati, quindi migliaia di
+  download non la rallentano. Il motore non aspetta mai l'interfaccia: sono
+  separati, e un browser chiuso non costa nulla.
+
+## Prossimi passi
+
+In quest'ordine: filtro IP con aggiornamento automatico; supporto VPN da file
+`.ovpn` esportato e credenziali, con tutto il traffico fermato se il tunnel cade,
+buon funzionamento con ID basso e scelta del server DNS (per Pi-hole o AdGuard
+Home); il resto della tappa 2; poi la tappa 3, con una protezione basata su ciò
+che un client fa e non sul suo nome.
+
 ## Sviluppo
 
 ```bash
@@ -282,8 +352,9 @@ go build -o kmule ./cmd/kmule && ./kmule -data ./data/dev -listen 127.0.0.1:4711
 ```
 
 Solo libreria standard, nessun modulo esterno. `cmd/ed2k-testserver` è un server
-eD2K minimo per le prove di laboratorio. Con `KMULE_DEBUG=1` viene registrato ogni
-pacchetto scambiato con gli altri client.
+eD2K minimo per le prove di laboratorio, e `cmd/kmule-loadtest` serve l'interfaccia
+sopra migliaia di download finti per misurarla. Con `KMULE_DEBUG=1` viene
+registrato ogni pacchetto scambiato con gli altri client.
 
 La precedente prova dei motori (aMule 3.2.0 contro MyMule 1.4.1) resta
 disponibile e facoltativa: vedi [trial/README.md](trial/README.md).

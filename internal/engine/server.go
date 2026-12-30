@@ -45,24 +45,6 @@ func (s *serverConn) send(opcode byte, data []byte) error {
 	return err
 }
 
-// SearchResult is one file found by a search.
-type SearchResult struct {
-	Hash     string `json:"hash"`
-	Name     string `json:"name"`
-	Size     int64  `json:"size"`
-	Sources  int    `json:"sources"`
-	Complete int    `json:"complete"`
-	Type     string `json:"type"`
-	Link     string `json:"link"`
-}
-
-// Search is the current search and its results.
-type Search struct {
-	Query   string         `json:"query"`
-	Started time.Time      `json:"started"`
-	Results []SearchResult `json:"results"`
-}
-
 // serverLoop keeps one server connection up, moving down the list on failure.
 func (e *Engine) serverLoop() {
 	for i := 0; ; i++ {
@@ -382,84 +364,6 @@ func (e *Engine) offerFiles() {
 		}
 		time.Sleep(time.Second)
 	}
-}
-
-// StartSearch sends a keyword search to the connected server.
-func (e *Engine) StartSearch(query string) error {
-	words := strings.Fields(query)
-	if len(words) == 0 {
-		return errors.New("empty search")
-	}
-	s := e.server()
-	node := e.kadNode()
-	if s == nil && (node == nil || !node.Connected()) {
-		return errors.New("not connected to a server or to Kad yet")
-	}
-	var w ed2k.Writer
-	for i, word := range words { // AND(w1, AND(w2, ...))
-		if i < len(words)-1 {
-			w.U16(0)
-		}
-		w.U8(0x01)
-		w.Str(word)
-	}
-	e.mu.Lock()
-	search := &Search{Query: query, Started: time.Now(), Results: []SearchResult{}}
-	e.search = search
-	e.mu.Unlock()
-	go e.kadSearch(query, search)
-	if s == nil {
-		return nil
-	}
-	return s.send(ed2k.OpSearchRequest, w.Bytes())
-}
-
-func (e *Engine) onSearchResult(r *ed2k.Reader) {
-	n := r.U32()
-	var results []SearchResult
-	for i := uint32(0); i < n && i < 500 && r.Err == nil; i++ {
-		h := r.Hash()
-		r.U32()
-		r.U16()
-		res := SearchResult{Hash: h.String()}
-		for _, t := range r.Tags() {
-			switch t.ID {
-			case ed2k.TagName:
-				res.Name = ed2k.SafeName(t.Str)
-			case ed2k.TagSize:
-				res.Size |= int64(t.Int)
-			case ed2k.TagSizeHi:
-				res.Size |= int64(t.Int) << 32
-			case ed2k.TagSources:
-				res.Sources = int(t.Int)
-			case ed2k.TagComplete:
-				res.Complete = int(t.Int)
-			case ed2k.TagType:
-				res.Type = t.Str
-			}
-		}
-		if r.Err == nil && res.Name != "" && res.Size > 0 {
-			res.Link = ed2k.Link{Name: res.Name, Size: res.Size, Hash: h}.String()
-			results = append(results, res)
-		}
-	}
-	e.mu.Lock()
-	if e.search != nil {
-		e.search.Results = append(e.search.Results, results...)
-	}
-	e.mu.Unlock()
-}
-
-// SearchState returns the current search, or nil.
-func (e *Engine) SearchState() *Search {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.search == nil {
-		return nil
-	}
-	s := *e.search
-	s.Results = append([]SearchResult(nil), s.Results...)
-	return &s
 }
 
 // Reconnect drops the server connection so that the loop picks the next one.

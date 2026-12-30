@@ -50,6 +50,16 @@ type source struct {
 	nextTry  time.Time
 	busy     bool
 	fails    int
+
+	// what the interface shows about the source
+	name     string
+	software string
+	obf      bool
+	parts    []bool // the parts it has; nil with full set means all of them
+	full     bool
+	recv     int64
+	lastRecv int64
+	speed    int64
 }
 
 // peer is one TCP connection to another client. The same connection can
@@ -64,6 +74,8 @@ type peer struct {
 	port       int
 	userHash   ed2k.Hash
 	name       string
+	software   string
+	since      time.Time
 	clientID   uint32
 	gotHello   bool
 	crypt      byte // crypt options from the peer's hello
@@ -96,7 +108,7 @@ type pendingBlock struct {
 func (e *Engine) newPeer(c net.Conn, outgoing bool) *peer {
 	host, portStr, _ := net.SplitHostPort(c.RemoteAddr().String())
 	port, _ := strconv.Atoi(portStr)
-	p := &peer{e: e, c: c, r: bufio.NewReaderSize(c, 64*1024), outgoing: outgoing, ip: host, port: port, closed: make(chan struct{}), upReqs: make(chan upReq, 16)}
+	p := &peer{e: e, c: c, r: bufio.NewReaderSize(c, 64*1024), outgoing: outgoing, ip: host, port: port, closed: make(chan struct{}), upReqs: make(chan upReq, 16), since: time.Now()}
 	e.mu.Lock()
 	e.peers[p] = struct{}{}
 	e.mu.Unlock()
@@ -233,11 +245,18 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		}
 		p.userHash = r.Hash()
 		p.clientID = r.U32()
+		mod := ""
 		listenPort := int(r.U16())
 		for _, t := range r.Tags() {
 			switch t.ID {
 			case ed2k.TagName:
-				p.name = t.Str
+				p.name = ed2k.SafeName(t.Str)
+			case ed2k.TagEmuleVer:
+				p.software = softwareName(uint32(t.Int))
+			case 0x55: // mod name and version
+				if t.IsStr && t.Str != "" {
+					mod = ed2k.SafeName(t.Str)
+				}
 			case ed2k.TagMiscOpts2:
 				p.crypt = byte(t.Int>>7) & 0x07
 			}
@@ -247,6 +266,15 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		}
 		if p.crypt&cryptSupported == 0 {
 			p.crypt = 0
+		}
+		if p.software == "" {
+			p.software = "eDonkey"
+		}
+		if mod != "" {
+			p.software += " [" + mod + "]"
+		}
+		if len(p.software) > 60 {
+			p.software = p.software[:60]
 		}
 		if p.e.obfMode() == obfRequired && !p.obfuscated {
 			return errPlainRefused
@@ -288,6 +316,12 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		}
 		if r.Err != nil {
 			return r.Err
+		}
+		if p.src != nil {
+			p.dl.mu.Lock()
+			p.src.parts, p.src.full = p.parts, p.parts == nil
+			p.dl.availVer++
+			p.dl.mu.Unlock()
 		}
 		if p.dl.needsHashset() {
 			return p.sendHash(ed2k.OpHashsetRequest, p.dl.Hash)
@@ -455,6 +489,7 @@ func (p *peer) afterHello() error {
 func (p *peer) requestFile() error {
 	p.dl.mu.Lock()
 	p.src.userHash, p.src.crypt = p.userHash, p.crypt
+	p.src.name, p.src.software, p.src.obf = p.name, p.software, p.obfuscated
 	p.dl.mu.Unlock()
 	p.setState(srcAsking)
 	if err := p.sendHash(ed2k.OpRequestFilename, p.dl.Hash); err != nil {
@@ -605,6 +640,11 @@ func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
 			return err
 		}
 		pb.got += int64(len(data))
+		if p.src != nil {
+			p.dl.mu.Lock()
+			p.src.recv += int64(len(data))
+			p.dl.mu.Unlock()
+		}
 		if pb.got == pb.rng.len() {
 			p.pending = append(p.pending[:i], p.pending[i+1:]...)
 			verified, err := p.dl.blockArrived(pb.ref)

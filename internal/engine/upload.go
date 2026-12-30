@@ -28,10 +28,14 @@ type upEntry struct {
 	p        *peer // the live connection, if any
 	crypt    byte
 	dialing  bool
+	name     string
+	software string
 }
 
 type upSession struct {
 	sent  int64
+	last  int64
+	speed int64
 	start time.Time
 }
 
@@ -110,6 +114,7 @@ func (e *Engine) requestUpload(p *peer) error {
 	}
 	entry.ip, entry.port, entry.file, entry.lastSeen, entry.p = p.ip, p.port, p.upHash, now, p
 	entry.crypt = p.crypt
+	entry.name, entry.software = p.name, p.software
 	free := len(e.upActive) < e.set.UploadSlots
 	first := e.sortedQueueLocked()[0] == entry
 	rank := e.rankLocked(entry)
@@ -278,7 +283,7 @@ func (e *Engine) endUpload(p *peer, requeue bool) {
 	}
 	if was && requeue {
 		now := time.Now()
-		e.upQueue = append(e.upQueue, &upEntry{userHash: p.userHash, ip: p.ip, port: p.port, file: p.upHash, since: now, lastSeen: now, p: p})
+		e.upQueue = append(e.upQueue, &upEntry{userHash: p.userHash, ip: p.ip, port: p.port, file: p.upHash, since: now, lastSeen: now, p: p, name: p.name, software: p.software})
 	}
 	e.mu.Unlock()
 	if was {

@@ -2,6 +2,7 @@
 package web
 
 import (
+	"bytes"
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +48,7 @@ type Server struct {
 	auth     authFile
 	sessions map[string]time.Time
 	failures map[string][]time.Time
+	delta    deltas
 }
 
 // New loads the password state. On a fresh install it creates the one-time
@@ -124,7 +127,7 @@ func (s *Server) Handler() http.Handler {
 
 	a := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, s.requireLogin(h)) }
 	a("GET /api/overview", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Overview()) })
-	a("GET /api/downloads", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Downloads()) })
+	a("GET /api/downloads", s.downloads)
 	a("POST /api/downloads", s.addDownloads)
 	a("POST /api/downloads/{hash}/{action}", s.downloadAction)
 	a("DELETE /api/downloads/{hash}", s.downloadAction)
@@ -135,7 +138,26 @@ func (s *Server) Handler() http.Handler {
 	a("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.GetSettings()) })
 	a("PUT /api/settings", s.putSettings)
 	a("POST /api/search", s.search)
-	a("GET /api/search", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.SearchState()) })
+	a("GET /api/search", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Searches()) })
+	a("DELETE /api/search/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		s.eng.CloseSearch(id)
+		reply(w, nil)
+	})
+	a("GET /api/transfers", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Transfers()) })
+	a("GET /api/downloads/{hash}", func(w http.ResponseWriter, r *http.Request) {
+		h, err := ed2k.ParseHash(r.PathValue("hash"))
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		d, err := s.eng.DownloadDetail(h)
+		if err != nil {
+			fail(w, 404, err.Error())
+			return
+		}
+		reply(w, d)
+	})
 	a("POST /api/server/reconnect", func(w http.ResponseWriter, r *http.Request) { s.eng.Reconnect(); reply(w, nil) })
 	a("GET /api/log", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Log()) })
 	a("POST /api/password", s.changePassword)
@@ -354,6 +376,17 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 		err = s.eng.SetPaused(h, true)
 	case r.PathValue("action") == "resume":
 		err = s.eng.SetPaused(h, false)
+	case r.PathValue("action") == "priority" || r.PathValue("action") == "category":
+		var in struct{ Value string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		if r.PathValue("action") == "priority" {
+			err = s.eng.SetPriority(h, in.Value)
+		} else {
+			err = s.eng.SetCategory(h, in.Value)
+		}
 	default:
 		err = errors.New("unknown action")
 	}
@@ -408,14 +441,93 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Query string }
+	var in engine.SearchParams
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
 		fail(w, 400, "bad request")
 		return
 	}
-	if err := s.eng.StartSearch(in.Query); err != nil {
+	id, err := s.eng.StartSearch(in)
+	if err != nil {
 		fail(w, 409, err.Error())
 		return
 	}
-	reply(w, nil)
+	reply(w, map[string]int{"id": id})
+}
+
+// deltas remembers what each download looked like, so that a page that
+// already has the list is sent only the rows that changed since.
+type deltas struct {
+	mu    sync.Mutex
+	rev   int64
+	floor int64 // removals older than this are forgotten
+	items map[string]deltaItem
+	gone  map[string]int64
+}
+
+type deltaItem struct {
+	rev  int64
+	json string
+}
+
+func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
+	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+	infos := s.eng.Downloads()
+	d := &s.delta
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.items == nil {
+		// Starting from the clock keeps a page from mistaking the numbers of
+		// an earlier run for current ones.
+		d.items, d.gone, d.rev = map[string]deltaItem{}, map[string]int64{}, time.Now().UnixMilli()
+		d.floor = d.rev
+	}
+	seen := make(map[string]bool, len(infos))
+	for _, info := range infos {
+		b, _ := json.Marshal(info)
+		seen[info.Hash] = true
+		if old, ok := d.items[info.Hash]; !ok || old.json != string(b) {
+			d.rev++
+			d.items[info.Hash] = deltaItem{d.rev, string(b)}
+			delete(d.gone, info.Hash)
+		}
+	}
+	for hash := range d.items {
+		if !seen[hash] {
+			d.rev++
+			delete(d.items, hash)
+			d.gone[hash] = d.rev
+		}
+	}
+	if len(d.gone) > 20000 {
+		d.gone, d.floor = map[string]int64{}, d.rev
+	}
+	full := since < d.floor || since > d.rev
+	var buf bytes.Buffer
+	buf.WriteString(`{"rev":` + strconv.FormatInt(d.rev, 10) + `,"full":` + strconv.FormatBool(full) + `,"items":[`)
+	n := 0
+	for _, info := range infos { // in the engine's order
+		if it := d.items[info.Hash]; full || it.rev > since {
+			if n > 0 {
+				buf.WriteByte(',')
+			}
+			buf.WriteString(it.json)
+			n++
+		}
+	}
+	buf.WriteString(`],"gone":[`)
+	n = 0
+	if !full {
+		for hash, rev := range d.gone {
+			if rev > since {
+				if n > 0 {
+					buf.WriteByte(',')
+				}
+				buf.WriteString(`"` + hash + `"`)
+				n++
+			}
+		}
+	}
+	buf.WriteString("]}")
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(buf.Bytes())
 }

@@ -29,6 +29,10 @@ type Download struct {
 	Done    []bool      `json:"done"`
 	Paused  bool        `json:"paused"`
 	Added   time.Time   `json:"added"`
+	// Priority is "low", "normal" (also when empty) or "high": sources of
+	// higher priorities are contacted first.
+	Priority string `json:"priority,omitempty"`
+	Category string `json:"category,omitempty"`
 
 	mu       sync.Mutex
 	file     *os.File
@@ -39,6 +43,11 @@ type Download struct {
 	lastRecv int64
 	speed    int64
 	corrupt  int // parts that failed verification
+
+	// The part map is drawn again only when something in it changed.
+	availVer int // bumped when a source's parts become known or a source goes
+	mapKey   [3]int
+	mapText  string
 	finished bool
 }
 

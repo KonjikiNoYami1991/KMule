@@ -77,7 +77,10 @@ type Engine struct {
 	srv        *serverConn
 	kad        *kad.Node
 	srvState   ServerState
-	search     *Search
+	search     *Search // the search whose answers the server is sending
+	searches   []*Search
+	srvAsked   []*Search // sent to the server and not answered yet, oldest first
+	searchSeq  int
 	ln         net.Listener
 	logLines   []string
 	started    time.Time
@@ -436,15 +439,31 @@ func (e *Engine) tickLoop() {
 		e.mu.Lock()
 		e.upSpeed = (e.upSpeed + (e.upBytes - e.upLast)) / 2
 		e.upLast = e.upBytes
+		for _, s := range e.upActive {
+			s.speed = (s.speed + (s.sent - s.last)) / 2
+			s.last = s.sent
+		}
 		list := make([]*Download, 0, len(e.downloads))
 		for _, d := range e.downloads {
 			list = append(list, d)
 		}
 		e.mu.Unlock()
+		// Higher priorities first: they get the free connections, and a
+		// peer that has several of our files serves them first.
+		sort.SliceStable(list, func(i, j int) bool {
+			if a, b := prioRank(list[i].Priority), prioRank(list[j].Priority); a != b {
+				return a > b
+			}
+			return list[i].Added.Before(list[j].Added)
+		})
 		for _, d := range list {
 			d.mu.Lock()
 			d.speed = (d.speed + (d.received - d.lastRecv)) / 2
 			d.lastRecv = d.received
+			for _, s := range d.sources {
+				s.speed = (s.speed + (s.recv - s.lastRecv)) / 2
+				s.lastRecv = s.recv
+			}
 			d.mu.Unlock()
 			e.connectSources(d)
 		}
@@ -477,6 +496,10 @@ type DownloadInfo struct {
 	Reason       string         `json:"reason"`
 	States       map[string]int `json:"states"`
 	Link         string         `json:"link"`
+	Priority     string         `json:"priority"`
+	Category     string         `json:"category"`
+	Map          string         `json:"map"`
+	Verified     int64          `json:"verified"`
 }
 
 // Downloads lists all downloads with the reason each one is in its state.
@@ -496,7 +519,11 @@ func (e *Engine) Downloads() []DownloadInfo {
 		d.mu.Lock()
 		info := DownloadInfo{Hash: d.Hash.String(), Name: d.Name, Size: d.Size, Done: d.progress(), Speed: d.speed,
 			Paused: d.Paused, Sources: len(d.sources), States: map[string]int{},
-			Link: ed2k.Link{Name: d.Name, Size: d.Size, Hash: d.Hash}.String()}
+			Link:     ed2k.Link{Name: d.Name, Size: d.Size, Hash: d.Hash}.String(),
+			Priority: d.Priority, Category: d.Category, Map: d.partMapLocked(), Verified: d.completed()}
+		if info.Priority == "" {
+			info.Priority = "normal"
+		}
 		for _, s := range d.sources {
 			info.States[s.state]++
 			switch s.state {

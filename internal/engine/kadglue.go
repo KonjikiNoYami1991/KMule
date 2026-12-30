@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -220,47 +219,6 @@ func (e *Engine) kadLoop(node *kad.Node) {
 			<-publishing
 		}
 	}
-}
-
-// kadSearch adds Kad's answers for a query to the current search.
-func (e *Engine) kadSearch(query string, search *Search) {
-	node := e.kadNode()
-	words := kad.Keywords(query)
-	if node == nil || len(words) == 0 || !node.Connected() {
-		return
-	}
-	// Kad finds by one keyword: use the longest, which is the most
-	// selective, and keep the results that have the other words too.
-	best := words[0]
-	for _, w := range words {
-		if len(w) > len(best) {
-			best = w
-		}
-	}
-	node.SearchKeyword(best, func(f kad.KeyFile) {
-		name := strings.ToLower(f.Name)
-		for _, w := range words {
-			if !strings.Contains(name, w) {
-				return
-			}
-		}
-		res := SearchResult{Hash: f.Hash.String(), Name: ed2k.SafeName(f.Name), Size: f.Size, Sources: f.Sources, Type: "kad"}
-		res.Link = ed2k.Link{Name: res.Name, Size: res.Size, Hash: f.Hash}.String()
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		if e.search != search {
-			return // a newer search replaced this one
-		}
-		for i := range search.Results {
-			if search.Results[i].Hash == res.Hash {
-				search.Results[i].Sources = max(search.Results[i].Sources, res.Sources)
-				return
-			}
-		}
-		if len(search.Results) < 1000 {
-			search.Results = append(search.Results, res)
-		}
-	})
 }
 
 func fetch(url string, limit int64) ([]byte, error) {

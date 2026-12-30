@@ -1,5 +1,5 @@
 <a id="kmule"></a>
-<p align="center"><img src="docs/img/icon.svg" width="84" alt="KMule"></p>
+<p align="center"><img src="docs/img/icon.svg" width="120" alt="KMule"></p>
 <h1 align="center">KMule</h1>
 <p align="center"><b>An eDonkey (eD2K) and Kad client written from scratch for servers.</b><br>
 Proxmox LXC · Docker · VM · one static binary · built-in web interface</p>
@@ -412,7 +412,7 @@ under the same licence.
 
 ---
 
-<p align="center"><img src="docs/img/icon.svg" width="84" alt="KMule"></p>
+<p align="center"><img src="docs/img/icon.svg" width="120" alt="KMule"></p>
 <h1 align="center">KMule (Italiano)</h1>
 <p align="center"><b>Un client eDonkey (eD2K) e Kad scritto da zero per i server.</b><br>
 Proxmox LXC · Docker · VM · un solo eseguibile statico · interfaccia web integrata</p>

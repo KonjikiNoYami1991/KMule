@@ -232,6 +232,119 @@ window.addEventListener("scroll", () => {
 const val = (id, fallback) => (id in state.draft ? state.draft[id] : fallback);
 function clearDraft(prefix) { for (const k of Object.keys(state.draft)) if (k.startsWith(prefix)) delete state.draft[k]; }
 
+// ---------- download list: view, selection, group actions ----------
+// The chosen view (density, state filter, order, columns) is remembered in
+// the browser.
+state.tv = Object.assign({ dense: true, st: "", active: true, cols: {} }, (() => { try { return JSON.parse(localStorage.getItem("kmule-view")) || {}; } catch (_) { return {}; } })());
+if (state.tv.sort) state.sort.downloads = state.tv.sort;
+let viewSaved = "";
+function saveView() {
+  state.tv.sort = state.sort.downloads;
+  const text = JSON.stringify(state.tv);
+  if (text !== viewSaved) { viewSaved = text; localStorage.setItem("kmule-view", text); }
+}
+state.sel = new Set(); state.cursor = null; state.anchor = null; state.shown = [];
+const GROUPS = { transferring: "active", queued: "waiting", connecting: "waiting", queue_full: "waiting", paused: "paused" };
+const GROUP_ORDER = { active: 0, waiting: 1, stalled: 2, paused: 3 };
+const groupOf = (d) => GROUPS[d.reason] || "stalled";
+
+// bulk applies one action to the selected downloads, or to the given ones.
+async function bulk(action, value, hashes) {
+  hashes = hashes || [...state.sel];
+  if (!hashes.length) return;
+  if (action === "remove") {
+    const names = hashes.slice(0, 5).map((x) => (state.dl.get(x) || {}).name).filter(Boolean);
+    if (!confirm(t(hashes.length === 1 ? "remove_confirm" : "remove_confirm_n", hashes.length) + "\n\n" + names.join("\n") + (hashes.length > 5 ? "\n…" : ""))) return;
+  }
+  const r = await api("POST", "downloads/bulk", { hashes, action, value: value || "" });
+  (r.errors || []).forEach((e) => toast(e, true));
+  if (action === "remove") for (const x of hashes) { state.sel.delete(x); delete state.open[x]; }
+  if (hashes.length > 1) toast(t("bulk_done", r.done));
+  await refresh();
+}
+async function copyLinks(hashes) {
+  await navigator.clipboard.writeText(hashes.map((x) => (state.dl.get(x) || {}).link).filter(Boolean).join("\n"));
+  toast(hashes.length > 1 ? t("copied_n", hashes.length) : t("copied"));
+}
+// pick is a click on a row: alone it selects that row, with Ctrl it adds or
+// removes it, with Shift it selects the range from the last picked row.
+function pick(hash, ev) {
+  const order = state.shown, i = order.indexOf(hash), a = order.indexOf(state.anchor);
+  if (i < 0) return;
+  if (ev.shiftKey && a >= 0) {
+    if (!(ev.ctrlKey || ev.metaKey || ev.toggle)) state.sel.clear();
+    for (let k = Math.min(a, i); k <= Math.max(a, i); k++) state.sel.add(order[k]);
+  } else if (ev.ctrlKey || ev.metaKey || ev.toggle) {
+    if (state.sel.has(hash)) state.sel.delete(hash); else state.sel.add(hash);
+    state.anchor = hash;
+  } else { state.sel = new Set([hash]); state.anchor = hash; }
+  state.cursor = hash;
+  render();
+}
+function reveal(i) {
+  const w = state.win.downloads;
+  if (!w) return;
+  const y = w.base + i * w.rowH, top = window.scrollY + 40, bottom = window.scrollY + window.innerHeight - 70;
+  if (y < top) window.scrollTo(0, y - 40); else if (y + w.rowH > bottom) window.scrollTo(0, y + w.rowH - window.innerHeight + 70);
+}
+let menuEl = null;
+function closeMenu() { if (!menuEl) return false; menuEl.remove(); menuEl = null; return true; }
+function openMenu(x, y, hashes) {
+  closeMenu();
+  const one = hashes.length === 1 ? state.dl.get(hashes[0]) : null;
+  const item = (label, fn, cls) => h("button", { class: "mi " + (cls || ""), role: "menuitem", onclick: () => { closeMenu(); guard(fn)(); } }, label);
+  const sep = () => h("div", { class: "msep" });
+  menuEl = h("div", { class: "menu", role: "menu" },
+    h("div", { class: "mhead" }, one ? one.name : t("sel_n", hashes.length)),
+    item(t("resume"), () => bulk("resume", "", hashes)), item(t("pause"), () => bulk("pause", "", hashes)), sep(),
+    ["high", "normal", "low"].map((p) => item(t("priority") + ": " + t("prio_" + p), () => bulk("priority", p, hashes))), sep(),
+    item(t("category") + "…", async () => { const c = prompt(t("category_ask"), one ? one.category : ""); if (c !== null) await bulk("category", c.trim(), hashes); }),
+    one ? item(t("details"), () => { state.open[one.hash] = !state.open[one.hash]; render(); refresh(); }) : null,
+    item(t(one ? "copy_link" : "copy_links"), () => copyLinks(hashes)), sep(),
+    item(t("remove"), () => bulk("remove", "", hashes), "danger"));
+  document.body.append(menuEl);
+  const r = menuEl.getBoundingClientRect();
+  menuEl.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + "px";
+  menuEl.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + "px";
+  menuEl.querySelector(".mi").focus();
+}
+window.addEventListener("click", (ev) => { if (menuEl && !menuEl.contains(ev.target)) closeMenu(); }, true);
+window.addEventListener("scroll", closeMenu, { passive: true });
+window.addEventListener("resize", closeMenu);
+// Keyboard on the download list: arrows move, Shift extends, Space adds or
+// removes, Ctrl+A takes all the rows shown, Enter opens the details,
+// Delete removes after a confirmation, Esc clears.
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && closeMenu()) return;
+  if (menuEl) {
+    const items = [...menuEl.querySelectorAll(".mi")], at = items.indexOf(document.activeElement);
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); items[(at + (ev.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+    return;
+  }
+  if (state.view !== "app" || state.tab !== "downloads" || state.sub !== "down") return;
+  const tag = ev.target.tagName || "";
+  if (/^(TEXTAREA|SELECT)$/.test(tag) || (tag === "INPUT" && ev.target.type !== "checkbox")) return;
+  if ((tag === "BUTTON" || tag === "INPUT") && (ev.key === " " || ev.key === "Enter")) return;
+  const order = state.shown;
+  if (!order.length) return;
+  const i = order.indexOf(state.cursor), page = Math.max(1, Math.floor(window.innerHeight / ((state.win.downloads || {}).rowH || 30)) - 4);
+  const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[ev.key];
+  let to = null;
+  if (step) to = Math.min(order.length - 1, Math.max(0, (i < 0 ? (step > 0 ? -1 : order.length) : i) + step));
+  else if (ev.key === "Home") to = 0;
+  else if (ev.key === "End") to = order.length - 1;
+  if (to !== null) {
+    ev.preventDefault();
+    if (ev.ctrlKey || ev.metaKey) { state.cursor = order[to]; render(); } else pick(order[to], { shiftKey: ev.shiftKey });
+    return reveal(to);
+  }
+  if (ev.key === " " && state.cursor) { ev.preventDefault(); pick(state.cursor, { toggle: true }); }
+  else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a") { ev.preventDefault(); state.sel = new Set(order); render(); }
+  else if (ev.key === "Escape" && state.sel.size) { state.sel.clear(); render(); }
+  else if (ev.key === "Delete" && state.sel.size) guard(bulk)("remove");
+  else if (ev.key === "Enter" && state.cursor) { state.open[state.cursor] = !state.open[state.cursor]; render(); refresh(); }
+});
+
 // ---------- views ----------
 const VIEWS = {
   overview() {
@@ -274,8 +387,11 @@ const VIEWS = {
       if (r.added) toast(t("added_n", r.added));
       refresh();
     });
-    const adder = h("div", { class: "panel" }, h("div", { class: "body row" },
-      h("div", { class: "grow" }, field("links", "text", "", { placeholder: t("add_links") + "  ed2k://|file|…", spellcheck: "false" })),
+    const linkText = val("links", ""), linkCount = (linkText.match(/ed2k:\/\//gi) || []).length;
+    const adder = h("div", { class: "panel adder" }, h("div", { class: "body row" },
+      h("div", { class: "grow" }, field("links", "textarea", "", { rows: Math.min(8, Math.max(1, linkText.split("\n").length)), placeholder: t("add_links") + "  ed2k://|file|…", spellcheck: "false", "aria-label": t("add_links"),
+        oninput: () => requestAnimationFrame(render), onkeydown: (ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); add(); } } })),
+      linkCount > 1 ? h("span", { class: "n" }, t("links_n", linkCount)) : null,
       h("button", { class: "btn primary", onclick: add }, t("add"))));
     if (!list) return adder;
     const subs = [["down", t("downloads"), list.length], ["up", t("uploads"), tr.uploads.length + " / " + tr.slots], ["queue", t("up_queue"), tr.queue.length], ["clients", t("clients"), tr.clients.length]];
@@ -311,34 +427,62 @@ const VIEWS = {
         default: return [d.reason === "queue_full" ? "wait" : "stop", t("r_" + d.reason)];
       }
     };
-    const act = (d, action, value) => guard(async () => {
-      if (action === "remove") { if (!confirm(t("remove_confirm"))) return; await api("DELETE", "downloads/" + d.hash); }
-      else await api("POST", "downloads/" + d.hash + "/" + action, value === undefined ? undefined : { value });
-      refresh();
-    });
+    const act = (d, action, value) => guard(() => bulk(action, value, [d.hash]));
+    const tv = state.tv, dense = tv.dense, col = (k) => tv.cols[k] !== false;
     const cats = [...new Set(list.map((d) => d.category).filter(Boolean))].sort();
     if (state.cat && state.cat !== "-" && !cats.includes(state.cat)) state.cat = "";
+    const chip = (label, n, on, fn) => h("button", { class: "chip" + (on ? " on" : ""), "aria-pressed": on ? "true" : "false", onclick: () => { fn(); saveView(); render(); } }, label, n == null ? null : h("span", { class: "n" }, n));
     const catnav = !cats.length ? null : h("div", { class: "chips" }, [["", t("cat_all"), list.length]].concat(cats.map((c) => [c, c, list.filter((d) => d.category === c).length]), [["-", t("cat_none"), list.filter((d) => !d.category).length]])
-      .map(([id, label, n]) => h("button", { class: "chip" + (state.cat === id ? " on" : ""), onclick: () => { state.cat = id; render(); } }, label, h("span", { class: "n" }, n))));
-    const shown = list.filter((d) => !state.cat || (state.cat === "-" ? !d.category : d.category === state.cat));
+      .map(([id, label, n]) => chip(label, n, state.cat === id, () => { state.cat = id; })));
+    // Three filters narrow the list: category, words in the name, state.
+    const inCat = list.filter((d) => !state.cat || (state.cat === "-" ? !d.category : d.category === state.cat));
+    const words = val("dlq", "").toLowerCase().split(/\s+/).filter(Boolean);
+    const named = words.length ? inCat.filter((d) => { const n = d.name.toLowerCase(); return words.every((w) => n.includes(w)); }) : inCat;
+    const counts = { active: 0, waiting: 0, stalled: 0, paused: 0 };
+    for (const d of named) counts[groupOf(d)]++;
+    const shown = tv.st ? named.filter((d) => groupOf(d) === tv.st) : named;
     const prio = { low: 0, normal: 1, high: 2 };
     const so = sorter("downloads", "name", 1);
-    const sorted = so.apply(shown, (d, k) => k === "progress" ? (d.size ? d.done / d.size : 0) : k === "rank" ? (d.best_rank || 1e9) : k === "priority" ? prio[d.priority] : k === "name" ? d.name.toLowerCase() : d[k]);
+    const sorted = so.apply(shown, (d, k) => k === "progress" ? (d.size ? d.done / d.size : 0) : k === "rank" ? (d.best_rank || 1e9) : k === "priority" ? prio[d.priority] : k === "reason" ? GROUP_ORDER[groupOf(d)] : k === "name" ? d.name.toLowerCase() : d[k]);
+    if (tv.active) sorted.sort((a, b) => GROUP_ORDER[groupOf(a)] - GROUP_ORDER[groupOf(b)]);
+    state.shown = sorted.map((d) => d.hash);
+    const visible = new Set(state.shown);
+    for (const x of state.sel) if (!visible.has(x)) state.sel.delete(x); // an action never reaches a row that is not in view
+    saveView();
+    const COLS = [["state", t("state")], ["size", t("size")], ["speed", t("speed")], ["sources", t("sources")], ["rank", t("queue_rank")], ["priority", t("priority")]];
+    const toolbar = h("div", { class: "toolbar" },
+      h("div", { class: "chips" }, [["", t("cat_all"), named.length], ["active", t("g_active"), counts.active], ["waiting", t("g_waiting"), counts.waiting], ["stalled", t("g_stalled"), counts.stalled], ["paused", t("g_paused"), counts.paused]]
+        .map(([id, label, n]) => chip(label, n, tv.st === id, () => { tv.st = id; }))),
+      h("div", { class: "tools" },
+        field("dlq", "text", "", { placeholder: t("filter_name"), "aria-label": t("filter_name"), spellcheck: "false", oninput: () => requestAnimationFrame(render) }),
+        chip(t("v_dense"), null, dense, () => { tv.dense = !dense; delete state.win.downloads; }), chip(t("v_active"), null, tv.active, () => { tv.active = !tv.active; }), chip(t("v_cols"), null, !!state.colsOpen, () => { state.colsOpen = !state.colsOpen; })),
+      state.colsOpen ? h("div", { class: "chips colpick" }, COLS.map(([k, label]) => chip(label, null, col(k), () => { tv.cols[k] = !col(k); }))) : null);
+    const shortWhy = (d) => d.reason === "transferring" ? t("s_transferring", d.transferring, d.sources) : d.reason === "queued" ? (d.best_rank ? t("s_queued", d.best_rank) : t("s_queued_norank")) : t("s_" + d.reason);
     const makeRow = (d) => {
-      const [kind, text] = why(d), pct = d.size ? (100 * d.done / d.size) : 0, open = !!state.open[d.hash];
-      const row = h("tr", { class: "vrow" + (open ? " open" : "") },
-        h("td", {}, h("button", { class: "name expand", title: d.name, "aria-expanded": open ? "true" : "false", onclick: () => { state.open[d.hash] = !open; render(); refresh(); } }, h("span", { class: "caret" }, open ? "▾" : "▸"), h("span", { class: "clip" }, d.name), d.category ? h("span", { class: "tag" }, d.category) : null),
-          h("div", { class: "why " + kind }, text), partBar(d.map, pct)),
-        h("td", { class: "num hide-s" }, bytes(d.size)),
-        h("td", { class: "num" }, pct.toFixed(1) + "%", h("div", { class: "why hide-s" }, bytes(d.done))),
-        h("td", { class: "num hide-s" }, d.speed ? rate(d.speed) : "—"),
-        h("td", { class: "num hide-s" }, d.transferring + " / " + d.sources),
-        h("td", { class: "num hide-s" }, d.best_rank || "—"),
-        h("td", { class: "hide-s" }, h("span", { class: "prio " + d.priority }, t("prio_" + d.priority))),
-        h("td", {}, h("div", { class: "actions" },
-          h("button", { class: "btn small", onclick: act(d, d.paused ? "resume" : "pause") }, d.paused ? t("resume") : t("pause")),
-          h("button", { class: "btn small danger", onclick: act(d, "remove") }, t("remove")))));
-      return open ? [row, h("tr", { class: "detail", "data-x": d.hash }, h("td", { colspan: 8 }, detail(d)))] : [row];
+      const [kind, text] = why(d), pct = d.size ? (100 * d.done / d.size) : 0, open = !!state.open[d.hash], sel = state.sel.has(d.hash);
+      const toggleOpen = (ev) => { ev.stopPropagation(); state.open[d.hash] = !open; render(); refresh(); };
+      const box = h("input", { type: "checkbox", "aria-label": d.name, onclick: (ev) => { ev.stopPropagation(); pick(d.hash, { toggle: true, shiftKey: ev.shiftKey }); } });
+      box.checked = sel;
+      const menuFor = (x, y) => { if (!state.sel.has(d.hash)) { state.sel = new Set([d.hash]); state.cursor = state.anchor = d.hash; render(); } openMenu(x, y, [...state.sel]); };
+      const row = h("tr", { class: "vrow" + (dense ? " dense" : "") + (open ? " open" : "") + (sel ? " sel" : "") + (state.cursor === d.hash ? " cur" : ""),
+        onclick: (ev) => { if (!ev.target.closest("button,input,select")) pick(d.hash, ev); },
+        ondblclick: (ev) => { if (!ev.target.closest("button,input,select")) toggleOpen(ev); },
+        oncontextmenu: (ev) => { ev.preventDefault(); menuFor(ev.clientX, ev.clientY); } },
+        h("td", { class: "ck" }, box),
+        h("td", { class: "nm" }, h("button", { class: "name expand", title: d.name, "aria-expanded": open ? "true" : "false", onclick: toggleOpen }, h("span", { class: "caret" }, open ? "▾" : "▸"), dense ? h("i", { class: "sd " + kind, title: text }, { active: "↓", waiting: "…", stalled: "!", paused: "‖" }[groupOf(d)]) : null, d.name.length > 40 ? [h("span", { class: "clip" }, d.name.slice(0, -16)), h("span", { class: "tail" }, d.name.slice(-16))] : h("span", { class: "clip" }, d.name), d.category ? h("span", { class: "tag" }, d.category) : null),
+          dense ? null : [h("div", { class: "why " + kind }, text), partBar(d.map, pct)]),
+        dense && col("state") ? h("td", { class: "hide-s stc" }, h("span", { class: "why " + kind, title: text }, shortWhy(d))) : null,
+        dense ? h("td", { class: "pc" }, h("div", { class: "pcell" }, partBar(d.map, pct), h("span", {}, pct.toFixed(1) + "%")))
+          : h("td", { class: "num" }, pct.toFixed(1) + "%", h("div", { class: "why hide-s" }, bytes(d.done))),
+        col("size") ? h("td", { class: "num hide-s" }, bytes(d.size)) : null,
+        col("speed") ? h("td", { class: "num hide-s" }, d.speed ? rate(d.speed) : "—") : null,
+        col("sources") ? h("td", { class: "num hide-s" }, d.transferring + " / " + d.sources) : null,
+        col("rank") ? h("td", { class: "num hide-s" }, d.best_rank || "—") : null,
+        col("priority") ? h("td", { class: "hide-s" }, h("span", { class: "prio " + d.priority }, t("prio_" + d.priority))) : null,
+        h("td", { class: "act" }, h("div", { class: "actions" },
+          dense ? null : h("button", { class: "btn small", onclick: act(d, d.paused ? "resume" : "pause") }, d.paused ? t("resume") : t("pause")),
+          h("button", { class: "btn small more", title: t("actions"), "aria-label": t("actions"), "aria-haspopup": "menu", onclick: (ev) => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); menuFor(r.right - 200, r.bottom + 2); } }, "⋯"))));
+      return open ? [row, h("tr", { class: "detail", "data-x": d.hash }, h("td", { colspan: 12 }, detail(d)))] : [row];
     };
     const detail = (d) => {
       const x = (state.data.detail || {})[d.hash];
@@ -368,9 +512,28 @@ const VIEWS = {
         ? h("table", { class: "inner" }, h("thead", {}, h("tr", {}, so2.th("name", t("client")), so2.th("address", t("address"), "hide-s"), so2.th("origin", t("origin"), "hide-s"), so2.th("state", t("state")), so2.th("parts", t("parts"), "num hide-s"), so2.th("speed", t("speed"), "num"), so2.th("received", t("received"), "num hide-s"))), h("tbody", {}, srcRows))
         : h("div", { class: "empty" }, t("no_sources_yet")));
     };
-    return h("div", {}, adder, subnav, catnav, h("datalist", { id: "cats" }, cats.map((c) => h("option", { value: c }))), h("div", { class: "panel" }, list.length
-      ? h("table", { class: "vt" }, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num hide-s"), so.th("progress", t("progress"), "num"), so.th("speed", t("speed"), "num hide-s"), so.th("sources", t("sources"), "num hide-s"), so.th("rank", t("queue_rank"), "num hide-s"), so.th("priority", t("priority"), "hide-s"), h("th", {}))), vrows("downloads", sorted, 62, makeRow, (d) => d.hash))
-      : h("div", { class: "empty" }, t("no_downloads"))));
+    const all = sorted.length > 0 && state.sel.size === sorted.length;
+    const headBox = h("input", { type: "checkbox", "aria-label": t("select_all"), title: t("select_all"), onclick: () => { state.sel = all ? new Set() : new Set(state.shown); render(); } });
+    headBox.checked = all; headBox.indeterminate = state.sel.size > 0 && !all;
+    const head = h("tr", {}, h("th", { class: "ck" }, headBox), so.th("name", t("name")), dense && col("state") ? so.th("reason", t("state"), "hide-s") : null, so.th("progress", t("progress"), dense ? "" : "num"),
+      col("size") ? so.th("size", t("size"), "num hide-s") : null, col("speed") ? so.th("speed", t("speed"), "num hide-s") : null, col("sources") ? so.th("sources", t("sources"), "num hide-s") : null,
+      col("rank") ? so.th("rank", t("queue_rank"), "num hide-s") : null, col("priority") ? so.th("priority", t("priority"), "hide-s") : null, h("th", {}));
+    const picked = sorted.filter((d) => state.sel.has(d.hash));
+    const selPrio = h("select", { "aria-label": t("priority") }, [["", t("priority") + "…"], ["high", t("prio_high")], ["normal", t("prio_normal")], ["low", t("prio_low")]].map(([v, label]) => h("option", { value: v }, label)));
+    selPrio.addEventListener("change", () => { if (selPrio.value) guard(bulk)("priority", selPrio.value); });
+    const selbar = !picked.length ? null : h("div", { class: "selbar", role: "toolbar", "aria-label": t("actions") },
+      h("b", {}, t("sel_n", picked.length)), h("span", { class: "mono" }, bytes(picked.reduce((n, d) => n + d.size, 0))),
+      h("button", { class: "btn small", onclick: guard(() => bulk("resume")) }, t("resume")), h("button", { class: "btn small", onclick: guard(() => bulk("pause")) }, t("pause")), selPrio,
+      h("span", { class: "row tight" }, field("selcat", "text", "", { list: "cats", placeholder: t("category"), "aria-label": t("category") }), h("button", { class: "btn small", onclick: guard(async () => { await bulk("category", val("selcat", "").trim()); clearDraft("selcat"); }) }, t("set"))),
+      h("button", { class: "btn small hide-s", onclick: guard(() => copyLinks([...state.sel])) }, t("copy_links")),
+      h("button", { class: "btn small danger", onclick: guard(() => bulk("remove")) }, t("remove")),
+      h("button", { class: "btn small last", onclick: () => { state.sel.clear(); render(); } }, t("deselect")));
+    const total = sorted.reduce((n, d) => n + d.size, 0);
+    const clear = () => { tv.st = ""; state.cat = ""; clearDraft("dlq"); saveView(); render(); };
+    return h("div", {}, adder, subnav, catnav, list.length ? toolbar : null, h("datalist", { id: "cats" }, cats.map((c) => h("option", { value: c }))), h("div", { class: "panel long" }, !list.length ? h("div", { class: "empty" }, t("no_downloads"))
+      : !sorted.length ? h("div", { class: "empty" }, t("no_match"), " ", h("button", { class: "btn small", onclick: clear }, t("clear_filters")))
+      : h("table", { class: "vt" + (dense ? " dense" : "") }, h("thead", {}, head), vrows("downloads", sorted, dense ? 29 : 62, makeRow, (d) => d.hash))),
+      sorted.length ? h("div", { class: "hint listsum" }, t("list_sum", sorted.length.toLocaleString(lang), list.length.toLocaleString(lang), bytes(total)), h("span", { class: "hide-s" }, " · " + t("keys_hint"))) : null, selbar);
   },
 
   search() {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -270,8 +271,8 @@ func (d *Download) close(remove bool) {
 		d.file.Close()
 		d.file = nil
 	}
-	if remove {
+	if remove && d.metaPath != "" {
 		os.Remove(d.metaPath)
-		os.Remove(d.metaPath[:len(d.metaPath)-len(".json")])
+		os.Remove(strings.TrimSuffix(d.metaPath, ".json"))
 	}
 }

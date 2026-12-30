@@ -140,6 +140,14 @@ being silently empty.
   client and version, address, how it was found, state and queue position, parts
   it has, speed. Three more views list the uploads in progress, the upload queue
   and all open connections.
+- **Long lists**: a compact view with one line per download; filters by state
+  (receiving, waiting, stalled, paused) with counts, by category and by words in
+  the name; active downloads on top; columns you can hide. Rows are selected with
+  the mouse (Ctrl, Shift) or the keyboard (arrows, Shift, Space, Ctrl+A), and one
+  action (pause, resume, priority, category, copy links, remove after a
+  confirmation) applies to all of them, from the bar at the bottom or from the
+  right-click menu. Long names are cut in the middle so that their end stays
+  readable. The view is remembered by the browser.
 - **Search**: several searches side by side in tabs, on the server, on Kad or on
   both; filters for type, size, sources and extension; files already shared or
   being downloaded are marked.
@@ -377,6 +385,14 @@ Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
   fonti: client e versione, indirizzo, come è stata trovata, stato e posizione in
   coda, parti possedute, velocità. Altre tre viste elencano gli upload in corso,
   la coda di upload e tutte le connessioni aperte.
+- **Liste lunghe**: una vista compatta con una riga per download; filtri per
+  stato (in ricezione, in attesa, fermi, in pausa) con i conteggi, per categoria e
+  per parole nel nome; download attivi in alto; colonne che puoi nascondere. Le
+  righe si selezionano con il mouse (Ctrl, Maiusc) o con la tastiera (frecce,
+  Maiusc, Spazio, Ctrl+A), e un'azione (pausa, ripresa, priorità, categoria,
+  copia dei link, rimozione dopo conferma) vale per tutte, dalla barra in basso o
+  dal menu del tasto destro. I nomi lunghi sono tagliati nel mezzo, così la fine
+  resta leggibile. La vista viene ricordata dal browser.
 - **Ricerca**: più ricerche affiancate in schede, sul server, su Kad o su
   entrambi; filtri per tipo, dimensione, fonti ed estensione; i file già
   condivisi o in download sono segnalati.

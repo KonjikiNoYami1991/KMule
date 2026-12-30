@@ -17,11 +17,18 @@ func (e *Engine) SyntheticLoad(downloads, sourcesEach int) {
 	states := []string{srcQueued, srcQueued, srcQueued, srcQueued, srcNew, srcFailed, srcQueueFull, srcNoParts, srcTransferring}
 	soft := []string{"eMule 0.50a", "eMule 0.72a", "aMule 3.2.0", "eMule 0.50a [MorphXT 12.7]", "KMule 0.1.0", "MLDonkey 3.1.7"}
 	kinds := []string{"mkv", "iso", "flac", "zip", "pdf", "mp4"}
+	// Names of several lengths, some very long, as real ones are.
+	titles := []string{"Synthetic.File", "Debian.GNU.Linux.13.Trixie.amd64.DVD-1.Complete.Installation.Image.With.Non-Free.Firmware",
+		"Public.Domain.Feature.Film.1939.Restored.Edition.2160p.HDR10.HEVC.10bit.DTS-HD.MA.5.1.Multi.Subs", "Lecture.Notes",
+		"Open.Orchestra.Complete.Symphonies.Live.Recording.Box.Set.CD.07.of.24.FLAC.24bit.96kHz", "Manual", "Field.Recording.Dawn.Chorus.Binaural"}
+	// What the sources of a download look like decides its state in the list.
+	profiles := [][]string{states, states, {srcQueued, srcQueued, srcQueued, srcQueueFull}, {srcQueued, srcQueued, srcFailed}, {srcQueued, srcNoParts},
+		{srcQueued}, {srcQueued, srcQueued, srcNew}, nil, {srcFailed}, {srcNew, srcFailed}}
 	never := time.Now().Add(1000 * time.Hour)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for i := 0; i < downloads; i++ {
-		d := &Download{Name: fmt.Sprintf("Synthetic.File.%05d.%s", i, kinds[i%len(kinds)]), Size: 50<<20 + rng.Int63n(4<<30),
+		d := &Download{Name: fmt.Sprintf("%s.%05d.%s", titles[i%len(titles)], i, kinds[i%len(kinds)]), Size: 50<<20 + rng.Int63n(4<<30),
 			Added: time.Now().Add(-time.Duration(i) * time.Minute), Paused: i%17 == 0, Category: []string{"", "", "Film", "Linux", "Music"}[i%5],
 			Priority: []string{"", "", "", "high", "low"}[i%5], sources: map[string]*source{}, blocks: map[int][]uint8{}}
 		rng.Read(d.Hash[:])
@@ -30,7 +37,8 @@ func (e *Engine) SyntheticLoad(downloads, sourcesEach int) {
 		for p := range d.Done {
 			d.Done[p] = rng.Intn(3) == 0
 		}
-		for s := 0; s < sourcesEach; s++ {
+		states := profiles[i%len(profiles)]
+		for s := 0; s < sourcesEach && states != nil; s++ {
 			src := &source{addr: fmt.Sprintf("%d.%d.%d.%d:4662", 11+rng.Intn(180), rng.Intn(256), rng.Intn(256), 1+rng.Intn(254)),
 				origin: []string{"server", "kad"}[s%2], state: states[rng.Intn(len(states))], name: fmt.Sprintf("user%d", rng.Intn(1e6)),
 				software: soft[rng.Intn(len(soft))], obf: s%3 != 0, nextTry: never, busy: true}
@@ -60,8 +68,11 @@ func (e *Engine) SyntheticTick() {
 			continue
 		}
 		d.mu.Lock()
-		d.speed = rand.Int63n(900 << 10)
+		d.speed = 0
 		for _, s := range d.sources {
+			if s.state == srcTransferring && !d.Paused {
+				d.speed = rand.Int63n(900 << 10)
+			}
 			if s.state == srcQueued && s.rank > 1 {
 				s.rank--
 			}

@@ -131,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 	a("GET /api/overview", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Overview()) })
 	a("GET /api/downloads", s.downloads)
 	a("POST /api/downloads", s.addDownloads)
+	a("POST /api/downloads/bulk", s.downloadBulk)
 	a("POST /api/downloads/{hash}/{action}", s.downloadAction)
 	a("DELETE /api/downloads/{hash}", s.downloadAction)
 	a("GET /api/shared", func(w http.ResponseWriter, r *http.Request) {
@@ -401,6 +402,49 @@ func (s *Server) addDownloads(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, map[string]any{"added": added, "errors": errs})
+}
+
+// downloadBulk applies one action to many downloads in a single request,
+// so that a selection of hundreds does not become hundreds of requests.
+func (s *Server) downloadBulk(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Hashes []string
+		Action string
+		Value  string
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Hashes) == 0 {
+		fail(w, 400, "bad request")
+		return
+	}
+	var do func(ed2k.Hash) error
+	switch in.Action {
+	case "pause":
+		do = func(h ed2k.Hash) error { return s.eng.SetPaused(h, true) }
+	case "resume":
+		do = func(h ed2k.Hash) error { return s.eng.SetPaused(h, false) }
+	case "priority":
+		do = func(h ed2k.Hash) error { return s.eng.SetPriority(h, in.Value) }
+	case "category":
+		do = func(h ed2k.Hash) error { return s.eng.SetCategory(h, in.Value) }
+	case "remove":
+		do = s.eng.Remove
+	default:
+		fail(w, 400, "unknown action")
+		return
+	}
+	done, errs := 0, []string{}
+	for _, text := range in.Hashes {
+		h, err := ed2k.ParseHash(text)
+		if err == nil {
+			err = do(h)
+		}
+		if err == nil {
+			done++
+		} else if len(errs) < 5 {
+			errs = append(errs, err.Error())
+		}
+	}
+	reply(w, map[string]any{"done": done, "errors": errs})
 }
 
 func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {

@@ -528,6 +528,7 @@ type DownloadInfo struct {
 	Category     string         `json:"category"`
 	Map          string         `json:"map"`
 	Verified     int64          `json:"verified"`
+	Added        int64          `json:"added"`
 }
 
 // Downloads lists all downloads with the reason each one is in its state.
@@ -548,7 +549,7 @@ func (e *Engine) Downloads() []DownloadInfo {
 		info := DownloadInfo{Hash: d.Hash.String(), Name: d.Name, Size: d.Size, Done: d.progress(), Speed: d.speed,
 			Paused: d.Paused, Sources: len(d.sources), States: map[string]int{},
 			Link:     ed2k.Link{Name: d.Name, Size: d.Size, Hash: d.Hash}.String(),
-			Priority: d.Priority, Category: d.Category, Map: d.partMapLocked(), Verified: d.completed()}
+			Priority: d.Priority, Category: d.Category, Map: d.partMapLocked(), Verified: d.completed(), Added: d.Added.Unix()}
 		if info.Priority == "" {
 			info.Priority = "normal"
 		}

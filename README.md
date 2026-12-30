@@ -146,8 +146,12 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   its part with recovery data from KMule, fetching one 180 KB block again instead
   of the 9.28 MB part;
 - credits and secure identification: KMule checked aMule's signature and aMule
-  reported the KMule node as identified; the queue order with credits is covered
-  by unit tests, not yet by a lab run with several waiting clients;
+  reported the KMule node as identified;
+- the upload queue with five clients (three KMule, aMule, one more KMule) on a
+  single slot: the client the uploader had taken 40 MB from went ahead of
+  clients that had waited longer, its advantage shrinking as it was served; turns
+  passed every 10 MB; the client asking for a PowerShare file went to the top at
+  once and was served again after each turn;
 - a file of 4.7 GB (64-bit offsets, AICH with 32-bit places): aMule downloaded it
   from KMule and KMule from aMule, byte for byte the same, each time with one
   byte damaged on purpose and one 180 KB block repaired;
@@ -175,8 +179,7 @@ Known limits, which matter on the real network:
   which follows the number of complete sources, is not there: KMule does not
   yet learn that number for the files it shares. A file's priority (very low to
   release) multiplies the score with eMule's figures. Both are set one file at a
-  time for now. Covered by unit tests and tried in the browser, not under a
-  real queue.
+  time for now.
 - Upload slots are automatic for new installations: the upload limit divided by
   the speed aimed at per slot (50 KB/s unless changed), from 2 to 100; with no
   limit, 20 or more as the upload grows. When all slots are busy and together
@@ -184,8 +187,8 @@ Known limits, which matter on the real network:
   slot is opened, up to twice the usual number. A turn in a slot ends after
   10 MB or one hour when someone waits; one address holds two slots at most.
   An installation made before this version keeps its fixed number of slots
-  until it is set to 0 in the settings. These rules are covered by unit tests;
-  they have not been watched under a real queue.
+  until it is set to 0 in the settings. The opening of extra slots for slow
+  clients is covered by unit tests only: the lab has no slow clients.
 - Protection refuses upload for two hours to a client that presents KMule's
   own user hash, changes user hash more than three times in an hour at the same
   address and port, asks for the same file sooner than every 590 seconds four
@@ -548,9 +551,12 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   ha riparato la sua con quelli di KMule, riprendendo un solo blocco da 180 KB
   invece della parte da 9,28 MB;
 - crediti e identificazione sicura: KMule ha verificato la firma di aMule e aMule
-  ha indicato il nodo KMule come identificato; l'ordine della coda con i crediti
-  è coperto da test unitari, non ancora da una prova in laboratorio con più
-  client in attesa;
+  ha indicato il nodo KMule come identificato;
+- la coda di upload con cinque client (tre KMule, aMule, un altro KMule) su un
+  solo slot: il client da cui l'uploader aveva preso 40 MB è passato davanti a
+  chi aspettava da più tempo, con un vantaggio che cala man mano che viene
+  servito; i turni passano ogni 10 MB; il client che chiede un file in
+  PowerShare è salito subito in cima ed è stato servito di nuovo dopo ogni turno;
 - un file da 4,7 GB (offset a 64 bit, AICH con posizioni a 32 bit): aMule lo ha
   scaricato da KMule e KMule da aMule, identico byte per byte, ogni volta con un
   byte rovinato apposta e un solo blocco da 180 KB riparato;
@@ -579,7 +585,6 @@ Limiti noti, che sulla rete vera contano:
   il numero di fonti complete: KMule non conosce ancora quel numero per i file
   che condivide. La priorità di un file (da molto bassa a release) moltiplica il
   punteggio con i valori di eMule. Per ora si impostano un file alla volta.
-  Coperti da test unitari e provati nel browser, non con una coda vera.
 - Gli slot di upload sono automatici per le nuove installazioni: il limite di
   upload diviso per la velocità cercata per slot (50 KB/s se non la cambi), da
   2 a 100; senza limite, 20 o più al crescere dell'upload. Quando tutti gli slot
@@ -588,8 +593,8 @@ Limiti noti, che sulla rete vera contano:
   turno in uno slot finisce dopo 10 MB o un'ora quando qualcuno aspetta; un
   indirizzo tiene al massimo due slot. Un'installazione fatta prima di questa
   versione conserva il suo numero fisso di slot finché non lo porti a 0 nelle
-  impostazioni. Queste regole sono coperte da test unitari; non sono state
-  osservate con una coda vera.
+  impostazioni. L'apertura di slot in più per i client lenti è coperta solo da
+  test unitari: in laboratorio non ci sono client lenti.
 - La protezione nega l'upload per due ore a un client che presenta l'hash utente
   di KMule stesso, cambia hash utente più di tre volte in un'ora dallo stesso
   indirizzo e porta, chiede lo stesso file prima di 590 secondi per quattro

@@ -19,16 +19,25 @@ type SharedFile struct {
 	Path     string
 	Size     int64
 	Hashset  []ed2k.Hash
+	AICH     *ed2k.AICHSet // nil until the file has been hashed for it
 	Uploaded int64
 	Requests int
 }
 
+func (f *SharedFile) aichRoot() *ed2k.AICHHash {
+	if f.AICH == nil {
+		return nil
+	}
+	return &f.AICH.Root
+}
+
 // knownFile caches a file's hash so that it is hashed only once.
 type knownFile struct {
-	Size    int64       `json:"size"`
-	ModTime int64       `json:"mtime"`
-	Hash    ed2k.Hash   `json:"hash"`
-	Hashset []ed2k.Hash `json:"hashset,omitempty"`
+	Size    int64         `json:"size"`
+	ModTime int64         `json:"mtime"`
+	Hash    ed2k.Hash     `json:"hash"`
+	Hashset []ed2k.Hash   `json:"hashset,omitempty"`
+	AICH    *ed2k.AICHSet `json:"aich,omitempty"`
 }
 
 // FolderStatus says, for one shared folder, what was found and what went
@@ -66,6 +75,7 @@ type foundFile struct {
 	size   int64
 	mtime  int64
 	folder int
+	rehash bool // already shared; hashed again only for its AICH tree
 }
 
 // scanShares walks the shared folders, hashes new files and replaces the
@@ -137,7 +147,7 @@ func (e *Engine) scanShares() {
 			}
 			f.Close()
 			st.Files++
-			found = append(found, foundFile{path, fi.Size(), fi.ModTime().UnixNano(), i})
+			found = append(found, foundFile{path: path, size: fi.Size(), mtime: fi.ModTime().UnixNano(), folder: i})
 			return nil
 		})
 	}
@@ -150,12 +160,16 @@ func (e *Engine) scanShares() {
 	old := e.shared
 	for _, f := range found {
 		if k, ok := e.known[f.path]; ok && k.Size == f.size && k.ModTime == f.mtime {
-			sf := &SharedFile{Hash: k.Hash, Name: filepath.Base(f.path), Path: f.path, Size: f.size, Hashset: k.Hashset}
+			sf := &SharedFile{Hash: k.Hash, Name: filepath.Base(f.path), Path: f.path, Size: f.size, Hashset: k.Hashset, AICH: k.AICH}
 			if o := old[k.Hash]; o != nil {
 				sf.Uploaded, sf.Requests = o.Uploaded, o.Requests
 			}
 			shared[k.Hash] = sf
 			status[f.folder].Shared++
+			if k.AICH == nil { // hashed before AICH, or just downloaded: shared now, hashed again for its tree
+				f.rehash = true
+				todo = append(todo, f)
+			}
 		} else {
 			todo = append(todo, f)
 			status[f.folder].Pending++
@@ -163,8 +177,17 @@ func (e *Engine) scanShares() {
 	}
 	e.shared, e.folders = shared, status
 	e.mu.Unlock()
-	if len(todo) > 0 {
-		e.Logf("hashing %d new shared files", len(todo))
+	fresh := 0
+	for _, f := range todo {
+		if !f.rehash {
+			fresh++
+		}
+	}
+	if fresh > 0 {
+		e.Logf("hashing %d new shared files", fresh)
+	}
+	if fresh < len(todo) {
+		e.Logf("hashing %d shared files again for their AICH hash", len(todo)-fresh)
 	}
 	for _, f := range todo {
 		select {
@@ -176,9 +199,19 @@ func (e *Engine) scanShares() {
 		if err != nil {
 			continue
 		}
-		hash, set, n, err := ed2k.HashReader(file, nil)
+		hash, set, aich, n, err := ed2k.HashReaderAICH(file, nil)
 		file.Close()
 		e.mu.Lock()
+		if f.rehash {
+			if err == nil && n == f.size {
+				if sf := e.shared[hash]; sf != nil && sf.Path == f.path {
+					sf.AICH = aich
+					e.known[f.path] = knownFile{Size: f.size, ModTime: f.mtime, Hash: hash, Hashset: set, AICH: aich}
+				}
+			}
+			e.mu.Unlock()
+			continue
+		}
 		e.folders[f.folder].Pending--
 		if err != nil || n != f.size {
 			e.folders[f.folder].Unreadable++
@@ -186,8 +219,8 @@ func (e *Engine) scanShares() {
 			e.mu.Unlock()
 			continue
 		}
-		e.known[f.path] = knownFile{Size: f.size, ModTime: f.mtime, Hash: hash, Hashset: set}
-		e.shared[hash] = &SharedFile{Hash: hash, Name: filepath.Base(f.path), Path: f.path, Size: f.size, Hashset: set}
+		e.known[f.path] = knownFile{Size: f.size, ModTime: f.mtime, Hash: hash, Hashset: set, AICH: aich}
+		e.shared[hash] = &SharedFile{Hash: hash, Name: filepath.Base(f.path), Path: f.path, Size: f.size, Hashset: set, AICH: aich}
 		e.folders[f.folder].Shared++
 		e.mu.Unlock()
 	}
@@ -228,7 +261,7 @@ func (e *Engine) Shared() ([]FolderStatus, []SharedInfo) {
 	files := make([]SharedInfo, 0, len(e.shared))
 	for _, f := range e.shared {
 		files = append(files, SharedInfo{f.Hash.String(), f.Name, f.Path, f.Size, f.Uploaded, f.Requests,
-			ed2k.Link{Name: f.Name, Size: f.Size, Hash: f.Hash}.String()})
+			ed2k.Link{Name: f.Name, Size: f.Size, Hash: f.Hash, AICH: f.aichRoot()}.String()})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return append([]FolderStatus(nil), e.folders...), files

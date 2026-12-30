@@ -93,7 +93,7 @@ changed. Go, standard library only.
 | Stage | Content | State |
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
-| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), UDP re-ask (**done**), compressed blocks (**done**), obfuscation toward the server (**done**), AICH | in progress |
+| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), UDP re-ask (**done**), compressed blocks (**done**), obfuscation toward the server (**done**), AICH repair of damaged parts (**done**) | done, with the limits listed below |
 | 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
@@ -140,6 +140,11 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   to aMule as 10.9 MB on the wire (both checked by SHA-256);
 - obfuscated connection to the server: login, search and sources over the
   key exchange and the encrypted stream, against the test server;
+- AICH: the hash tree gives the same root as aMule for files of one block, one
+  part, exactly two parts and several parts; with one byte damaged on purpose, a
+  KMule node repaired its part with recovery data from aMule, and aMule repaired
+  its part with recovery data from KMule, fetching one 180 KB block again instead
+  of the 9.28 MB part;
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
@@ -153,6 +158,11 @@ Known limits, which matter on the real network:
   to the server (when the server has an obfuscation port). The UDP requests to
   the other servers are still plain. The server side was only tried against
   KMule's own test server.
+- AICH repairs a part only when the file's AICH hash is trusted: it came with
+  the link (`h=` field), or ten sources at different addresses reported the same
+  one (eMule's rule). The hash is not yet taken from search results or from Kad.
+  Files shared before this version are hashed once more, in the background, to
+  build their tree. Not tried with files over 4 GB.
 - Kad reaches sources with an open port and firewalled sources that have a
   buddy. It does not do the direct UDP callback (source type 6) and has no UDP
   firewall test of its own, so a firewalled KMule always goes through a buddy.
@@ -337,8 +347,9 @@ kept in a file readable only by KMule's user and root, not encrypted.
 
 ## Planned next
 
-AICH, the last piece of stage 2; then stage 3, with protection based on what a client
-does rather than on its name.
+Stage 3: PowerShare, slot control, credits with secure identification, and protection
+based on what a client does rather than on its name. Then the gaps left in stage 2
+(see the known limits).
 
 ## Development
 
@@ -442,7 +453,7 @@ standard.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
-| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), richiesta UDP alle code (**fatto**), blocchi compressi (**fatto**), offuscamento verso il server (**fatto**), AICH | in corso |
+| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), richiesta UDP alle code (**fatto**), blocchi compressi (**fatto**), offuscamento verso il server (**fatto**), riparazione AICH delle parti danneggiate (**fatta**) | fatta, con i limiti elencati sotto |
 | 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
@@ -494,6 +505,11 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   KMule ad aMule come 10,9 MB sulla rete (entrambi controllati con SHA-256);
 - connessione offuscata al server: accesso, ricerca e fonti attraverso lo
   scambio di chiavi e il flusso cifrato, con il server di prova;
+- AICH: l'albero degli hash dà la stessa radice di aMule per file di un blocco,
+  di una parte, di due parti esatte e di più parti; con un byte rovinato apposta,
+  un nodo KMule ha riparato la sua parte con i dati di recupero di aMule, e aMule
+  ha riparato la sua con quelli di KMule, riprendendo un solo blocco da 180 KB
+  invece della parte da 9,28 MB;
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
@@ -507,6 +523,12 @@ Limiti noti, che sulla rete vera contano:
   server (quando il server ha una porta per l'offuscamento). Le richieste UDP
   agli altri server sono ancora in chiaro. Il lato server è stato provato solo
   con il server di prova di KMule.
+- AICH ripara una parte solo quando l'hash AICH del file è fidato: è arrivato
+  con il link (campo `h=`), oppure dieci fonti a indirizzi diversi hanno riferito
+  lo stesso (la regola di eMule). L'hash non viene ancora preso dai risultati di
+  ricerca né da Kad. I file condivisi prima di questa versione vengono passati
+  un'altra volta, in sottofondo, per costruire il loro albero. Non provato con
+  file oltre i 4 GB.
 - Kad raggiunge le fonti con la porta aperta e quelle dietro firewall che hanno
   un buddy. Non fa la callback diretta via UDP (fonti di tipo 6) e non ha una
   sua prova del firewall UDP, quindi un KMule dietro firewall passa sempre da un
@@ -698,8 +720,9 @@ root, non cifrato.
 
 ## Prossimi passi
 
-AICH, l'ultimo pezzo della tappa 2; poi la tappa 3, con una protezione basata su ciò che un
-client fa e non sul suo nome.
+La tappa 3: PowerShare, controllo degli slot, crediti con identificazione sicura e una
+protezione basata su ciò che un client fa e non sul suo nome. Poi i buchi rimasti nella
+tappa 2 (vedi i limiti noti).
 
 ## Sviluppo
 

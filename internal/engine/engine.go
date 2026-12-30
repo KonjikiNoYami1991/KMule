@@ -322,7 +322,7 @@ func (e *Engine) addDownload(l ed2k.Link) error {
 	}
 	d, exists := e.downloads[l.Hash]
 	if !exists {
-		d = &Download{Hash: l.Hash, Name: l.Name, Size: l.Size, Added: time.Now()}
+		d = &Download{Hash: l.Hash, Name: l.Name, Size: l.Size, Added: time.Now(), AICH: l.AICH, AICHTrusted: l.AICH != nil}
 		if err := openDownload(e.set.TempDir, d); err != nil {
 			e.mu.Unlock()
 			return fmt.Errorf("cannot create the part file in %s: %w", e.set.TempDir, err)
@@ -330,6 +330,12 @@ func (e *Engine) addDownload(l ed2k.Link) error {
 		e.downloads[l.Hash] = d
 	}
 	e.mu.Unlock()
+	if exists && l.AICH != nil { // a link is believed over what sources say
+		d.mu.Lock()
+		d.AICH, d.AICHTrusted = l.AICH, true
+		d.save()
+		d.mu.Unlock()
+	}
 	for _, src := range l.Sources {
 		e.addSource(d, src, 0, "link", 0, ed2k.Hash{})
 	}
@@ -414,6 +420,10 @@ func (e *Engine) completeDownload(d *Download) {
 	e.mu.Unlock()
 	e.Logf("download complete: %s", dst)
 	e.offerFiles()
+	select {
+	case e.rescan <- struct{}{}: // the new file gets its AICH tree
+	default:
+	}
 }
 
 func uniquePath(path string) string {
@@ -554,7 +564,7 @@ func (e *Engine) Downloads() []DownloadInfo {
 		d.mu.Lock()
 		info := DownloadInfo{Hash: d.Hash.String(), Name: d.Name, Size: d.Size, Done: d.progress(), Speed: d.speed,
 			Paused: d.Paused, Sources: len(d.sources), States: map[string]int{},
-			Link:     ed2k.Link{Name: d.Name, Size: d.Size, Hash: d.Hash}.String(),
+			Link:     ed2k.Link{Name: d.Name, Size: d.Size, Hash: d.Hash, AICH: d.trustedAICH()}.String(),
 			Priority: d.Priority, Category: d.Category, Map: d.partMapLocked(), Verified: d.completed(), Added: d.Added.Unix()}
 		if info.Priority == "" {
 			info.Priority = "normal"

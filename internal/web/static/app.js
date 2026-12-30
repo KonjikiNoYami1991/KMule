@@ -499,6 +499,7 @@ const VIEWS = {
       const head = h("div", { class: "dgrid" },
         kv(t("priority"), pr), kv(t("category"), h("span", { class: "row tight" }, cat, h("button", { class: "btn small", onclick: guard(setCat) }, t("set")))),
         kv(t("parts"), x ? x.parts_done + " / " + x.parts + (x.corrupt ? " · " + t("corrupt_n", x.corrupt) : "") : "…"), kv(t("verified"), bytes(d.verified) + " / " + bytes(d.size)),
+        kv(t("part_repair"), x ? t(x.aich === "trusted" ? "aich_ready" : x.aich ? "aich_wait" : "aich_none") + (x.aich_saved ? " · " + t("aich_saved", bytes(x.aich_saved)) : "") : "…"),
         kv(t("added_on"), x ? new Date(x.added).toLocaleString(lang) : "…"), kv("eD2K", h("span", { class: "row tight" }, h("code", {}, d.hash), h("button", { class: "btn small", onclick: guard(async () => { await navigator.clipboard.writeText(d.link); toast(t("copied")); }) }, t("copy_link")))));
       if (!x) return h("div", { class: "dbox" }, head, legend);
       const so2 = sorter("src", "", 1), srcs = state.sort.src ? so2.apply(x.source_list) : x.source_list;

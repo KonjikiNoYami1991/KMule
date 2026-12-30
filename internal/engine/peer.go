@@ -90,6 +90,8 @@ type peer struct {
 	udpPort    uint16
 	udpVer     byte
 	dataComp   bool // it takes compressed blocks
+	aich       peerAICH
+	aichServed time.Time // when we last sent it recovery data
 	obfuscated bool
 	buddy      bool   // a Kad buddy link, in either role: kept open, quiet for long
 	buddyUDP   uint16 // set on a connection we open to a node that agreed to be our buddy
@@ -173,8 +175,8 @@ func (e *Engine) hello(answer bool) []byte {
 	if udp != 0 {
 		udpVer = udpVersion
 	}
-	w.TagU32(ed2k.TagMiscOpts1, 1<<28|udpVer<<24|1<<20|4<<12|1<<2) // unicode; UDP version; compressed blocks; source exchange 1 version 4; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)        // source exchange 2; large files; crypt layer supported, requested, required; Kad version
+	w.TagU32(ed2k.TagMiscOpts1, 1<<29|1<<28|udpVer<<24|1<<20|4<<12|1<<2) // AICH; unicode; UDP version; compressed blocks; source exchange 1 version 4; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)              // source exchange 2; large files; crypt layer supported, requested, required; Kad version
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	if udp != 0 {
 		// Kad port and client UDP port, the same socket here. A firewalled
@@ -277,6 +279,14 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 			return p.onSourceRequest(r, pkt.Opcode == opRequestSources2)
 		case opAnswerSources, opAnswerSources2:
 			p.onSourceAnswer(r, pkt.Opcode == opAnswerSources2)
+		case opAICHFileHashReq:
+			return p.onAICHFileHashReq(pkt.Data)
+		case opAICHFileHashAns:
+			return p.onAICHFileHashAns(pkt.Data)
+		case opAICHRequest:
+			return p.onAICHRequest(pkt.Data)
+		case opAICHAnswer:
+			return p.onAICHAnswer(pkt.Data)
 		case opCompressedPart, opCompressedPart64:
 			h := r.Hash()
 			var start int64
@@ -337,6 +347,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 				p.sx1 = byte(t.Int>>12) & 0x0f
 				p.udpVer = byte(t.Int>>24) & 0x0f
 				p.dataComp = t.Int>>20&0x0f != 0
+				p.aich.can.Store(t.Int>>29&0x07 != 0)
 			case ed2k.TagMiscOpts2:
 				p.crypt = byte(t.Int>>7) & 0x07
 				p.sx2 = t.Int>>10&1 == 1
@@ -590,8 +601,11 @@ func (p *peer) requestFile() error {
 		return err
 	}
 	if ed2k.PartCount(p.dl.Size) > 1 {
-		return p.sendHash(ed2k.OpSetReqFileID, p.dl.Hash)
+		if err := p.sendHash(ed2k.OpSetReqFileID, p.dl.Hash); err != nil {
+			return err
+		}
 	}
+	p.askAICHRoot()
 	return nil
 }
 
@@ -729,6 +743,9 @@ func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
 		if start != pb.rng.start+pb.got || end > pb.rng.end {
 			continue
 		}
+		if testCorruptDown.CompareAndSwap(1, 0) {
+			data[0] ^= 0xFF
+		}
 		if err := p.dl.write(start, data); err != nil {
 			p.e.Logf("cannot write %s: %v", p.dl.Name, err)
 			return err
@@ -744,6 +761,9 @@ func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
 			verified, err := p.dl.blockArrived(pb.ref)
 			if err != nil {
 				p.e.Logf("%s: %v", p.dl.Name, err)
+				if p.dl.isRecovering(pb.ref.part) {
+					go p.e.recoverPart(p.dl, pb.ref.part)
+				}
 			}
 			if verified && p.dl.allDone() {
 				p.active = false

@@ -244,6 +244,9 @@ func (p *peer) uploadLoop() {
 				p.close()
 				return
 			}
+			if testCorrupt.CompareAndSwap(1, 0) {
+				buf[0] ^= 0xFF // lab only: one damaged byte, to try the repair of parts
+			}
 			e.limiter.wait(n)
 			var w ed2k.Writer
 			w.Hash(req.hash)

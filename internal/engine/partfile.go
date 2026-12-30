@@ -34,6 +34,11 @@ type Download struct {
 	// higher priorities are contacted first.
 	Priority string `json:"priority,omitempty"`
 	Category string `json:"category,omitempty"`
+	// AICH is the root of the file's AICH tree: from the link, or what most
+	// sources report. Only a trusted one is used to repair parts.
+	AICH        *ed2k.AICHHash `json:"aich,omitempty"`
+	AICHTrusted bool           `json:"aich_trusted,omitempty"`
+	Saved       int64          `json:"aich_saved,omitempty"` // bytes kept by repairing parts
 
 	mu       sync.Mutex
 	file     *os.File
@@ -44,6 +49,10 @@ type Download struct {
 	lastRecv int64
 	speed    int64
 	corrupt  int // parts that failed verification
+
+	aichVotes  map[string]ed2k.AICHHash // root reported by each source address
+	recovering map[int]bool             // parts that failed and wait for recovery data
+	repaired   map[int]bool             // parts repaired once already
 
 	// The part map is drawn again only when something in it changed.
 	availVer int // bumped when a source's parts become known or a source goes
@@ -237,11 +246,17 @@ func (d *Download) blockArrived(r blockRef) (partVerified bool, err error) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	delete(d.blocks, r.part)
 	if ed2k.HashPart(buf) != want {
 		d.corrupt++
+		if d.keepForRecovery(r.part) {
+			return false, fmt.Errorf("part %d failed verification, asking a source which blocks are damaged", r.part)
+		}
+		delete(d.blocks, r.part)
+		delete(d.repaired, r.part)
 		return false, fmt.Errorf("part %d failed verification and will be downloaded again", r.part)
 	}
+	delete(d.blocks, r.part)
+	delete(d.repaired, r.part)
 	d.Done[r.part] = true
 	return true, d.save()
 }

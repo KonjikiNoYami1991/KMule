@@ -76,30 +76,43 @@ func FileHash(parts []Hash) Hash {
 // (empty for files smaller than one part). progress, if not nil, receives the
 // number of bytes read so far.
 func HashReader(r io.Reader, progress func(int64)) (Hash, []Hash, int64, error) {
+	h, set, _, n, err := HashReaderAICH(r, progress)
+	return h, set, n, err
+}
+
+// HashReaderAICH is HashReader that builds the file's AICH tree in the
+// same pass.
+func HashReaderAICH(r io.Reader, progress func(int64)) (Hash, []Hash, *AICHSet, int64, error) {
 	var parts []Hash
+	var blocks [][]AICHHash
 	var total int64
 	buf := make([]byte, 256*1024)
 	for {
 		d := NewMD4()
-		n, err := io.CopyBuffer(d, io.LimitReader(r, PartSize), buf)
+		var sha AICHBlockHasher
+		n, err := io.CopyBuffer(io.MultiWriter(d, &sha), io.LimitReader(r, PartSize), buf)
 		total += n
 		if progress != nil {
 			progress(total)
 		}
 		if err != nil {
-			return Hash{}, nil, 0, err
+			return Hash{}, nil, nil, 0, err
 		}
 		var h Hash
 		copy(h[:], d.Sum(nil))
 		parts = append(parts, h)
+		if n > 0 {
+			blocks = append(blocks, sha.Done())
+		}
 		if n < PartSize {
 			break
 		}
 	}
+	aich, _ := NewAICHSet(total, blocks) // nil for an empty file
 	if total < PartSize {
-		return parts[0], nil, total, nil
+		return parts[0], nil, aich, total, nil
 	}
-	return FileHash(parts), parts, total, nil
+	return FileHash(parts), parts, aich, total, nil
 }
 
 // HashPart hashes one part's data.
@@ -116,7 +129,8 @@ type Link struct {
 	Name    string
 	Size    int64
 	Hash    Hash
-	Sources []string // "ip:port"
+	Sources []string  // "ip:port"
+	AICH    *AICHHash // the root of the AICH tree, when the link carries it
 }
 
 // ParseLink reads ed2k://|file|name|size|hash|/ with optional sources.
@@ -143,6 +157,11 @@ func ParseLink(s string) (Link, error) {
 		return l, errors.New("bad hash in ed2k link")
 	}
 	for _, field := range f[4:] {
+		if rest, ok := strings.CutPrefix(field, "h="); ok {
+			if h, err := ParseAICH(rest); err == nil {
+				l.AICH = &h
+			}
+		}
 		if rest, ok := strings.CutPrefix(field, "sources,"); ok {
 			for _, src := range strings.Split(rest, ",") {
 				if strings.Count(src, ":") == 1 {
@@ -155,7 +174,11 @@ func ParseLink(s string) (Link, error) {
 }
 
 func (l Link) String() string {
-	return fmt.Sprintf("ed2k://|file|%s|%d|%s|/", url.PathEscape(l.Name), l.Size, strings.ToUpper(l.Hash.String()))
+	aich := ""
+	if l.AICH != nil {
+		aich = "h=" + l.AICH.String() + "|"
+	}
+	return fmt.Sprintf("ed2k://|file|%s|%d|%s|%s/", url.PathEscape(l.Name), l.Size, strings.ToUpper(l.Hash.String()), aich)
 }
 
 // SafeName makes a name received from the network safe to use as a file

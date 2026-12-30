@@ -91,6 +91,8 @@ type DownloadDetail struct {
 	Parts     int          `json:"parts"`
 	PartsDone int          `json:"parts_done"`
 	Corrupt   int          `json:"corrupt"`
+	AICH      string       `json:"aich"`       // "", "untrusted" or "trusted"
+	Saved     int64        `json:"aich_saved"` // bytes kept by repairing parts instead of downloading them again
 	Added     time.Time    `json:"added"`
 	Sources   []SourceInfo `json:"source_list"`
 }
@@ -173,6 +175,12 @@ func (e *Engine) DownloadDetail(h ed2k.Hash) (*DownloadDetail, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	out := &DownloadDetail{DownloadInfo: *base, Parts: len(d.Done), Corrupt: d.corrupt, Added: d.Added, Sources: []SourceInfo{}}
+	out.Saved = d.Saved
+	if d.AICHTrusted {
+		out.AICH = "trusted"
+	} else if d.AICH != nil {
+		out.AICH = "untrusted"
+	}
 	for _, ok := range d.Done {
 		if ok {
 			out.PartsDone++

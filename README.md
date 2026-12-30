@@ -127,11 +127,14 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   an open KMule as its buddy, kept the link to it and published its file with
   the buddy's address; another KMule and aMule each found that source in Kad,
   asked the buddy, were called back by the firewalled node and downloaded the
-  file (checked by SHA-256);
+  file (checked by SHA-256). The other way round too: aMule behind a closed
+  port took a KMule as its buddy, and another KMule downloaded aMule's file
+  through it (checked by SHA-256);
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
-cannot reach the network), a callback asked to a Low ID aMule, files over 4 GB, the systemd service
+cannot reach the network), a callback asked to a Low ID aMule, aMule or eMule as the buddy of a KMule,
+files over 4 GB, the systemd service
 and the Proxmox script on a real host.
 
 Known limits, which matter on the real network:
@@ -463,11 +466,15 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   trovato un KMule aperto come buddy, ha tenuto il collegamento con lui e ha
   pubblicato il suo file con l'indirizzo del buddy; un altro KMule e aMule hanno
   trovato quella fonte in Kad, hanno chiesto al buddy, sono stati richiamati dal
-  nodo dietro firewall e hanno scaricato il file (controllato con SHA-256);
+  nodo dietro firewall e hanno scaricato il file (controllato con SHA-256).
+  Anche al contrario: aMule con la porta chiusa ha preso un KMule come buddy, e
+  un altro KMule ha scaricato il file di aMule passando da lui (controllato con
+  SHA-256);
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
-raggiunge la rete), una callback chiesta a un aMule con ID basso, file oltre i 4 GB, il servizio systemd
+raggiunge la rete), una callback chiesta a un aMule con ID basso, aMule o eMule come buddy di un
+KMule, file oltre i 4 GB, il servizio systemd
 e lo script Proxmox su un host vero.
 
 Limiti noti, che sulla rete vera contano:

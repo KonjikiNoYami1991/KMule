@@ -1,5 +1,84 @@
 # KMule
 
+**English** · [Italiano](#italiano)
+
+An eDonkey/Kad client designed for servers: Proxmox LXC, VMs, Docker. There are no
+releases: it is installed with the commands below, straight from this repository.
+
+Status: **phase 1, engine trial**. Before building KMule's own interface and
+management layer, this kit installs two existing engines side by side and measures,
+on the same files, which one really downloads and shares:
+
+| Engine | Version | Web interface | Ports to forward |
+|---|---|---|---|
+| aMule (amuled + amuleapi) | 3.2.0 | `:4711` | TCP 4662, UDP 4672, UDP 4665 |
+| MyMule | 1.4.1 | `:4721` | TCP 4762, UDP 4772 |
+
+The archives are downloaded from the official releases and checked with SHA-256.
+Obfuscation is on but not required, upload is unlimited and UPnP is off on both,
+so the comparison is like for like.
+
+## Installation
+
+**Proxmox LXC** (on the Proxmox host, from a clone of this repository):
+
+```bash
+./proxmox/create-lxc.sh
+# with host folders:
+DOWNLOADS=/mnt/data/kmule SHARE=/mnt/data/shared ./proxmox/create-lxc.sh
+```
+
+**Debian/Ubuntu VM or server** (also inside an existing LXC), as root:
+
+```bash
+./trial/install.sh
+# optional: KMULE_DATA=/path/to/downloads KMULE_SHARE=/path/to/shared ./trial/install.sh
+```
+
+**Docker** (Synology Container Manager and similar):
+
+```bash
+docker compose up -d --build
+```
+
+In `docker-compose.yml` the folder to share is the volume mounted on
+`/srv/kmule-trial/shared`. The password and key of the web interfaces are printed
+at the end of the installation (in Docker: `docker compose logs trial`).
+
+## Usage
+
+```bash
+kmule-trial status          # server, High ID, Kad and number of shared files
+kmule-trial add links.txt   # the same ed2k links on both engines
+kmule-trial report          # comparison, file by file
+```
+
+In Docker: `docker compose exec trial kmule-trial status`, and so on.
+
+Measurements are recorded every minute in `/var/lib/kmule-trial/samples.csv`.
+A meaningful comparison needs at least 24 hours and files of different kinds: a
+very common one, a rare one, a large one.
+
+The shared folder includes all its subfolders. When new subfolders are added,
+MyMule sees them after its service restarts (`kmule-mymule`).
+
+## What has been tested
+
+- Tested in Debian 13 containers: installation, start of both engines, API,
+  adding links, measurements, report, sharing from a read-only folder with
+  subfolders, restart.
+- **Not tested yet**: `proxmox/create-lxc.sh` and the systemd services on a real
+  machine, and any transfer on the eDonkey network (the development environment
+  cannot reach it).
+
+---
+
+<a id="italiano"></a>
+
+# KMule (Italiano)
+
+[English](#kmule) · **Italiano**
+
 Client eDonkey/Kad pensato per i server: Proxmox LXC, VM, Docker. Niente release:
 si installa con i comandi qui sotto, direttamente da questo repository.
 

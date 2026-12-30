@@ -40,7 +40,7 @@
  "connection": "接続", "conn_open": "接続中", "conn_closed": "あとで呼び出し", "direction": "方向", "dir_in": "着信", "dir_out": "発信", "obf_short": "難読化", "yes": "はい", "no": "いいえ",
  "no_uploads": "いまこの KMule から受信している相手はいません。", "no_queue": "アップロードキューで待っている相手はいません。", "no_clients": "開いている接続はありません。",
  "priority": "優先度", "prio_high": "高", "prio_normal": "標準", "prio_low": "低", "category": "カテゴリ", "cat_all": "すべて", "cat_none": "カテゴリなし", "set": "設定",
- "parts": "パーツ", "verified": "検証済み", "added_on": "追加日時", "corrupt_n": "{0} 個が検証に失敗し、取得し直しました", "origin": "発見経路", "or_link": "リンク", "state": "状態", "received": "受信済み",
+ "parts": "パーツ", "verified": "検証済み", "added_on": "追加日時", "corrupt_n": "{0} 個が検証に失敗し、取得し直しました", "origin": "発見経路", "or_link": "リンク", "or_exchange": "ほかのクライアント", "state": "状態", "received": "受信済み",
  "needed_n": "必要 {0}", "retry_in": "{0}後に再試行", "no_sources_yet": "このファイルのソースはまだ分かっていません。",
  "st_new": "未接触", "st_connecting": "接続中", "st_asking": "ファイルを要求中", "st_queued": "相手のキューで待機", "st_queued_n": "相手のキューで待機、順位 {0}", "st_queue_full": "相手のキューが満杯",
  "st_transferring": "こちらへ送信中", "st_no_needed_parts": "必要なパーツを持っていない", "st_low_id": "Low ID、到達不可", "st_other_file": "こちらの別のファイルで使用中", "st_failed": "応答なし",

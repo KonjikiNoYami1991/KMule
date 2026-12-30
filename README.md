@@ -93,7 +93,7 @@ changed. Go, standard library only.
 | Stage | Content | State |
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
-| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID behaviour, source exchange, AICH, UDP re-ask, compression | in progress |
+| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad, AICH, UDP re-ask, compression | in progress |
 | 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
@@ -119,6 +119,10 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   test server; a KMule with a High ID and aMule each ask the server for a
   callback, the Low ID node connects to them and they download its file
   (checked by SHA-256);
+- source exchange with aMule in both directions: a KMule with no server and no
+  Kad, given aMule as its only source, learned a second source from aMule and
+  finished the file from both; aMule asked that KMule for sources and got one
+  (file checked by SHA-256);
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
@@ -413,7 +417,7 @@ standard.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
-| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), comportamento con ID basso, scambio fonti, AICH, richiesta UDP, compressione | in corso |
+| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad, AICH, richiesta UDP, compressione | in corso |
 | 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
@@ -442,6 +446,10 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   server di prova; un KMule con ID alto e aMule chiedono ciascuno al server una
   callback, il nodo con ID basso si collega a loro e scaricano il suo file
   (controllato con SHA-256);
+- scambio fonti con aMule nei due sensi: un KMule senza server né Kad, con aMule
+  come unica fonte, ha imparato da aMule una seconda fonte e ha finito il file
+  da entrambe; aMule ha chiesto fonti a quel KMule e ne ha ricevuta una (file
+  controllato con SHA-256);
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non

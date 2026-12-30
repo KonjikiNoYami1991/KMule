@@ -507,7 +507,7 @@ const VIEWS = {
       const srcRows = srcs.slice(0, 300).map((s) => h("tr", {},
         h("td", {}, h("div", { class: "name" }, s.name || "—"), h("div", { class: "why" }, s.software || "")),
         h("td", { class: "mono hide-s" }, s.address, s.obfuscated ? h("span", { class: "tag" }, t("obf_short")) : null),
-        h("td", { class: "hide-s" }, { server: "eD2K", kad: "Kad", link: t("or_link") }[s.origin] || s.origin),
+        h("td", { class: "hide-s" }, { server: "eD2K", kad: "Kad", link: t("or_link"), exchange: t("or_exchange") }[s.origin] || s.origin),
         h("td", {}, h("span", { class: "why " + (stateKind[s.state] || "") }, stateText(s))),
         h("td", { class: "num hide-s" }, s.parts < 0 ? "?" : s.parts + " / " + x.parts, s.parts >= 0 ? h("div", { class: "why" }, t("needed_n", s.needed)) : null),
         h("td", { class: "num" }, s.speed ? rate(s.speed) : "—"),

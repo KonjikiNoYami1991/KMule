@@ -18,6 +18,7 @@ const (
 	maxPeersPerFile  = 60
 	reaskInterval    = 29 * time.Minute // asking a queue more often gets a client banned
 	retryInterval    = 20 * time.Minute
+	minReask         = 11 * time.Minute // sources refuse a second request for a file within 10
 	connectTimeout   = 15 * time.Second
 	idleTimeout      = 90 * time.Second
 	uploadPacketSize = 10240
@@ -42,6 +43,7 @@ type source struct {
 	addr     string // ip:port, or "low:<id>" for Low ID sources
 	lowID    uint32
 	origin   string
+	sxAsked  time.Time // when we last asked it for other sources
 	state    string
 	rank     int
 	userHash ed2k.Hash
@@ -79,6 +81,9 @@ type peer struct {
 	clientID   uint32
 	gotHello   bool
 	crypt      byte // crypt options from the peer's hello
+	sx1        byte // source exchange 1 version the peer announced
+	sx2        bool // the peer does source exchange 2
+	sxServed   bool // we answered its source request on this connection
 	obfuscated bool
 
 	// download side
@@ -146,8 +151,8 @@ func (e *Engine) hello(answer bool) []byte {
 	w.U32(5)
 	w.TagStr(ed2k.TagName, nick)
 	w.TagU32(ed2k.TagVersion, 0x3C)
-	w.TagU32(ed2k.TagMiscOpts1, 1<<28|1<<2)    // unicode; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<4|crypt<<7) // large files; crypt layer supported, requested, required
+	w.TagU32(ed2k.TagMiscOpts1, 1<<28|4<<12|1<<2)    // unicode; source exchange 1 version 4; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7) // source exchange 2; large files; crypt layer supported, requested, required
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	w.U32(srvIP)
 	w.U16(srvPort)
@@ -216,6 +221,10 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 			if node := p.e.kadNode(); node != nil {
 				node.TCPAck(p.ip)
 			}
+		case opRequestSources, opRequestSources2:
+			return p.onSourceRequest(r, pkt.Opcode == opRequestSources2)
+		case opAnswerSources, opAnswerSources2:
+			p.onSourceAnswer(r, pkt.Opcode == opAnswerSources2)
 		case ed2k.OpSendingPart64:
 			h := r.Hash()
 			start, end := r.U64(), r.U64()
@@ -257,8 +266,11 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 				if t.IsStr && t.Str != "" {
 					mod = ed2k.SafeName(t.Str)
 				}
+			case ed2k.TagMiscOpts1:
+				p.sx1 = byte(t.Int>>12) & 0x0f
 			case ed2k.TagMiscOpts2:
 				p.crypt = byte(t.Int>>7) & 0x07
+				p.sx2 = t.Int>>10&1 == 1
 			}
 		}
 		if r.Err != nil {
@@ -296,6 +308,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 	// --- we are downloading from the peer ---
 	case ed2k.OpReqFilenameAns:
 		if p.dl != nil && r.Hash() == p.dl.Hash && ed2k.PartCount(p.dl.Size) <= 1 {
+			p.askSources()
 			return p.askForSlot()
 		}
 	case ed2k.OpFileStatus:
@@ -323,6 +336,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 			p.dl.availVer++
 			p.dl.mu.Unlock()
 		}
+		p.askSources()
 		if p.dl.needsHashset() {
 			return p.sendHash(ed2k.OpHashsetRequest, p.dl.Hash)
 		}
@@ -691,7 +705,10 @@ func (p *peer) endDownload() {
 	case srcQueued, srcQueueFull:
 		s.nextTry = time.Now().Add(reaskInterval)
 	case srcTransferring:
-		s.state, s.nextTry = srcNew, time.Now().Add(30*time.Second)
+		// The source ended the session. Asking it again for the same file
+		// within ten minutes counts as aggressive in eMule and aMule, and
+		// twice gets a client banned.
+		s.state, s.nextTry = srcNew, time.Now().Add(minReask)
 	case srcNoParts:
 		s.nextTry = time.Now().Add(reaskInterval)
 	default:

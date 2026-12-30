@@ -40,7 +40,7 @@
  "connection": "الاتصال", "conn_open": "مفتوح", "conn_closed": "سيُعاد الاتصال به", "direction": "الاتجاه", "dir_in": "وارد", "dir_out": "صادر", "obf_short": "مموّه", "yes": "نعم", "no": "لا",
  "no_uploads": "لا أحد يستقبل من هذا الـ KMule الآن.", "no_queue": "لا أحد ينتظر في طابور الرفع.", "no_clients": "لا توجد اتصالات مفتوحة.",
  "priority": "الأولوية", "prio_high": "عالية", "prio_normal": "عادية", "prio_low": "منخفضة", "category": "الفئة", "cat_all": "الكل", "cat_none": "بلا فئة", "set": "تعيين",
- "parts": "الأجزاء", "verified": "تم التحقق", "added_on": "أُضيف", "corrupt_n": "{0} فشلت في التحقق وجُلبت من جديد", "origin": "وُجد عبر", "or_link": "رابط", "state": "الحالة", "received": "المُستلم",
+ "parts": "الأجزاء", "verified": "تم التحقق", "added_on": "أُضيف", "corrupt_n": "{0} فشلت في التحقق وجُلبت من جديد", "origin": "وُجد عبر", "or_link": "رابط", "or_exchange": "عميل آخر", "state": "الحالة", "received": "المُستلم",
  "needed_n": "{0} مطلوبة", "retry_in": "مجددًا بعد {0}", "no_sources_yet": "لا مصادر معروفة لهذا الملف بعد.",
  "st_new": "لم يُتصل به بعد", "st_connecting": "جارٍ الاتصال", "st_asking": "يطلب الملف", "st_queued": "في طابوره", "st_queued_n": "في طابوره، الموضع {0}", "st_queue_full": "طابوره ممتلئ",
  "st_transferring": "يرسل إلينا", "st_no_needed_parts": "لا يملك أجزاء نحتاجها", "st_low_id": "Low ID، لا يمكن الوصول إليه", "st_other_file": "مشغول بملف آخر لنا", "st_failed": "لم يُجب",

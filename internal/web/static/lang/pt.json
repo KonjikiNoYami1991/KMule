@@ -40,7 +40,7 @@
  "connection": "Ligação", "conn_open": "aberta", "conn_closed": "será chamado de volta", "direction": "Sentido", "dir_in": "de entrada", "dir_out": "de saída", "obf_short": "ofuscada", "yes": "sim", "no": "não",
  "no_uploads": "Ninguém está a receber deste KMule neste momento.", "no_queue": "Ninguém está à espera na fila de upload.", "no_clients": "Sem ligações abertas.",
  "priority": "Prioridade", "prio_high": "Alta", "prio_normal": "Normal", "prio_low": "Baixa", "category": "Categoria", "cat_all": "Todas", "cat_none": "Sem categoria", "set": "Aplicar",
- "parts": "Partes", "verified": "Verificado", "added_on": "Adicionado", "corrupt_n": "{0} falharam a verificação e foram pedidas de novo", "origin": "Encontrada por", "or_link": "link", "state": "Estado", "received": "Recebido",
+ "parts": "Partes", "verified": "Verificado", "added_on": "Adicionado", "corrupt_n": "{0} falharam a verificação e foram pedidas de novo", "origin": "Encontrada por", "or_link": "link", "or_exchange": "outro cliente", "state": "Estado", "received": "Recebido",
  "needed_n": "{0} úteis", "retry_in": "de novo em {0}", "no_sources_yet": "Ainda não se conhecem fontes para este ficheiro.",
  "st_new": "ainda não contactada", "st_connecting": "a ligar", "st_asking": "a pedir o ficheiro", "st_queued": "na fila dela", "st_queued_n": "na fila dela, posição {0}", "st_queue_full": "a fila dela está cheia",
  "st_transferring": "a enviar-nos", "st_no_needed_parts": "não tem partes de que precisamos", "st_low_id": "ID baixo, inacessível", "st_other_file": "ocupada com outro dos nossos ficheiros", "st_failed": "não respondeu",

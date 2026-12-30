@@ -168,7 +168,7 @@
  "added_on": "Aggiunto",
  "corrupt_n": "{0} non hanno passato il controllo e sono state riprese",
  "origin": "Trovata via",
- "or_link": "link",
+ "or_link": "link", "or_exchange": "un altro client",
  "state": "Stato",
  "received": "Ricevuti",
  "needed_n": "{0} utili",

@@ -45,7 +45,7 @@
  "st_new": "未接触", "st_connecting": "接続中", "st_asking": "ファイルを要求中", "st_queued": "相手のキューで待機", "st_queued_n": "相手のキューで待機、順位 {0}", "st_queue_full": "相手のキューが満杯",
  "st_transferring": "こちらへ送信中", "st_no_needed_parts": "必要なパーツを持っていない", "st_low_id": "Low ID、到達不可", "st_other_file": "こちらの別のファイルで使用中", "st_failed": "応答なし",
  "lg_done": "完了", "lg_progress": "受信中", "lg_many": "5 ソース以上", "lg_few": "2〜4 ソース", "lg_one": "1 ソース", "lg_none": "持っているソースなし",
- "method": "検索先", "m_auto": "サーバーと Kad", "m_server": "サーバーのみ", "type": "種類", "min_size": "最小サイズ (MB)", "max_size": "最大サイズ (MB)", "min_sources": "最小ソース数", "extension": "拡張子",
+ "method": "検索先", "m_auto": "すべてのサーバーと Kad", "m_server": "接続中のサーバーのみ", "m_global": "すべてのサーバー", "srv_asked": "問い合わせ済みサーバー: {0} / {1}", "type": "種類", "min_size": "最小サイズ (MB)", "max_size": "最大サイズ (MB)", "min_sources": "最小ソース数", "extension": "拡張子",
  "k_any": "すべて", "k_video": "動画", "k_audio": "音声", "k_image": "画像", "k_document": "文書", "k_program": "プログラム", "k_archive": "アーカイブ", "k_iso": "ディスクイメージ",
  "rs_downloading": "ダウンロード中", "rs_shared": "共有済み", "hidden_n": "フィルターで {0} 件を除外", "filter_results": "この結果を絞り込む", "close": "閉じる",
  "ipfilter": "IP フィルター", "ipf_enabled": "リストにあるアドレスとの接続を拒否する", "ipf_url": "リストのアドレス（ipfilter.dat または PeerGuardian テキスト、圧縮も可）",

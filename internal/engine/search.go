@@ -18,7 +18,7 @@ const (
 // SearchParams is what the user asks for.
 type SearchParams struct {
 	Query      string `json:"query"`
-	Method     string `json:"method"` // auto (server and Kad), server, kad
+	Method     string `json:"method"` // auto (all servers and Kad), server (the connected one), global (all servers), kad
 	Type       string `json:"type"`   // "", audio, video, image, program, document, archive, iso
 	MinSize    int64  `json:"min_size"`
 	MaxSize    int64  `json:"max_size"`
@@ -45,9 +45,12 @@ type Search struct {
 	SearchParams
 	Started time.Time      `json:"started"`
 	Results []SearchResult `json:"results"`
-	Server  bool           `json:"server"` // sent to a server
-	Kad     bool           `json:"kad"`    // sent to Kad
-	Hidden  int            `json:"hidden"` // answers dropped by the filters
+	Server  bool           `json:"server"`  // sent to a server
+	Kad     bool           `json:"kad"`     // sent to Kad
+	Global  bool           `json:"global"`  // sent to the other servers over UDP
+	Servers int            `json:"servers"` // servers a global search goes to
+	Asked   int            `json:"asked"`   // and how many were asked so far
+	Hidden  int            `json:"hidden"`  // answers dropped by the filters
 	index   map[string]int
 }
 
@@ -161,7 +164,7 @@ func (e *Engine) StartSearch(p SearchParams) (int, error) {
 	switch p.Method {
 	case "":
 		p.Method = "auto"
-	case "auto", "server", "kad":
+	case "auto", "server", "global", "kad":
 	default:
 		return 0, errors.New("unknown search method")
 	}
@@ -175,16 +178,21 @@ func (e *Engine) StartSearch(p SearchParams) (int, error) {
 	if node != nil && !node.Connected() {
 		node = nil
 	}
-	if p.Method == "server" {
+	if p.Method == "server" || p.Method == "global" {
 		node = nil
 	}
 	if p.Method == "kad" {
 		s = nil
 	}
-	if s == nil && node == nil {
+	// The other servers answer over UDP without a login, so a global search
+	// works even with no server connected.
+	global := (p.Method == "auto" || p.Method == "global") && e.sudp.conn != nil && len(e.srvUDPServers()) > 0
+	if s == nil && node == nil && !global {
 		switch p.Method {
 		case "server":
 			return 0, errors.New("not connected to a server")
+		case "global":
+			return 0, errors.New("no servers known")
 		case "kad":
 			return 0, errors.New("not connected to Kad")
 		}
@@ -193,7 +201,7 @@ func (e *Engine) StartSearch(p SearchParams) (int, error) {
 	e.mu.Lock()
 	e.searchSeq++
 	search := &Search{ID: e.searchSeq, SearchParams: p, Started: time.Now(), Results: []SearchResult{},
-		Server: s != nil, Kad: node != nil, index: map[string]int{}}
+		Server: s != nil, Kad: node != nil, Global: global, index: map[string]int{}}
 	e.searches = append(e.searches, search)
 	if len(e.searches) > maxSearches {
 		e.searches = e.searches[len(e.searches)-maxSearches:]
@@ -204,6 +212,9 @@ func (e *Engine) StartSearch(p SearchParams) (int, error) {
 	e.mu.Unlock()
 	if node != nil {
 		go e.kadSearch(node, words, search)
+	}
+	if global {
+		go e.globalSearch(search, p.serverExpr(words), p.MinSize > 0xFFFFFFFF || p.MaxSize > 0xFFFFFFFF)
 	}
 	if s != nil {
 		if err := s.send(ed2k.OpSearchRequest, p.serverExpr(words)); err != nil {
@@ -236,26 +247,7 @@ func (e *Engine) onSearchResult(r *ed2k.Reader) {
 	n := r.U32()
 	var results []SearchResult
 	for i := uint32(0); i < n && i < 500 && r.Err == nil; i++ {
-		h := r.Hash()
-		r.U32()
-		r.U16()
-		res := SearchResult{Hash: h.String(), Network: "ed2k"}
-		for _, t := range r.Tags() {
-			switch t.ID {
-			case ed2k.TagName:
-				res.Name = ed2k.SafeName(t.Str)
-			case ed2k.TagSize:
-				res.Size |= int64(t.Int)
-			case ed2k.TagSizeHi:
-				res.Size |= int64(t.Int) << 32
-			case ed2k.TagSources:
-				res.Sources = int(t.Int)
-			case ed2k.TagComplete:
-				res.Complete = int(t.Int)
-			}
-		}
-		if r.Err == nil && res.Name != "" && res.Size > 0 {
-			res.Link = ed2k.Link{Name: res.Name, Size: res.Size, Hash: h}.String()
+		if res, ok := readSearchItem(r); ok {
 			results = append(results, res)
 		}
 	}
@@ -274,6 +266,33 @@ func (e *Engine) onSearchResult(r *ed2k.Reader) {
 		}
 	}
 	e.mu.Unlock()
+}
+
+// readSearchItem reads one file of a server's search answer.
+func readSearchItem(r *ed2k.Reader) (SearchResult, bool) {
+	h := r.Hash()
+	r.U32()
+	r.U16()
+	res := SearchResult{Hash: h.String(), Network: "ed2k"}
+	for _, t := range r.Tags() {
+		switch t.ID {
+		case ed2k.TagName:
+			res.Name = ed2k.SafeName(t.Str)
+		case ed2k.TagSize:
+			res.Size |= int64(t.Int)
+		case ed2k.TagSizeHi:
+			res.Size |= int64(t.Int) << 32
+		case ed2k.TagSources:
+			res.Sources = int(t.Int)
+		case ed2k.TagComplete:
+			res.Complete = int(t.Int)
+		}
+	}
+	if r.Err != nil || res.Name == "" || res.Size <= 0 {
+		return res, false
+	}
+	res.Link = ed2k.Link{Name: res.Name, Size: res.Size, Hash: h}.String()
+	return res, true
 }
 
 // kadSearch asks Kad for the longest word and keeps the files whose names

@@ -49,6 +49,7 @@ func (e *Engine) serverLoop() {
 		servers := e.serverList()
 		e.mu.Lock()
 		e.srvState.Known = len(servers)
+		e.srvList = servers
 		e.mu.Unlock()
 		if len(servers) == 0 {
 			e.Logf("no eD2K servers known yet; trying again in a minute")

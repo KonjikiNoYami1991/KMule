@@ -29,7 +29,7 @@ repository.
 | **Networks** | eD2K servers and Kad, with protocol obfuscation between clients and on Kad |
 | **Transfers** | Part map per file, sources with client, state and queue position, priorities, categories |
 | **Long lists** | Compact rows, filters by state and name, multiple selection, group actions, right-click menu; smooth with thousands of downloads |
-| **Search** | Server, Kad or both; several searches in tabs; filters by type, size, sources, extension |
+| **Search** | The connected server, all servers, Kad or everything; several searches in tabs; filters by type, size, sources, extension |
 | **Sharing** | Shared folders with a diagnosis of what is not shared and why |
 | **Protection** | IP filter with automatic updates; VPN with several `.ovpn` profiles, failover, controlled return and kill switch |
 | **DNS** | A resolver of your choice, such as Pi-hole or AdGuard Home, with a test |
@@ -93,7 +93,7 @@ changed. Go, standard library only.
 | Stage | Content | State |
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
-| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), AICH, UDP re-ask, compression | in progress |
+| 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), AICH, UDP re-ask, compression | in progress |
 | 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
@@ -130,6 +130,9 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   file (checked by SHA-256). The other way round too: aMule behind a closed
   port took a KMule as its buddy, and another KMule downloaded aMule's file
   through it (checked by SHA-256);
+- sources and search on all servers: with two test servers, a KMule logged in
+  to the first found by search, and then downloaded, a file that only a client
+  of the second server had (checked by SHA-256), with Kad switched off;
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
@@ -147,8 +150,10 @@ Known limits, which matter on the real network:
   A buddy serves one client at a time, as in eMule, and none is looked for when
   obfuscation is set to required, because a callback cannot ask for it. What
   Kad stores for the network is lost on restart.
-- Search does not ask all servers over UDP ("global" search) yet: it asks the
-  connected server and Kad.
+- The requests to the other servers over UDP (sources and "global" search) were
+  only tried against KMule's own test server, written from the formats in
+  aMule's source code: real servers may differ in details. Low ID sources that
+  another server reports are left out, since only that server can call them.
 - No credits yet: the upload queue is ordered by waiting time.
 - Changing the TCP port or the download folders takes effect after a restart.
 
@@ -245,8 +250,8 @@ being silently empty.
   confirmation) applies to all of them, from the bar at the bottom or from the
   right-click menu. Long names are cut in the middle so that their end stays
   readable. The view is remembered by the browser.
-- **Search**: several searches side by side in tabs, on the server, on Kad or on
-  both; filters for type, size, sources and extension; files already shared or
+- **Search**: several searches side by side in tabs, on the connected server, on all
+  servers, on Kad or on everything; filters for type, size, sources and extension; files already shared or
   being downloaded are marked.
 - **IP filter**: KMule refuses connections, sources, servers and Kad contacts
   whose address is in a block list. The list (eMule's `ipfilter.dat` or the
@@ -324,7 +329,7 @@ kept in a file readable only by KMule's user and root, not encrypted.
 ## Planned next
 
 The rest of stage 2 (AICH, UDP re-ask, compression, obfuscation toward the
-server, global server search); then stage 3, with protection based on what a client
+server); then stage 3, with protection based on what a client
 does rather than on its name.
 
 ## Development
@@ -382,7 +387,7 @@ sotto, direttamente da questo repository.
 | **Reti** | Server eD2K e Kad, con offuscamento del protocollo tra client e su Kad |
 | **Trasferimenti** | Mappa delle parti per file, fonti con client, stato e posizione in coda, priorità, categorie |
 | **Liste lunghe** | Righe compatte, filtri per stato e nome, selezione multipla, azioni di gruppo, menu col tasto destro; fluida con migliaia di download |
-| **Ricerca** | Server, Kad o entrambi; più ricerche in schede; filtri per tipo, dimensione, fonti, estensione |
+| **Ricerca** | Il server collegato, tutti i server, Kad o tutto insieme; più ricerche in schede; filtri per tipo, dimensione, fonti, estensione |
 | **Condivisione** | Cartelle condivise con la diagnosi di cosa non viene condiviso e perché |
 | **Protezione** | Filtro IP con aggiornamento automatico; VPN con più profili `.ovpn`, riserva, ritorno controllato e blocco del traffico |
 | **DNS** | Un resolver a tua scelta, come Pi-hole o AdGuard Home, con prova |
@@ -429,7 +434,7 @@ standard.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
-| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), AICH, richiesta UDP, compressione | in corso |
+| 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), AICH, richiesta UDP, compressione | in corso |
 | 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
@@ -470,6 +475,10 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   Anche al contrario: aMule con la porta chiusa ha preso un KMule come buddy, e
   un altro KMule ha scaricato il file di aMule passando da lui (controllato con
   SHA-256);
+- fonti e ricerca su tutti i server: con due server di prova, un KMule
+  collegato al primo ha trovato con la ricerca, e poi scaricato, un file che
+  aveva solo un client del secondo server (controllato con SHA-256), con Kad
+  spento;
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
@@ -487,8 +496,11 @@ Limiti noti, che sulla rete vera contano:
   buddy. Un buddy serve un client alla volta, come in eMule, e non viene cercato
   quando l'offuscamento è impostato su obbligatorio, perché una callback non
   può chiederlo. Quello che Kad conserva per la rete si perde al riavvio.
-- La ricerca non interroga ancora tutti i server via UDP (ricerca "globale"):
-  chiede al server collegato e a Kad.
+- Le richieste agli altri server via UDP (fonti e ricerca "globale") sono state
+  provate solo con il server di prova di KMule, scritto a partire dai formati
+  del sorgente di aMule: i server veri possono differire nei dettagli. Le fonti
+  con ID basso segnalate da un altro server vengono scartate, perché solo quel
+  server può richiamarle.
 - Niente crediti, per ora: la coda di upload è ordinata per tempo di attesa.
 - Il cambio della porta TCP o delle cartelle di download vale dopo un riavvio.
 
@@ -586,8 +598,8 @@ Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
   copia dei link, rimozione dopo conferma) vale per tutte, dalla barra in basso o
   dal menu del tasto destro. I nomi lunghi sono tagliati nel mezzo, così la fine
   resta leggibile. La vista viene ricordata dal browser.
-- **Ricerca**: più ricerche affiancate in schede, sul server, su Kad o su
-  entrambi; filtri per tipo, dimensione, fonti ed estensione; i file già
+- **Ricerca**: più ricerche affiancate in schede, sul server collegato, su tutti
+  i server, su Kad o su tutto insieme; filtri per tipo, dimensione, fonti ed estensione; i file già
   condivisi o in download sono segnalati.
 - **Filtro IP**: KMule rifiuta connessioni, fonti, server e contatti Kad il cui
   indirizzo è in una lista di blocco. La lista (`ipfilter.dat` di eMule o il
@@ -670,7 +682,7 @@ root, non cifrato.
 ## Prossimi passi
 
 Il resto della tappa 2 (AICH, richiesta UDP, compressione, offuscamento verso il
-server, ricerca globale sui server); poi la tappa 3, con una protezione basata su ciò che un
+server); poi la tappa 3, con una protezione basata su ciò che un
 client fa e non sul suo nome.
 
 ## Sviluppo

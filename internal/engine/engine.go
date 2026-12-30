@@ -86,6 +86,8 @@ type Engine struct {
 	kad      *kad.Node
 	buddies  buddyState
 	srvState ServerState
+	srvList  []string // the servers known, as the server loop last saw them
+	sudp     srvUDP
 	search   *Search // the search whose answers the server is sending
 	searches []*Search
 	srvAsked []*Search // sent to the server and not answered yet, oldest first
@@ -221,6 +223,7 @@ func (e *Engine) Start() error {
 	e.Logf("KMule %s listening for peers on TCP port %d", Version, e.set.TCPPort)
 	go e.vpnLoop()
 	go e.acceptLoop()
+	e.startServerUDP()
 	go e.shareLoop()
 	go e.serverLoop()
 	go e.tickLoop()

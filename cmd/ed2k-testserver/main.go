@@ -49,6 +49,7 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("test server listening on %s", *listen)
+	go serveUDP(*listen)
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -254,4 +255,102 @@ func searchWords(b []byte) []string {
 		}
 	}
 	return words
+}
+
+// serveUDP answers the requests that clients send to servers they are not
+// logged in to: status, sources and searches, on the TCP port plus four.
+func serveUDP(listen string) {
+	_, portStr, _ := net.SplitHostPort(listen)
+	port, _ := strconv.Atoi(portStr)
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port + 4})
+	if err != nil {
+		log.Printf("no UDP: %v", err)
+		return
+	}
+	buf := make([]byte, 4096)
+	for {
+		n, addr, err := conn.ReadFromUDP(buf)
+		if err != nil || n < 2 || buf[0] != ed2k.ProtoEdonkey {
+			continue
+		}
+		op := buf[1]
+		r := ed2k.NewReader(append([]byte{}, buf[2:n]...))
+		var out []byte
+		add := func(opcode byte, data []byte) { // several answers share a datagram
+			out = append(out, ed2k.ProtoEdonkey, opcode)
+			out = append(out, data...)
+		}
+		switch op {
+		case 0x96: // status
+			var w ed2k.Writer
+			w.U32(r.U32())
+			mu.Lock()
+			w.U32(uint32(len(lowIDs) + 1))
+			w.U32(uint32(len(files)))
+			mu.Unlock()
+			w.U32(1000)
+			w.U32(5000)
+			w.U32(10000)
+			w.U32(0x01 | 0x02 | 0x08 | 0x10 | 0x20 | 0x100) // several files per request, new search, new tags, unicode, sizes, large files
+			add(0x97, w.Bytes())
+		case 0x9A, 0x94: // sources for one or more files
+			for r.Len() >= 16 {
+				h := r.Hash()
+				if op == 0x94 && r.U32() == 0 {
+					r.U64()
+				}
+				mu.Lock()
+				var list []client
+				if f := files[h]; f != nil {
+					for s := range f.sources {
+						list = append(list, s)
+					}
+				}
+				mu.Unlock()
+				if len(list) == 0 {
+					continue
+				}
+				var w ed2k.Writer
+				w.Hash(h)
+				w.U8(uint8(min(len(list), 255)))
+				for _, s := range list[:min(len(list), 255)] {
+					w.U32(s.id)
+					w.U16(s.port)
+				}
+				add(0x9B, w.Bytes())
+				log.Printf("UDP: %s asks sources for %s: %d", addr.IP, h, len(list))
+			}
+		case 0x98, 0x92, 0x90: // search
+			if op == 0x90 {
+				r.Tags()
+			}
+			words := searchWords(r.Rest())
+			count := 0
+			mu.Lock()
+			for h, f := range files {
+				ok := len(words) > 0
+				for _, word := range words {
+					ok = ok && strings.Contains(strings.ToLower(f.name), word)
+				}
+				if !ok || count >= 20 {
+					continue
+				}
+				count++
+				var w ed2k.Writer
+				w.Hash(h)
+				w.U32(0)
+				w.U16(0)
+				w.U32(3)
+				w.TagStr(ed2k.TagName, f.name)
+				w.TagU32(ed2k.TagSize, uint32(f.size))
+				w.TagU32(ed2k.TagSources, uint32(len(f.sources)))
+				add(0x99, w.Bytes())
+			}
+			mu.Unlock()
+			log.Printf("UDP: %s searches %v: %d results", addr.IP, words, count)
+		}
+		if len(out) > 0 {
+			conn.WriteToUDP(out, addr)
+		}
+	}
 }

@@ -45,7 +45,7 @@
  "st_new": "noch nicht kontaktiert", "st_connecting": "verbindet", "st_asking": "fragt nach der Datei", "st_queued": "in ihrer Warteschlange", "st_queued_n": "in ihrer Warteschlange, Position {0}", "st_queue_full": "ihre Warteschlange ist voll",
  "st_transferring": "sendet an uns", "st_no_needed_parts": "hat keine benötigten Teile", "st_low_id": "Low ID, nicht erreichbar", "st_other_file": "mit einer anderen unserer Dateien beschäftigt", "st_failed": "hat nicht geantwortet",
  "lg_done": "vollständig", "lg_progress": "wird empfangen", "lg_many": "5 oder mehr Quellen", "lg_few": "2 bis 4 Quellen", "lg_one": "1 Quelle", "lg_none": "keine Quelle hat es",
- "method": "Wo", "m_auto": "Server und Kad", "m_server": "Nur Server", "type": "Typ", "min_size": "Mindestgröße (MB)", "max_size": "Höchstgröße (MB)", "min_sources": "Mindestquellen", "extension": "Endung",
+ "method": "Wo", "m_auto": "Alle Server und Kad", "m_server": "Nur der verbundene Server", "m_global": "Alle Server", "srv_asked": "Server abgefragt: {0} von {1}", "type": "Typ", "min_size": "Mindestgröße (MB)", "max_size": "Höchstgröße (MB)", "min_sources": "Mindestquellen", "extension": "Endung",
  "k_any": "Alle", "k_video": "Video", "k_audio": "Audio", "k_image": "Bild", "k_document": "Dokument", "k_program": "Programm", "k_archive": "Archiv", "k_iso": "Datenträgerabbild",
  "rs_downloading": "wird geladen", "rs_shared": "bereits freigegeben", "hidden_n": "{0} durch die Filter ausgeblendet", "filter_results": "Diese Ergebnisse filtern", "close": "Schließen",
  "ipfilter": "IP-Filter", "ipf_enabled": "Verbindungen mit Adressen aus der Liste ablehnen", "ipf_url": "Adresse der Liste (ipfilter.dat oder PeerGuardian-Text, auch gepackt)",

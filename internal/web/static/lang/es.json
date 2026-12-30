@@ -45,7 +45,7 @@
  "st_new": "aún sin contactar", "st_connecting": "conectando", "st_asking": "pidiendo el archivo", "st_queued": "en su cola", "st_queued_n": "en su cola, posición {0}", "st_queue_full": "su cola está llena",
  "st_transferring": "nos está enviando", "st_no_needed_parts": "no tiene partes que necesitemos", "st_low_id": "ID baja, inalcanzable", "st_other_file": "ocupada con otro de nuestros archivos", "st_failed": "no respondió",
  "lg_done": "completa", "lg_progress": "recibiéndose", "lg_many": "5 o más fuentes", "lg_few": "2 a 4 fuentes", "lg_one": "1 fuente", "lg_none": "ninguna fuente la tiene",
- "method": "Dónde", "m_auto": "Servidor y Kad", "m_server": "Solo servidor", "type": "Tipo", "min_size": "Tamaño mín. (MB)", "max_size": "Tamaño máx. (MB)", "min_sources": "Fuentes mín.", "extension": "Extensión",
+ "method": "Dónde", "m_auto": "Todos los servidores y Kad", "m_server": "Solo el servidor conectado", "m_global": "Todos los servidores", "srv_asked": "servidores consultados: {0} de {1}", "type": "Tipo", "min_size": "Tamaño mín. (MB)", "max_size": "Tamaño máx. (MB)", "min_sources": "Fuentes mín.", "extension": "Extensión",
  "k_any": "Cualquiera", "k_video": "Vídeo", "k_audio": "Audio", "k_image": "Imagen", "k_document": "Documento", "k_program": "Programa", "k_archive": "Archivo comprimido", "k_iso": "Imagen de disco",
  "rs_downloading": "descargando", "rs_shared": "ya compartido", "hidden_n": "{0} descartados por los filtros", "filter_results": "Filtrar estos resultados", "close": "Cerrar",
  "ipfilter": "Filtro IP", "ipf_enabled": "Rechazar conexiones con las direcciones de la lista", "ipf_url": "Dirección de la lista (ipfilter.dat o texto PeerGuardian, también comprimida)",

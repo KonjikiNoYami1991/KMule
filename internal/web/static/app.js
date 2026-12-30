@@ -542,7 +542,7 @@ const VIEWS = {
 
   search() {
     const all = state.data.search || [], ov = state.ov;
-    const srvOn = ov && ov.server.connected, kadOn = ov && ov.kad.verified > 0, online = srvOn || kadOn;
+    const srvOn = ov && ov.server.connected, kadOn = ov && ov.kad.verified > 0, online = srvOn || kadOn || (ov && ov.server.known_servers > 0);
     const mb = (v) => Math.round((Number(v) || 0) * 1024 * 1024);
     const run = guard(async (ev) => {
       ev.preventDefault();
@@ -555,7 +555,7 @@ const VIEWS = {
       h("div", { class: "row" }, h("div", { class: "grow" }, field("q", "text", "", { placeholder: t("search_placeholder"), "aria-label": t("search_placeholder") })),
         h("button", { class: "btn primary", disabled: !online }, t("search_go"))),
       h("div", { class: "filters" },
-        lab("q-method", t("method"), choice("q-method", "auto", [["auto", t("m_auto")], ["server", t("m_server")], ["kad", "Kad"]])),
+        lab("q-method", t("method"), choice("q-method", "auto", [["auto", t("m_auto")], ["server", t("m_server")], ["global", t("m_global")], ["kad", "Kad"]])),
         lab("q-type", t("type"), choice("q-type", "", types.map((k) => [k, t("k_" + (k || "any"))]))),
         lab("q-min", t("min_size"), field("q-min", "number", "", { min: 0, step: "any" })),
         lab("q-max", t("max_size"), field("q-max", "number", "", { min: 0, step: "any" })),
@@ -585,8 +585,8 @@ const VIEWS = {
         h("td", { class: "num hide-s" }, r.complete || "—"),
         h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small primary", disabled: !!r.state, onclick: get(r) }, t("get")))));
     };
-    const used = [s.server ? "eD2K" : null, s.kad ? "Kad" : null].filter(Boolean).join(" + ");
-    const head = h("header", { class: "split" }, h("span", {}, t("search_for", s.query), h("span", { class: "tag" }, within.length), h("span", { class: "tag" }, used), s.type ? h("span", { class: "tag" }, t("k_" + s.type)) : null, s.hidden ? h("span", { class: "tag" }, t("hidden_n", s.hidden)) : null),
+    const used = [s.server || s.global ? "eD2K" : null, s.kad ? "Kad" : null].filter(Boolean).join(" + ");
+    const head = h("header", { class: "split" }, h("span", {}, t("search_for", s.query), h("span", { class: "tag" }, within.length), h("span", { class: "tag" }, used), s.global && s.servers ? h("span", { class: "tag" }, t("srv_asked", s.asked, s.servers)) : null, s.type ? h("span", { class: "tag" }, t("k_" + s.type)) : null, s.hidden ? h("span", { class: "tag" }, t("hidden_n", s.hidden)) : null),
       field("q-in", "text", "", { placeholder: t("filter_results"), "aria-label": t("filter_results") }));
     return h("div", {}, form, tabs, h("div", { class: "panel" }, head, sortedRes.length
       ? h("table", { class: "vt" }, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("type", t("type"), "hide-s"), so.th("network", t("network"), "hide-s"), so.th("size", t("size"), "num"), so.th("sources", t("availability"), "num"), so.th("complete", t("complete"), "num hide-s"), h("th", {}))), vrows("search", sortedRes, 33, makeRes))

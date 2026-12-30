@@ -34,7 +34,7 @@ func (e *Engine) startKad() {
 		Blocked: e.ipf.Blocked, Allowed: e.online,
 		NoBuddy:    func() bool { return e.obfMode() == obfRequired }, // callbacks cannot ask for obfuscation
 		BuddyFound: e.buddyFound, BuddyWanted: e.buddyWanted, Relay: e.relayCallback,
-		ClientUDP: e.onClientUDP,
+		ClientUDP: e.onClientUDP, UDPCheck: e.udpCheck,
 		Probe: func(addr string) bool {
 			if !e.online() {
 				return false
@@ -160,14 +160,18 @@ func (e *Engine) kadLoop(node *kad.Node) {
 			}(d)
 		}
 
-		// Publishing: one thing at a time, and only when others can reach us,
-		// directly or through a buddy.
+		// Publishing: one thing at a time, and only when others can reach us:
+		// directly, with a UDP callback or through a buddy.
 		st := node.Status()
-		if st.Firewalled && st.Buddy == "" {
+		if st.Firewalled && st.Buddy == "" && !st.UDPOpen {
 			continue
 		}
-		if st.Buddy != lastBuddy { // sources carry the buddy's address: publish them again
-			lastBuddy = st.Buddy
+		reach := st.Buddy
+		if st.UDPOpen {
+			reach = "udp"
+		}
+		if reach != lastBuddy { // sources say how to reach us: publish them again
+			lastBuddy = reach
 			pmu.Lock()
 			published = map[ed2k.Hash]time.Time{}
 			pmu.Unlock()

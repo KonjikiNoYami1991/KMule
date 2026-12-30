@@ -120,6 +120,8 @@ func (e *Engine) onClientUDP(addr *net.UDPAddr, opcode byte, data []byte) {
 		e.onReaskPing(addr, data)
 	case opReaskAck, opQueueFullUDP, opFileNotFound:
 		e.onReaskAnswer(addr, opcode, data)
+	case opDirectCallback:
+		e.onDirectCallback(addr, data)
 	}
 }
 

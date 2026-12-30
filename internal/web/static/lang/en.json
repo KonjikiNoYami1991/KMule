@@ -121,7 +121,7 @@
  "kad_connecting": "connecting",
  "kad_open": "open",
  "kad_firewalled": "firewalled",
- "kad_buddy": "firewalled, reachable through a buddy",
+ "kad_buddy": "firewalled, reachable through a buddy", "kad_direct": "firewalled, reachable over UDP",
  "kad_contacts": "contacts: {0}",
  "kad_indexed": "{0} {0|one:entry|other:entries} stored for the network",
  "queue_rank": "Queue",

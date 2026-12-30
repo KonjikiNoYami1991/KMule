@@ -317,6 +317,9 @@ func (n *Node) handle(addr *net.UDPAddr, opcode byte, data []byte, senderKey uin
 			reply(opPublishResAck, nil)
 		}
 
+	case opFirewallUDP:
+		n.onFirewallUDP(addr, r)
+
 	case opFirewalledReq, opFirewalled2:
 		port := r.U16()
 		if r.Err != nil || port == 0 {

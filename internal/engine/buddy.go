@@ -266,7 +266,11 @@ func (p *peer) onBuddyCallback(data []byte) {
 // addKadFirewalled records a source that sits behind a firewall and can
 // only be reached through its buddy.
 func (e *Engine) addKadFirewalled(d *Download, s kad.Source) {
-	ip := net.ParseIP(s.BuddyIP)
+	at := s.BuddyIP
+	if s.Direct {
+		at = s.IP
+	}
+	ip := net.ParseIP(at)
 	if ip == nil || e.ipf.Blocked(ip) || s.UserHash == (ed2k.Hash{}) {
 		return
 	}
@@ -277,13 +281,19 @@ func (e *Engine) addKadFirewalled(d *Download, s kad.Source) {
 		return
 	}
 	key := "kad:" + hex.EncodeToString(s.UserHash[:])
-	buddy := &kadBuddy{ip: s.BuddyIP, port: s.BuddyPort, id: s.BuddyID}
+	var buddy *kadBuddy
+	var direct *net.UDPAddr
+	if s.Direct {
+		direct = &net.UDPAddr{IP: ip.To4(), Port: int(s.UDP)}
+	} else {
+		buddy = &kadBuddy{ip: s.BuddyIP, port: s.BuddyPort, id: s.BuddyID}
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if old, ok := d.sources[key]; ok {
-		old.buddy, old.crypt = buddy, s.Crypt // it may have changed buddy
+		old.buddy, old.direct, old.crypt = buddy, direct, s.Crypt // it may have changed buddy
 	} else if len(d.sources) < 500 {
-		d.sources[key] = &source{addr: key, origin: "kad", state: srcNew, crypt: s.Crypt, userHash: s.UserHash, buddy: buddy}
+		d.sources[key] = &source{addr: key, origin: "kad", state: srcNew, crypt: s.Crypt, userHash: s.UserHash, buddy: buddy, direct: direct}
 	}
 }
 

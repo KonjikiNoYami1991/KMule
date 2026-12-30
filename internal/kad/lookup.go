@@ -152,6 +152,11 @@ type Source struct {
 	BuddyIP    string
 	BuddyPort  uint16
 	BuddyID    ID
+
+	// A firewalled source whose UDP port is open needs no buddy: one UDP
+	// packet to IP and UDP, the direct callback, makes it connect to us.
+	Direct bool
+	UDP    uint16
 }
 
 // onResults registers a handler for search results about target while fn
@@ -196,7 +201,13 @@ func (n *Node) FindSources(file ed2k.Hash, size int64, found func(Source)) int {
 				n.debugf("firewalled source without a usable buddy: %+v", tags)
 				return
 			}
-		default: // 6 is a direct UDP callback, which we do not do yet
+		case 6: // behind a firewall, with an open UDP port: direct callback
+			udp := tagInt(tags, tagSourceUDP)
+			if tagInt(tags, tagEncryption)&0x08 == 0 || udp == 0 || udp > 65535 || port == 0 || port > 65535 || !n.goodIP(ip) {
+				return
+			}
+			src.Firewalled, src.Direct, src.UDP = true, true, uint16(udp)
+		default:
 			return
 		}
 		found(src)
@@ -226,7 +237,11 @@ func (n *Node) PublishSource(file ed2k.Hash, size int64) int {
 		typ = 4
 	}
 	tags := []Tag{intTag(tagSourceType, typ), intTag(tagSourcePort, uint64(n.cfg.TCPPort)), intTag(tagFileSize, uint64(size)), intTag(tagEncryption, uint64(n.cfg.Crypt()))}
-	if n.Firewalled() {
+	if n.DirectCallback() {
+		// Type 6 says: send me a UDP packet and I connect to you. The
+		// crypt options carry the flag that we take such packets.
+		tags[0], tags[3] = intTag(tagSourceType, 6), intTag(tagEncryption, uint64(n.cfg.Crypt()|0x08))
+	} else if n.Firewalled() {
 		// Types 3 and 5 say: ask my buddy. Without a buddy nobody could reach us.
 		buddy := n.buddyTags()
 		if buddy == nil {

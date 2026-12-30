@@ -34,7 +34,7 @@
  "slots_hint": "自动：上传限速除以每槽速度，2 到 100 个槽位；不限速时为 20 个或更多。如果因客户端较慢而使已开槽位达不到限速，会再开更多。同一地址最多占用两个槽位。", "limit": "上传限速 KB/s（0 = 不限）",
  "s_folders": "文件夹", "temp_dir": "临时文件夹", "incoming_dir": "已完成文件的文件夹", "s_servers": "服务器", "server_met": "服务器列表地址（server.met）",
  "servers_extra": "自定义服务器，每行一个 主机:端口，优先尝试", "allow_lan": "允许局域网内的来源",
- "kad_off": "关闭", "kad_connecting": "连接中", "kad_open": "开放", "kad_firewalled": "受防火墙限制", "kad_buddy": "位于防火墙后，可通过伙伴节点连接", "kad_contacts": "联系人：{0}", "kad_indexed": "为网络保存了 {0} 条记录",
+ "kad_off": "关闭", "kad_connecting": "连接中", "kad_open": "开放", "kad_firewalled": "受防火墙限制", "kad_buddy": "位于防火墙后，可通过伙伴节点连接", "kad_direct": "位于防火墙后，可通过 UDP 连接", "kad_contacts": "联系人：{0}", "kad_indexed": "为网络保存了 {0} 条记录",
  "queue_rank": "排队", "network": "网络", "kad_enabled": "使用 Kad", "udp_port": "Kad 的 UDP 端口", "nodes_dat": "Kad 节点列表地址（nodes.dat）", "kad_nodes": "自定义 Kad 节点，每行一个 主机:端口",
  "obfuscation": "协议混淆", "obf_on": "开启：对方支持时就混淆", "obf_required": "强制：拒绝未混淆的连接", "obf_off": "关闭",
  "obf_hint": "许多客户端只接受混淆连接。“强制”隐藏得更好，但会失去不支持混淆的来源。",

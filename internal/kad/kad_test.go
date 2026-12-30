@@ -2,6 +2,7 @@ package kad
 
 import (
 	"bytes"
+	"net"
 	"testing"
 	"time"
 
@@ -92,5 +93,39 @@ func TestThreeNodes(t *testing.T) {
 	nodes[2].SearchKeyword(word, func(f KeyFile) { files = append(files, f) })
 	if len(files) == 0 || files[0].Hash != file || files[0].Size != 1234 {
 		t.Fatalf("keyword results: %+v", files)
+	}
+}
+
+// A source of type 6 is a firewalled client that takes direct UDP
+// callbacks: it needs the flag in its crypt options and a UDP port.
+func TestDirectCallbackSource(t *testing.T) {
+	n := &Node{cfg: Config{AllowLAN: true}, udpAsked: map[string]time.Time{}}
+	n.cfg.UDPPort = 4672
+	// The test packet counts only from a node we asked, with no error and
+	// for our port.
+	ip := net.IPv4(11, 0, 0, 9)
+	packet := func(code byte, port uint16) *ed2k.Reader {
+		var w ed2k.Writer
+		w.U8(code)
+		w.U16(port)
+		return ed2k.NewReader(w.Bytes())
+	}
+	n.onFirewallUDP(&net.UDPAddr{IP: ip, Port: 4672}, packet(0, 4672))
+	if n.udpOpen {
+		t.Fatal("a test packet nobody asked for was believed")
+	}
+	n.udpAsked[ip.String()] = time.Now()
+	n.onFirewallUDP(&net.UDPAddr{IP: ip, Port: 4672}, packet(1, 4672))
+	if n.udpOpen {
+		t.Fatal("a packet from a node that knew us was believed")
+	}
+	n.udpAsked[ip.String()] = time.Now()
+	n.onFirewallUDP(&net.UDPAddr{IP: ip, Port: 4672}, packet(0, 4672))
+	if !n.udpOpen || !n.DirectCallback() {
+		t.Fatal("a good test packet was not believed")
+	}
+	n.fwOpen = true
+	if n.DirectCallback() {
+		t.Fatal("a node with an open TCP port needs no callback")
 	}
 }

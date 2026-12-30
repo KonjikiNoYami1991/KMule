@@ -116,7 +116,7 @@ function render() {
     srv.connected ? seg("eD2K", srv.high_id ? "ok" : "warn", (srv.name || srv.address) + " · " + (srv.high_id ? t("high_id") : t("low_id")) + (srv.obfuscated ? " · " + t("obf_short") : ""))
       : seg("eD2K", "bad", srv.trying ? t("connecting_to", srv.trying) : t("offline")),
     !kad.running ? seg("Kad", "", t("kad_off")) : !kad.verified ? seg("Kad", "bad", t("kad_connecting"))
-      : seg("Kad", kad.firewalled ? "warn" : "ok", (kad.firewalled ? t(kad.buddy ? "kad_buddy" : "kad_firewalled") : t("kad_open")) + " · " + t("kad_contacts", kad.verified)),
+      : seg("Kad", kad.firewalled ? "warn" : "ok", (kad.firewalled ? t(kad.udp_open ? "kad_direct" : kad.buddy ? "kad_buddy" : "kad_firewalled") : t("kad_open")) + " · " + t("kad_contacts", kad.verified)),
     !ov.vpn.enabled ? null : seg("VPN", ov.vpn.state === "up" ? "ok" : ov.vpn.state === "connecting" ? "warn" : "bad", ov.vpn.state === "up" ? ov.vpn.name : t("vs_" + ov.vpn.state)),
     seg("↓", "", rate(ov.download_speed)), seg("↑", "", rate(ov.upload_speed)), seg(t("peers"), "", ov.peers)));
   const keep = document.activeElement && document.activeElement.id;
@@ -372,7 +372,7 @@ const VIEWS = {
     return h("div", {}, notes, h("div", { class: "grid" },
       card(t("server"), srv.connected ? (srv.high_id ? t("high_id") : t("low_id")) : t("offline"),
         srv.connected ? (srv.name || srv.address) + " · " + t("users", srv.users) : (srv.trying ? t("connecting_to", srv.trying) : "")),
-      card("Kad", !ov.kad.running ? t("kad_off") : !ov.kad.verified ? t("kad_connecting") : ov.kad.firewalled ? t(ov.kad.buddy ? "kad_buddy" : "kad_firewalled") : t("kad_open"),
+      card("Kad", !ov.kad.running ? t("kad_off") : !ov.kad.verified ? t("kad_connecting") : ov.kad.firewalled ? t(ov.kad.udp_open ? "kad_direct" : ov.kad.buddy ? "kad_buddy" : "kad_firewalled") : t("kad_open"),
         ov.kad.running ? t("kad_contacts", ov.kad.verified) + " · " + t("kad_indexed", ov.kad.indexed) : ""),
       card(t("download"), rate(ov.download_speed), t("files_n", ov.downloads)),
       card(t("upload"), rate(ov.upload_speed), t("total_uploaded", bytes(ov.uploaded))),

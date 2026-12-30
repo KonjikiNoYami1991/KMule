@@ -36,8 +36,11 @@ type Config struct {
 	Logf     func(string, ...any)
 	Debug    bool
 	Probe    func(addr string) bool // can a TCP connection be opened to addr?
-	Blocked  func(ip net.IP) bool   // the IP filter, or nil
-	Allowed  func() bool            // may packets be sent and read right now? nil = always
+	// UDPCheck opens a TCP connection to a node and asks it, with request,
+	// to test our UDP port.
+	UDPCheck func(ip string, tcp uint16, request []byte)
+	Blocked  func(ip net.IP) bool // the IP filter, or nil
+	Allowed  func() bool          // may packets be sent and read right now? nil = always
 
 	// Buddies: an open node that passes connection requests on to a node
 	// behind a firewall, over a TCP link the firewalled node keeps open.
@@ -88,8 +91,12 @@ type Node struct {
 	fwOpen   bool // result of the last finished check: our TCP port is reachable
 	buddyIP  net.IP
 	buddyUDP uint16
-	buddyAsk time.Time  // when we last looked for a buddy
-	stores   map[ID]int // publish answers per target
+	buddyAsk time.Time            // when we last looked for a buddy
+	udpOpen  bool                 // the last UDP firewall test reached our UDP port
+	udpGot   bool                 // the running test got an answer
+	udpRound time.Time            // when the running or last test started
+	udpAsked map[string]time.Time // nodes asked for a test packet
+	stores   map[ID]int           // publish answers per target
 
 	index *index
 	stop  chan struct{}
@@ -101,7 +108,8 @@ type Status struct {
 	Contacts   int    `json:"contacts"`
 	Verified   int    `json:"verified"`
 	Firewalled bool   `json:"firewalled"`
-	Buddy      string `json:"buddy"` // the node that relays callbacks to us while we are firewalled
+	Buddy      string `json:"buddy"`    // the node that relays callbacks to us while we are firewalled
+	UDPOpen    bool   `json:"udp_open"` // firewalled, but clients can call back over UDP
 	ExternalIP string `json:"external_ip"`
 	Indexed    int    `json:"indexed"`
 }
@@ -120,7 +128,7 @@ type savedContact struct {
 
 // New opens the UDP port. The node's own ID is kept in the state folder.
 func New(cfg Config) (*Node, error) {
-	n := &Node{cfg: cfg, byIP: map[string]*contact{}, subnets: map[string]int{}, tracked: map[string]time.Time{},
+	n := &Node{cfg: cfg, byIP: map[string]*contact{}, subnets: map[string]int{}, tracked: map[string]time.Time{}, udpAsked: map[string]time.Time{},
 		lookups: map[ID][]*lookup{}, searches: map[ID]func(ID, []Tag){}, flood: map[string]int{}, stores: map[ID]int{},
 		index: newIndex(), stop: make(chan struct{}), fwNeed: 2}
 	rand.Read(n.secret[:])
@@ -192,7 +200,7 @@ func (n *Node) debugf(format string, args ...any) {
 func (n *Node) Status() Status {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	s := Status{Running: true, Firewalled: !n.fwOpen, Indexed: n.index.size()}
+	s := Status{Running: true, Firewalled: !n.fwOpen, UDPOpen: !n.fwOpen && n.udpOpen, Indexed: n.index.size()}
 	if n.buddyIP != nil {
 		s.Buddy = n.buddyIP.String()
 	}
@@ -481,7 +489,30 @@ func (n *Node) maintain() {
 			n.fwAsked, n.fwAcks = time.Now(), 0
 		}
 		// Firewalled for a while and without a buddy: look for one.
-		findBuddy := !checkFW && !n.fwOpen && n.buddyIP == nil && verified >= 1 && !n.fwAsked.IsZero() &&
+		// Firewalled: see whether at least the UDP port is open. The result
+		// of a test replaces the old one only when the test is over.
+		every := 10 * time.Minute
+		if n.udpOpen {
+			every = time.Hour
+		}
+		if !n.udpRound.IsZero() && time.Since(n.udpRound) > udpTestWait && n.udpOpen && !n.udpGot {
+			n.udpOpen = false
+			n.logf("Kad: the UDP port is no longer reachable")
+		}
+		testUDP := !checkFW && !n.fwOpen && verified >= 1 && !n.fwAsked.IsZero() &&
+			time.Since(n.fwAsked) > udpTestAfter && time.Since(n.udpRound) > every
+		if testUDP {
+			n.udpRound, n.udpGot = time.Now(), false
+			for ip, at := range n.udpAsked {
+				if time.Since(at) > 2*time.Minute {
+					delete(n.udpAsked, ip)
+				}
+			}
+		}
+		if n.fwOpen {
+			n.udpOpen = false
+		}
+		findBuddy := !checkFW && !n.fwOpen && !n.udpOpen && n.buddyIP == nil && verified >= 1 && !n.fwAsked.IsZero() &&
 			time.Since(n.fwAsked) > buddyAfter && time.Since(n.buddyAsk) > buddyEvery &&
 			n.cfg.BuddyFound != nil && (n.cfg.NoBuddy == nil || !n.cfg.NoBuddy())
 		if findBuddy {
@@ -490,6 +521,9 @@ func (n *Node) maintain() {
 		n.mu.Unlock()
 		if findBuddy {
 			go n.findBuddy()
+		}
+		if testUDP {
+			n.testUDP()
 		}
 		body := n.details()
 		for _, c := range hello {

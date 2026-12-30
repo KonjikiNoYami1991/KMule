@@ -47,10 +47,11 @@ type source struct {
 	state    string
 	rank     int
 	userHash ed2k.Hash
-	crypt    byte      // crypt options, as the server or the client itself reported them
-	plain    bool      // an obfuscated attempt failed: use a plain connection next
-	buddy    *kadBuddy // set for a firewalled Kad source: where to ask for a callback
-	udpPort  uint16    // its UDP port and version, from the hello: for reasks without a connection
+	crypt    byte         // crypt options, as the server or the client itself reported them
+	plain    bool         // an obfuscated attempt failed: use a plain connection next
+	buddy    *kadBuddy    // set for a firewalled Kad source: where to ask for a callback
+	direct   *net.UDPAddr // set for a firewalled Kad source with an open UDP port: where to send the direct callback
+	udpPort  uint16       // its UDP port and version, from the hello: for reasks without a connection
 	udpVer   byte
 	udpTries int // reasks over UDP left unanswered
 	nextTry  time.Time
@@ -105,6 +106,7 @@ type peer struct {
 	obfuscated    bool
 	buddy         bool   // a Kad buddy link, in either role: kept open, quiet for long
 	buddyUDP      uint16 // set on a connection we open to a node that agreed to be our buddy
+	udpCheck      []byte // set on a connection we open to ask for a test of our UDP port
 
 	// download side
 	dl      *Download
@@ -161,12 +163,16 @@ func (e *Engine) hello(answer bool) []byte {
 	id, nick, port := e.srvState.ClientID, e.set.Nick, e.set.TCPPort
 	hash, srvIP, srvPort := e.set.UserHash, e.srvState.ip, e.srvState.port
 	crypt := uint32(ownCryptOptions(e.obfModeLocked()))
-	kadVer, udp := uint32(0), uint32(0)
+	kadVer, udp, direct := uint32(0), uint32(0), uint32(0)
+	node := e.kad
 	if e.kad != nil {
 		kadVer = 8 // buddies ignore pings from clients that do not announce Kad
 		udp = uint32(e.set.UDPPort)
 	}
 	e.mu.Unlock()
+	if node != nil && node.DirectCallback() {
+		direct = 1
+	}
 	var w ed2k.Writer
 	if !answer {
 		w.U8(16)
@@ -186,7 +192,7 @@ func (e *Engine) hello(answer bool) []byte {
 		udpVer = udpVersion
 	}
 	w.TagU32(ed2k.TagMiscOpts1, 1<<29|1<<28|udpVer<<24|1<<20|secIdent<<16|4<<12|2<<8|1<<2) // AICH; unicode; (secure identification, both versions); (extended requests 2); UDP version; compressed blocks; source exchange 1 version 4; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)                                // source exchange 2; large files; crypt layer supported, requested, required; Kad version
+	w.TagU32(ed2k.TagMiscOpts2, direct<<12|1<<10|1<<4|crypt<<7|kadVer)                     // direct UDP callback taken; source exchange 2; large files; crypt layer supported, requested, required; Kad version
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	if udp != 0 {
 		// Kad port and client UDP port, the same socket here. A firewalled
@@ -275,6 +281,11 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		case 0xA8: // OP_KAD_FWTCPCHECK_ACK: the peer reached us for a Kad firewall check
 			if node := p.e.kadNode(); node != nil {
 				node.TCPAck(p.ip)
+			}
+		case opFWCheckUDP:
+			intern, extern, key := r.U16(), r.U16(), r.U32()
+			if node := p.e.kadNode(); node != nil && r.Err == nil {
+				node.AnswerUDPCheck(net.ParseIP(p.ip), intern, extern, key, p.dl != nil)
 			}
 		case opCallback:
 			p.onBuddyCallback(pkt.Data)
@@ -567,6 +578,11 @@ func (p *peer) afterHello() error {
 	if p.buddyUDP != 0 {
 		e.buddyLinked(p)
 		return nil
+	}
+	if p.udpCheck != nil {
+		// The answer comes over UDP; the connection has nothing else to do.
+		time.AfterFunc(15*time.Second, p.close)
+		return p.send(ed2k.ProtoEmule, opFWCheckUDP, p.udpCheck)
 	}
 	if !p.outgoing && e.buddyArrived(p) {
 		return nil
@@ -897,19 +913,24 @@ func (e *Engine) connectSources(d *Download) {
 		if s.busy || now.Before(s.nextTry) {
 			continue
 		}
-		if s.buddy != nil {
-			// A firewalled Kad source connects to us when its buddy tells it to.
+		if s.buddy != nil || s.direct != nil {
+			// A firewalled Kad source connects to us when its buddy tells it
+			// to, or when our UDP packet asks it.
 			if !callable {
 				s.state = srcLowID
 				continue
 			}
 			s.fails++
-			if s.fails > 4 { // its buddy never answers: gone
+			if s.fails > 4 { // never an answer: gone
 				delete(d.sources, s.addr)
 				continue
 			}
 			s.state, s.nextTry = srcConnecting, now.Add(retryInterval)
-			go e.requestKadCallback(d, s.userHash, *s.buddy)
+			if s.direct != nil {
+				go e.requestDirectCallback(d, s.userHash, s.direct, s.crypt)
+			} else {
+				go e.requestKadCallback(d, s.userHash, *s.buddy)
+			}
 			continue
 		}
 		if s.lowID != 0 {

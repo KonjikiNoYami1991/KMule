@@ -1,151 +1,36 @@
-// Interface texts. English is the reference; add a language by adding a block.
-const TEXTS = {
-en: {
-  overview: "Overview", downloads: "Downloads", transfers: "Transfers", search: "Search", sharing: "Sharing", settings: "Settings", log: "Log",
-  logout: "Log out", language: "Italiano",
-  setup_title: "Welcome", setup_text: "Choose the password for this KMule. The setup code was printed when KMule was installed and is in its log.",
-  setup_code: "Setup code", password: "Password", password_new: "New password (at least 8 characters)", password_old: "Current password",
-  start: "Start", login: "Log in", change_password: "Change password", password_changed: "Password changed",
-  server: "Server", connected: "Connected", high_id: "High ID", low_id: "Low ID", offline: "Offline", connecting_to: "Trying {0}",
-  users: "{0} users", files_n: "{0} files", download: "Download", upload: "Upload", total_uploaded: "{0} sent in total",
-  peers: "Peers", upload_slots: "Upload slots", in_queue: "{0} waiting in your queue", free_space: "Free space", temp: "Temporary", incoming: "Completed",
-  all_good: "Everything is in order", all_good_text: "Connected with a High ID, folders are writable.",
-  p_offline: "Not connected to a server", p_offline_text: "KMule is trying the servers in its list ({0} known). Until one answers, sources and search come from Kad alone.",
-  p_lowid: "Low ID: TCP port {0} is not reachable from the internet", p_lowid_text: "Forward TCP port {0} on the router to this machine, then press Reconnect. With a Low ID many sources cannot be reached.",
-  p_temp: "The temporary folder is not writable", p_incoming: "The folder for completed files is not writable", p_folder_text: "KMule's user cannot write to {0}. Fix ownership or permissions, or pick another folder in Settings.",
-  p_space: "Less than 2 GB free in {0}", p_share: "A shared folder has a problem", p_share_text: "Open Sharing to see which one and why.",
-  reconnect: "Reconnect",
-  add_links: "Add ed2k links", add_links_hint: "Paste one or more links, in any text.", add: "Add", added_n: "{0} downloads added",
-  no_downloads: "No downloads yet. Paste an ed2k link above, or use Search.",
-  name: "Name", size: "Size", progress: "Progress", speed: "Speed", sources: "Sources", pause: "Pause", resume: "Resume", remove: "Remove", remove_confirm: "Remove this download and delete its data?",
-  r_paused: "Paused", r_transferring: "Receiving from {0} of {1} sources", r_offline: "Waiting: neither a server nor Kad is connected, so no sources can be found yet",
-  r_no_sources: "No sources found yet. Server and Kad are asked again every 20 to 30 minutes",
-  r_queued: "In the queue of {0} sources, best position {1}. Positions improve with time; sources serve a few peers at once",
-  r_queued_norank: "In the queue of {0} sources, waiting for a turn",
-  r_connecting: "Contacting {0} sources", r_queue_full: "The sources' queues are full; KMule asks again in half an hour",
-  r_no_needed_parts: "The sources reached do not have the parts still missing", r_low_id_sources: "All sources have a Low ID and can only be reached when you have a High ID",
-  r_unreachable: "None of the {0} sources answered; KMule tries again in 20 minutes",
-  search_placeholder: "Keywords", search_go: "Search", search_none: "No results yet. Servers answer within a few seconds.", search_for: "Results for “{0}”",
-  availability: "Sources", complete: "Complete", get: "Download", need_server: "Search needs a server or Kad to be connected.",
-  shared_folders: "Shared folders", shared_files: "Shared files", folder_path: "Folder path, as KMule sees it", with_subfolders: "Include subfolders", add_folder: "Share folder",
-  builtin: "always shared", recursive: "with subfolders", f_ok: "{0} files shared", f_pending: "{0} files being hashed", f_empty: "No files found in this folder",
-  f_missing: "This folder does not exist for KMule. In a container or LXC it must be mounted first.", f_not_a_folder: "This path is a file, not a folder.",
-  f_not_readable: "KMule's user is not allowed to read this folder ({0}).", f_unreadable: "{0} items cannot be read, for example {1}. Check their owner and permissions.",
-  f_skipped: "{0} hidden or empty files skipped", scanning: "Scanning…", uploaded: "Sent", requests: "Requests", copy_link: "Copy link", copied: "Link copied", no_shared: "No shared files yet.",
-  s_network: "Network", nick: "Nickname", tcp_port: "TCP port for peers", s_upload: "Upload", slots: "Upload slots", limit: "Upload limit in KB/s (0 = none)",
-  s_folders: "Folders", temp_dir: "Temporary folder", incoming_dir: "Folder for completed files", s_servers: "Servers", server_met: "Address of the server list (server.met)",
-  servers_extra: "Your own servers, one host:port per line, tried first", allow_lan: "Allow sources on the local network", kad_off: "off", kad_connecting: "connecting", kad_open: "open", kad_firewalled: "firewalled", kad_contacts: "contacts: {0}", kad_indexed: "{0} entries stored for the network", queue_rank: "Queue", network: "Network", kad_enabled: "Use Kad", udp_port: "UDP port for Kad", nodes_dat: "Address of the Kad node list (nodes.dat)", kad_nodes: "Your own Kad nodes, one host:port per line", obfuscation: "Protocol obfuscation", obf_on: "On: obfuscate whenever the other client can", obf_required: "Required: refuse plain connections", obf_off: "Off", obf_hint: "Many clients accept only obfuscated connections. \"Required\" hides more but loses the sources that cannot do it.", save: "Save", saved: "Saved", saved_restart: "Saved. Restart KMule to apply the new port, name or folders.",
-  uploads: "Uploads", up_queue: "Upload queue", clients: "Clients", client: "Client", file: "File", sent: "Sent", time: "Time", address: "Address", waiting: "Waiting",
-  connection: "Connection", conn_open: "open", conn_closed: "will be called back", direction: "Direction", dir_in: "incoming", dir_out: "outgoing", obf_short: "obfuscated", yes: "yes", no: "no",
-  no_uploads: "Nobody is receiving from this KMule right now.", no_queue: "Nobody is waiting in the upload queue.", no_clients: "No open connections.",
-  priority: "Priority", prio_high: "High", prio_normal: "Normal", prio_low: "Low", category: "Category", cat_all: "All", cat_none: "No category", set: "Set",
-  parts: "Parts", verified: "Verified", added_on: "Added", corrupt_n: "{0} failed the check and were fetched again", origin: "Found via", or_link: "link", state: "State", received: "Received",
-  needed_n: "{0} needed", retry_in: "again in {0}", no_sources_yet: "No sources known for this file yet.",
-  st_new: "not contacted yet", st_connecting: "connecting", st_asking: "asking for the file", st_queued: "in its queue", st_queued_n: "in its queue, position {0}", st_queue_full: "its queue is full",
-  st_transferring: "sending to us", st_no_needed_parts: "has no parts we need", st_low_id: "Low ID, not reachable", st_other_file: "busy with another of our files", st_failed: "did not answer",
-  lg_done: "complete", lg_progress: "being received", lg_many: "5 or more sources", lg_few: "2 to 4 sources", lg_one: "1 source", lg_none: "no source has it",
-  method: "Where", m_auto: "Server and Kad", m_server: "Server only", type: "Type", min_size: "Min size (MB)", max_size: "Max size (MB)", min_sources: "Min sources", extension: "Extension",
-  k_any: "Any", k_video: "Video", k_audio: "Audio", k_image: "Image", k_document: "Document", k_program: "Program", k_archive: "Archive", k_iso: "Disc image",
-  rs_downloading: "downloading", rs_shared: "already shared", hidden_n: "{0} left out by the filters", filter_results: "Filter these results", close: "Close", network: "Network", queue_rank: "Queue",
-  ipfilter: "IP filter", ipf_enabled: "Refuse connections with the addresses in the list", ipf_url: "Address of the list (ipfilter.dat or PeerGuardian text, also zipped)", ipf_level: "Block ranges with a level below", ipf_days: "Update every (days)",
-  ipf_state: "{0} ranges in force · {1} connections refused since start · list of {2}", ipf_empty: "No list loaded yet. KMule downloads it a few seconds after the start.", ipf_empty_short: "no list", ipf_updating: "updating",
-  ipf_error: "The last update failed: {0}", ipf_update: "Update now", ipf_started: "Update started", ipf_ranges: "{0} ranges", ipf_blocked: "{0} refused",
-  vpn: "VPN", vs_off: "off", vs_up: "connected", vs_connecting: "connecting", vs_waiting: "waiting", vs_unavailable: "not available", vs_no_helper: "helper not running",
-  p_vpn: "The VPN is enabled and no tunnel is up", p_vpn_text: "KMule stays off the network until a tunnel is up.", p_vpn_helper: "The VPN helper is not running, so KMule stays off the network. Start the service kmule-vpn, or switch the VPN off.",
-  vpn_nohelper: "The VPN helper is not running", vpn_nohelper_text: "Tunnels are started by a separate service with root rights (kmule-vpn). It has not reported for more than 15 seconds: start it, or reinstall with the install script.",
-  vpn_blocked: "KMule is off the network", vpn_blocked_text: "Connections to servers, sources and Kad wait until a tunnel is up. The web interface keeps working.",
-  vpn_profile: "Profile in use", vpn_since: "Up since", vpn_tunip: "Address in the tunnel", vpn_kill: "Kill switch", vpn_kill_on: "on: KMule's traffic leaves only through the tunnel", vpn_kill_off: "not set",
-  vpn_return_at: "On a backup profile. {0} answers again; return to it expected at {1}.", vpn_primary_down: "On a backup profile. {0} does not answer yet; it is tested every few minutes without moving traffic.",
-  vpn_return_now: "Return now", vpn_return_asked: "Return asked", vpn_primary: "preferred", vpn_inuse: "in use", vpn_dropped: "Left out of the file: {0}", vpn_use: "use", vpn_up: "Move up", vpn_down: "Move down",
-  vpn_remove_confirm: "Remove the profile {0} with its password?", vpn_file: ".ovpn file", vpn_imported: "Profile {0} imported", vpn_settings: "Settings",
-  vpn_enable: "Send all of KMule's traffic through the VPN", vpn_enable_hint: "With this on, KMule uses the network only while a tunnel is up. If every profile fails, it waits and nothing leaks onto the plain network.",
-  vpn_stable: "Return to the preferred profile after it answered for (minutes)", vpn_stay: "Stay on a backup profile at least (minutes)", vpn_targets: "Addresses used to check that the tunnel carries traffic (IP:port)",
-  vpn_profiles: "Profiles", vpn_none: "No profile yet. Import an .ovpn file exported from your provider below.", vpn_order_hint: "Profiles are tried from the top. The first one in use is the preferred one: KMule goes back to it when it works again, without bouncing. Press Save after changing the order.",
-  vpn_user: "User name", vpn_import: "Import a profile", vpn_text: "Content of the .ovpn file", vpn_import_go: "Import",
-  vpn_import_hint: "Use the service credentials your provider shows for manual setup, not the account e-mail. Files with directives that run programs are refused.",
-  g_active: "Receiving", g_waiting: "Waiting", g_stalled: "Stalled", g_paused: "Paused", filter_name: "Filter by name", v_dense: "Compact", v_active: "Active first", v_cols: "Columns",
-  sel_n: "{0} selected", deselect: "Deselect", select_all: "Select all the rows shown", actions: "Actions", details: "Details", copy_links: "Copy links", copied_n: "{0} links copied",
-  remove_confirm_n: "Remove {0} downloads and delete their data?", bulk_done: "{0} downloads changed", category_ask: "Category (empty for none)", links_n: "{0} links",
-  s_transferring: "Receiving {0}/{1}", s_queued: "In queue, best {0}", s_queued_norank: "In queue", s_connecting: "Connecting", s_paused: "Paused", s_no_sources: "No sources", s_offline: "Offline",
-  s_queue_full: "Queues full", s_no_needed_parts: "No needed parts", s_low_id_sources: "Low ID sources", s_unreachable: "Unreachable",
-  list_sum: "{0} of {1} shown · {2}", no_match: "No download matches the filters.", clear_filters: "Clear filters",
-  keys_hint: "Arrows move, Shift extends, Space adds, Ctrl+A all, Enter details, Del removes, right click for the menu",
-  vpn_events: "History", vpn_noevents: "Nothing happened yet.",
-  dns_server: "DNS server for KMule's own lookups (IP address; empty = the system's, or the VPN's inside a tunnel)", dns_hint: "For Pi-hole or AdGuard Home, enter its address. With the VPN on, a resolver on the local network is reached outside the tunnel: only the DNS questions go there.",
-  dns_name: "Name to look up", dns_test: "Test", dns_system: "the system's resolver", dns_ok: "{0} · answered by {1} in {2} ms", dns_blocked: "No usable address from {0}: the name is blocked there, or it does not exist", dns_error: "The lookup failed: {0}",
-},
-it: {
-  overview: "Panoramica", downloads: "Download", transfers: "Trasferimenti", search: "Ricerca", sharing: "Condivisione", settings: "Impostazioni", log: "Registro",
-  logout: "Esci", language: "English",
-  setup_title: "Benvenuto", setup_text: "Scegli la password di questo KMule. Il codice di configurazione è stato stampato durante l'installazione ed è nel registro.",
-  setup_code: "Codice di configurazione", password: "Password", password_new: "Nuova password (almeno 8 caratteri)", password_old: "Password attuale",
-  start: "Inizia", login: "Accedi", change_password: "Cambia password", password_changed: "Password cambiata",
-  server: "Server", connected: "Connesso", high_id: "ID alto", low_id: "ID basso", offline: "Non connesso", connecting_to: "Provo {0}",
-  users: "{0} utenti", files_n: "{0} file", download: "Download", upload: "Upload", total_uploaded: "{0} inviati in totale",
-  peers: "Client collegati", upload_slots: "Slot di upload", in_queue: "{0} in attesa nella tua coda", free_space: "Spazio libero", temp: "Temporanei", incoming: "Completati",
-  all_good: "Tutto in ordine", all_good_text: "Connesso con ID alto, cartelle scrivibili.",
-  p_offline: "Nessun server connesso", p_offline_text: "KMule sta provando i server della sua lista ({0} noti). Finché nessuno risponde, fonti e ricerca arrivano solo da Kad.",
-  p_lowid: "ID basso: la porta TCP {0} non è raggiungibile da internet", p_lowid_text: "Inoltra la porta TCP {0} dal router a questa macchina, poi premi Riconnetti. Con l'ID basso molte fonti restano irraggiungibili.",
-  p_temp: "La cartella dei temporanei non è scrivibile", p_incoming: "La cartella dei file completati non è scrivibile", p_folder_text: "L'utente di KMule non può scrivere in {0}. Correggi proprietario o permessi, oppure scegli un'altra cartella nelle Impostazioni.",
-  p_space: "Meno di 2 GB liberi in {0}", p_share: "Una cartella condivisa ha un problema", p_share_text: "Apri Condivisione per vedere quale e perché.",
-  reconnect: "Riconnetti",
-  add_links: "Aggiungi link ed2k", add_links_hint: "Incolla uno o più link, anche in mezzo ad altro testo.", add: "Aggiungi", added_n: "{0} download aggiunti",
-  no_downloads: "Ancora nessun download. Incolla un link ed2k qui sopra, oppure usa la Ricerca.",
-  name: "Nome", size: "Dimensione", progress: "Avanzamento", speed: "Velocità", sources: "Fonti", pause: "Pausa", resume: "Riprendi", remove: "Rimuovi", remove_confirm: "Rimuovere questo download e cancellarne i dati?",
-  r_paused: "In pausa", r_transferring: "In ricezione da {0} fonti su {1}", r_offline: "In attesa: né un server né Kad sono connessi, quindi non si possono ancora trovare fonti",
-  r_no_sources: "Nessuna fonte trovata per ora. Server e Kad vengono interrogati di nuovo ogni 20-30 minuti",
-  r_queued: "In coda presso {0} fonti, posizione migliore {1}. Si avanza col tempo: ogni fonte serve pochi client alla volta",
-  r_queued_norank: "In coda presso {0} fonti, in attesa del turno",
-  r_connecting: "Contatto {0} fonti", r_queue_full: "Le code delle fonti sono piene; KMule richiede tra mezz'ora",
-  r_no_needed_parts: "Le fonti raggiunte non hanno le parti che mancano", r_low_id_sources: "Tutte le fonti hanno ID basso e si raggiungono solo quando hai un ID alto",
-  r_unreachable: "Nessuna delle {0} fonti ha risposto; KMule riprova tra 20 minuti",
-  search_placeholder: "Parole chiave", search_go: "Cerca", search_none: "Ancora nessun risultato. I server rispondono in pochi secondi.", search_for: "Risultati per “{0}”",
-  availability: "Fonti", complete: "Complete", get: "Scarica", need_server: "La ricerca ha bisogno di un server o di Kad connessi.",
-  shared_folders: "Cartelle condivise", shared_files: "File condivisi", folder_path: "Percorso della cartella, come lo vede KMule", with_subfolders: "Includi le sottocartelle", add_folder: "Condividi cartella",
-  builtin: "sempre condivisa", recursive: "con sottocartelle", f_ok: "{0} file condivisi", f_pending: "{0} file in fase di hash", f_empty: "Nessun file trovato in questa cartella",
-  f_missing: "Per KMule questa cartella non esiste. In un container o LXC va prima montata.", f_not_a_folder: "Questo percorso è un file, non una cartella.",
-  f_not_readable: "L'utente di KMule non ha il permesso di leggere questa cartella ({0}).", f_unreadable: "{0} elementi non leggibili, per esempio {1}. Controlla proprietario e permessi.",
-  f_skipped: "{0} file nascosti o vuoti ignorati", scanning: "Scansione in corso…", uploaded: "Inviati", requests: "Richieste", copy_link: "Copia link", copied: "Link copiato", no_shared: "Ancora nessun file condiviso.",
-  s_network: "Rete", nick: "Nome utente", tcp_port: "Porta TCP per i client", s_upload: "Upload", slots: "Slot di upload", limit: "Limite di upload in KB/s (0 = nessuno)",
-  s_folders: "Cartelle", temp_dir: "Cartella dei temporanei", incoming_dir: "Cartella dei file completati", s_servers: "Server", server_met: "Indirizzo della lista server (server.met)",
-  servers_extra: "I tuoi server, uno host:porta per riga, provati per primi", allow_lan: "Consenti fonti nella rete locale", kad_off: "spento", kad_connecting: "in collegamento", kad_open: "aperto", kad_firewalled: "dietro firewall", kad_contacts: "contatti: {0}", kad_indexed: "{0} voci conservate per la rete", queue_rank: "Coda", network: "Rete", kad_enabled: "Usa Kad", udp_port: "Porta UDP per Kad", nodes_dat: "Indirizzo della lista dei nodi Kad (nodes.dat)", kad_nodes: "I tuoi nodi Kad, uno host:porta per riga", obfuscation: "Offuscamento del protocollo", obf_on: "Attivo: offusca ogni volta che l'altro client lo sa fare", obf_required: "Obbligatorio: rifiuta le connessioni in chiaro", obf_off: "Spento", obf_hint: "Molti client accettano solo connessioni offuscate. \"Obbligatorio\" nasconde di più ma perde le fonti che non lo sanno fare.", save: "Salva", saved: "Salvato", saved_restart: "Salvato. Riavvia KMule per applicare porta, nome o cartelle nuove.",
-  uploads: "Upload", up_queue: "Coda di upload", clients: "Client", client: "Client", file: "File", sent: "Inviati", time: "Tempo", address: "Indirizzo", waiting: "Attesa",
-  connection: "Connessione", conn_open: "aperta", conn_closed: "verrà richiamato", direction: "Verso", dir_in: "in entrata", dir_out: "in uscita", obf_short: "offuscata", yes: "sì", no: "no",
-  no_uploads: "In questo momento nessuno sta ricevendo da questo KMule.", no_queue: "Nessuno in attesa nella coda di upload.", no_clients: "Nessuna connessione aperta.",
-  priority: "Priorità", prio_high: "Alta", prio_normal: "Normale", prio_low: "Bassa", category: "Categoria", cat_all: "Tutti", cat_none: "Senza categoria", set: "Imposta",
-  parts: "Parti", verified: "Verificati", added_on: "Aggiunto", corrupt_n: "{0} non hanno passato il controllo e sono state riprese", origin: "Trovata via", or_link: "link", state: "Stato", received: "Ricevuti",
-  needed_n: "{0} utili", retry_in: "di nuovo tra {0}", no_sources_yet: "Ancora nessuna fonte nota per questo file.",
-  st_new: "non ancora contattata", st_connecting: "in collegamento", st_asking: "richiesta del file", st_queued: "nella sua coda", st_queued_n: "nella sua coda, posizione {0}", st_queue_full: "la sua coda è piena",
-  st_transferring: "ci sta inviando", st_no_needed_parts: "non ha parti utili", st_low_id: "ID basso, non raggiungibile", st_other_file: "impegnata con un altro nostro file", st_failed: "non ha risposto",
-  lg_done: "completa", lg_progress: "in ricezione", lg_many: "5 o più fonti", lg_few: "da 2 a 4 fonti", lg_one: "1 fonte", lg_none: "nessuna fonte ce l'ha",
-  method: "Dove", m_auto: "Server e Kad", m_server: "Solo server", type: "Tipo", min_size: "Dim. minima (MB)", max_size: "Dim. massima (MB)", min_sources: "Fonti minime", extension: "Estensione",
-  k_any: "Qualsiasi", k_video: "Video", k_audio: "Audio", k_image: "Immagine", k_document: "Documento", k_program: "Programma", k_archive: "Archivio", k_iso: "Immagine disco",
-  rs_downloading: "in download", rs_shared: "già condiviso", hidden_n: "{0} esclusi dai filtri", filter_results: "Filtra questi risultati", close: "Chiudi", network: "Rete", queue_rank: "Coda",
-  ipfilter: "Filtro IP", ipf_enabled: "Rifiuta le connessioni con gli indirizzi della lista", ipf_url: "Indirizzo della lista (ipfilter.dat o testo PeerGuardian, anche zippata)", ipf_level: "Blocca gli intervalli con livello inferiore a", ipf_days: "Aggiorna ogni (giorni)",
-  ipf_state: "{0} intervalli in vigore · {1} connessioni rifiutate dall'avvio · lista del {2}", ipf_empty: "Nessuna lista caricata. KMule la scarica pochi secondi dopo l'avvio.", ipf_empty_short: "nessuna lista", ipf_updating: "in aggiornamento",
-  ipf_error: "L'ultimo aggiornamento non è riuscito: {0}", ipf_update: "Aggiorna ora", ipf_started: "Aggiornamento avviato", ipf_ranges: "{0} intervalli", ipf_blocked: "{0} rifiutate",
-  vpn: "VPN", vs_off: "spenta", vs_up: "collegata", vs_connecting: "in collegamento", vs_waiting: "in attesa", vs_unavailable: "non disponibile", vs_no_helper: "assistente non attivo",
-  p_vpn: "La VPN è attiva e nessun tunnel è su", p_vpn_text: "KMule resta fuori dalla rete finché un tunnel non è su.", p_vpn_helper: "L'assistente VPN non è in esecuzione, quindi KMule resta fuori dalla rete. Avvia il servizio kmule-vpn, oppure spegni la VPN.",
-  vpn_nohelper: "L'assistente VPN non è in esecuzione", vpn_nohelper_text: "I tunnel vengono avviati da un servizio separato con i permessi di root (kmule-vpn). Non dà notizie da più di 15 secondi: avvialo, oppure reinstalla con lo script di installazione.",
-  vpn_blocked: "KMule è fuori dalla rete", vpn_blocked_text: "Le connessioni a server, fonti e Kad aspettano che un tunnel sia su. L'interfaccia web continua a funzionare.",
-  vpn_profile: "Profilo in uso", vpn_since: "Su da", vpn_tunip: "Indirizzo nel tunnel", vpn_kill: "Blocco del traffico", vpn_kill_on: "attivo: il traffico di KMule esce solo dal tunnel", vpn_kill_off: "non impostato",
-  vpn_return_at: "Su un profilo di riserva. {0} risponde di nuovo; ritorno previsto alle {1}.", vpn_primary_down: "Su un profilo di riserva. {0} non risponde ancora; viene provato ogni pochi minuti senza spostare il traffico.",
-  vpn_return_now: "Torna ora", vpn_return_asked: "Ritorno richiesto", vpn_primary: "principale", vpn_inuse: "in uso", vpn_dropped: "Tolte dal file: {0}", vpn_use: "usa", vpn_up: "Sposta su", vpn_down: "Sposta giù",
-  vpn_remove_confirm: "Rimuovere il profilo {0} con la sua password?", vpn_file: "File .ovpn", vpn_imported: "Profilo {0} importato", vpn_settings: "Impostazioni",
-  vpn_enable: "Fai passare tutto il traffico di KMule dalla VPN", vpn_enable_hint: "Con questa opzione KMule usa la rete solo mentre un tunnel è su. Se tutti i profili falliscono, aspetta e nulla esce sulla rete in chiaro.",
-  vpn_stable: "Torna al profilo principale dopo che ha risposto per (minuti)", vpn_stay: "Resta su un profilo di riserva almeno (minuti)", vpn_targets: "Indirizzi usati per controllare che il tunnel porti traffico (IP:porta)",
-  vpn_profiles: "Profili", vpn_none: "Ancora nessun profilo. Importa qui sotto un file .ovpn esportato dal tuo provider.", vpn_order_hint: "I profili vengono provati dall'alto. Il primo in uso è il principale: KMule ci torna quando funziona di nuovo, senza rimbalzi. Premi Salva dopo aver cambiato l'ordine.",
-  vpn_user: "Nome utente", vpn_import: "Importa un profilo", vpn_text: "Contenuto del file .ovpn", vpn_import_go: "Importa",
-  vpn_import_hint: "Usa le credenziali di servizio che il provider mostra per la configurazione manuale, non l'e-mail dell'account. I file con direttive che eseguono programmi vengono rifiutati.",
-  g_active: "In ricezione", g_waiting: "In attesa", g_stalled: "Fermi", g_paused: "In pausa", filter_name: "Filtra per nome", v_dense: "Compatta", v_active: "Attivi in alto", v_cols: "Colonne",
-  sel_n: "{0} selezionati", deselect: "Deseleziona", select_all: "Seleziona tutte le righe mostrate", actions: "Azioni", details: "Dettagli", copy_links: "Copia i link", copied_n: "{0} link copiati",
-  remove_confirm_n: "Rimuovere {0} download e cancellarne i dati?", bulk_done: "{0} download modificati", category_ask: "Categoria (vuoto per nessuna)", links_n: "{0} link",
-  s_transferring: "In ricezione {0}/{1}", s_queued: "In coda, migliore {0}", s_queued_norank: "In coda", s_connecting: "In collegamento", s_paused: "In pausa", s_no_sources: "Nessuna fonte", s_offline: "Non connesso",
-  s_queue_full: "Code piene", s_no_needed_parts: "Nessuna parte utile", s_low_id_sources: "Fonti con ID basso", s_unreachable: "Irraggiungibili",
-  list_sum: "{0} di {1} mostrati · {2}", no_match: "Nessun download corrisponde ai filtri.", clear_filters: "Togli i filtri",
-  keys_hint: "Frecce per muoversi, Maiusc estende, Spazio aggiunge, Ctrl+A tutti, Invio dettagli, Canc rimuove, tasto destro per il menu",
-  vpn_events: "Cronologia", vpn_noevents: "Ancora nessun evento.",
-  dns_server: "Server DNS per le ricerche di KMule (indirizzo IP; vuoto = quello di sistema, o quello della VPN dentro un tunnel)", dns_hint: "Per Pi-hole o AdGuard Home inserisci il suo indirizzo. Con la VPN attiva, un resolver nella rete locale viene raggiunto fuori dal tunnel: lì vanno solo le domande DNS.",
-  dns_name: "Nome da risolvere", dns_test: "Prova", dns_system: "il resolver di sistema", dns_ok: "{0} · risposta da {1} in {2} ms", dns_blocked: "Nessun indirizzo utilizzabile da {0}: il nome lì è bloccato, oppure non esiste", dns_error: "La ricerca non è riuscita: {0}",
-},
-};
+"use strict";
+// Interface texts. One JSON file per language in lang/, listed in
+// lang/index.json. English is the reference: a text missing from another
+// language is shown in English. To add a language, add its file and its line
+// in the index; `go test ./internal/web` checks every file against English.
+const TEXTS = { en: {} };
+let LANGS = [{ code: "en", name: "English" }];
+const RTL = ["ar", "he", "fa", "ur"];
+let lang = "en";
+const t = (key, ...args) => ((TEXTS[lang] || {})[key] || TEXTS.en[key] || key).replace(/\{(\d)\}/g, (_, i) => args[i]);
+
+async function loadLang(code) {
+  if (!TEXTS[code] || code === "en" && !Object.keys(TEXTS.en).length) {
+    const res = await fetch("lang/" + code + ".json");
+    if (!res.ok) throw new Error("language " + code + " not found");
+    TEXTS[code] = await res.json();
+  }
+}
+// setLang switches the interface language; an unknown or broken one falls
+// back to English.
+async function setLang(code) {
+  if (!LANGS.some((l) => l.code === code)) code = "en";
+  try { await loadLang(code); } catch (_) { code = "en"; }
+  lang = code;
+  localStorage.setItem("kmule-lang", code);
+  document.documentElement.lang = code;
+  document.documentElement.dir = RTL.includes(code) ? "rtl" : "ltr";
+}
+// initLang loads English and the language chosen before, or the browser's.
+async function initLang() {
+  await loadLang("en");
+  try { LANGS = await (await fetch("lang/index.json")).json(); } catch (_) { /* English only */ }
+  const want = localStorage.getItem("kmule-lang") || (navigator.languages || [navigator.language]).map((l) => l.toLowerCase())
+    .map((l) => (LANGS.find((x) => x.code.toLowerCase() === l) || LANGS.find((x) => x.code === l.split("-")[0]) || {}).code).find(Boolean) || "en";
+  await setLang(want);
+}

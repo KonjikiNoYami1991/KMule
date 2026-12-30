@@ -3,8 +3,6 @@
 // comes from the network (file names, server messages) is inserted as text,
 // never as HTML.
 
-let lang = localStorage.getItem("kmule-lang") || (navigator.language.startsWith("it") ? "it" : "en");
-const t = (key, ...args) => (TEXTS[lang][key] || TEXTS.en[key] || key).replace(/\{(\d)\}/g, (_, i) => args[i]);
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -71,6 +69,7 @@ const state = { view: "loading", tab: location.hash.slice(1) || "overview", ov: 
 const TABS = ["overview", "downloads", "search", "sharing", "vpn", "settings", "log"];
 
 async function boot() {
+  await initLang();
   const s = await api("GET", "state");
   state.view = s.setup_needed ? "setup" : s.logged_in ? "app" : "login";
   render();
@@ -98,7 +97,6 @@ function authView(setup) {
 // ---------- shell ----------
 function render() {
   const app = document.getElementById("app");
-  document.documentElement.lang = lang;
   if (state.view === "loading") return app.replaceChildren();
   if (state.view !== "app") return app.replaceChildren(authView(state.view === "setup"));
   const ov = state.ov;
@@ -108,7 +106,7 @@ function render() {
     TABS.map((id) => h("button", { class: "nav" + (state.tab === id ? " on" : ""), onclick: () => go(id) },
       t(id === "downloads" ? "transfers" : id), counts[id] ? h("span", { class: "count" }, counts[id]) : null)),
     h("div", { class: "foot" },
-      h("button", { class: "linkbtn", onclick: () => { lang = lang === "it" ? "en" : "it"; localStorage.setItem("kmule-lang", lang); render(); } }, t("language")),
+      langPicker(),
       h("button", { class: "linkbtn", onclick: guard(async () => { await api("POST", "logout"); state.view = "login"; render(); }) }, t("logout")),
       ov ? "KMule " + ov.version : ""));
   const srv = ov ? ov.server : null;
@@ -128,6 +126,12 @@ function render() {
   if (keep) { const el = document.getElementById(keep); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} } }
 }
 
+function langPicker() {
+  const el = h("select", { class: "langpick", "aria-label": "Language" }, LANGS.map((l) => h("option", { value: l.code, lang: l.code }, l.name)));
+  el.value = lang;
+  el.addEventListener("change", async () => { await setLang(el.value); render(); });
+  return el;
+}
 function go(tab) { state.tab = tab; location.hash = tab; render(); refresh(); }
 
 async function refresh() {

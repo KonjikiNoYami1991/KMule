@@ -324,3 +324,16 @@ input[type=text], input[type=password], input[type=number], textarea, select { b
 /* A long name is cut in the middle: its end, where episode and part numbers are, stays readable. */
 tr.vrow button.expand { gap: 0; } tr.vrow .caret, tr.vrow .sd { margin-right: 6px; }
 tr.vrow .tail { flex: none; white-space: pre; }
+
+/* ---- Languages ---- */
+.langpick { width: auto; max-width: 100%; padding: 2px 6px; font-size: 12px; background: var(--panel); }
+[dir=rtl] th, [dir=rtl] button.expand, [dir=rtl] .nav, [dir=rtl] .mi, [dir=rtl] .linkbtn { text-align: right; }
+[dir=rtl] td.num, [dir=rtl] th.num { text-align: left; }
+[dir=rtl] .side { border-right: 0; border-left: 1px solid var(--line); }
+[dir=rtl] .nav { border-left: 0; border-right: 2px solid transparent; } [dir=rtl] .nav.on { border-right-color: var(--accent); }
+[dir=rtl] .toolbar .tools, [dir=rtl] .selbar .last, [dir=rtl] .nav .count { margin-left: 0; margin-right: auto; }
+[dir=rtl] .mono, [dir=rtl] td.num, [dir=rtl] .log, [dir=rtl] code, [dir=rtl] .clip, [dir=rtl] .tail { direction: ltr; unicode-bidi: isolate; }
+[dir=rtl] .dbox { border-left: 0; border-right: 2px solid var(--accent); padding: 10px 28px 12px 12px; }
+[dir=rtl] tr.vrow button.expand { direction: ltr; justify-content: flex-end; }
+[dir=rtl] th, [dir=rtl] .card h3, [dir=rtl] .kv b, [dir=rtl] .panel > header, [dir=rtl] .brand { letter-spacing: 0; }
+[dir=rtl] .statusbar, [dir=rtl] input[type=text], [dir=rtl] textarea { font-family: inherit; }

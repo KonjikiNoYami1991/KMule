@@ -33,7 +33,7 @@ repository.
 | **Sharing** | Shared folders with a diagnosis of what is not shared and why |
 | **Protection** | IP filter with automatic updates; VPN with several `.ovpn` profiles, failover, controlled return and kill switch |
 | **DNS** | A resolver of your choice, such as Pi-hole or AdGuard Home, with a test |
-| **Running it** | One binary without dependencies, unprivileged user, systemd service, web interface in English and Italian, light and dark |
+| **Running it** | One binary without dependencies, unprivileged user, systemd service, web interface in ten languages, light and dark |
 
 Everything in the table was tested in a lab against aMule 3.2.0, a test eD2K
 server and two OpenVPN servers. **Nothing has been confirmed on the real eD2K
@@ -239,6 +239,21 @@ being silently empty.
   not slow the page down. The engine never waits for the interface: they are
   separate, and a closed browser costs nothing.
 
+### Languages
+
+The interface is available in English, Italian, Spanish, French, German,
+Portuguese, Russian, Simplified Chinese, Japanese and Arabic (written right to
+left), chosen from the menu at the bottom of the side bar; the first time it
+follows the browser. Numbers and dates follow the language.
+
+Only English and Italian were written and read by the project's author. **The
+other eight are machine translations that no native speaker has reviewed yet**:
+expect some awkward wording, and corrections are welcome. Each language is one
+file in `internal/web/static/lang/`, listed in `index.json`; a text missing from
+a language is shown in English, and `go test ./internal/web` checks every file
+against English (unknown keys, empty texts, placeholders). Plural forms are not
+handled yet: counts use neutral wording.
+
 ## VPN
 
 KMule can run behind OpenVPN tunnels made from the `.ovpn` files that a provider
@@ -350,7 +365,7 @@ sotto, direttamente da questo repository.
 | **Condivisione** | Cartelle condivise con la diagnosi di cosa non viene condiviso e perché |
 | **Protezione** | Filtro IP con aggiornamento automatico; VPN con più profili `.ovpn`, riserva, ritorno controllato e blocco del traffico |
 | **DNS** | Un resolver a tua scelta, come Pi-hole o AdGuard Home, con prova |
-| **Esecuzione** | Un eseguibile senza dipendenze, utente senza privilegi, servizio systemd, interfaccia web in italiano e inglese, chiara e scura |
+| **Esecuzione** | Un eseguibile senza dipendenze, utente senza privilegi, servizio systemd, interfaccia web in dieci lingue, chiara e scura |
 
 Tutto ciò che è in tabella è stato provato in laboratorio con aMule 3.2.0, un
 server eD2K di prova e due server OpenVPN. **Nulla è ancora confermato sulla rete
@@ -542,6 +557,22 @@ Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
   schermo e la pagina riceve solo i download cambiati, quindi migliaia di
   download non la rallentano. Il motore non aspetta mai l'interfaccia: sono
   separati, e un browser chiuso non costa nulla.
+
+### Lingue
+
+L'interfaccia è disponibile in inglese, italiano, spagnolo, francese, tedesco,
+portoghese, russo, cinese semplificato, giapponese e arabo (scritto da destra a
+sinistra), a scelta dal menu in fondo alla barra laterale; la prima volta segue
+il browser. Numeri e date seguono la lingua.
+
+Solo inglese e italiano sono stati scritti e riletti dall'autore del progetto.
+**Le altre otto sono traduzioni automatiche che nessun madrelingua ha ancora
+rivisto**: aspettati qualche frase goffa, e le correzioni sono benvenute. Ogni
+lingua è un file in `internal/web/static/lang/`, elencato in `index.json`; un
+testo che manca in una lingua viene mostrato in inglese, e `go test
+./internal/web` controlla ogni file rispetto all'inglese (chiavi sconosciute,
+testi vuoti, segnaposto). Le forme plurali non sono ancora gestite: i conteggi
+usano formule neutre.
 
 ## VPN
 

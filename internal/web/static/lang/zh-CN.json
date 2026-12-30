@@ -67,6 +67,8 @@
  "ps_off": "关",
  "ps_on": "开",
  "ps_until": "直到已发送 {0} 倍",
+ "ps_rare": "完整来源不超过 {0} 个时",
+ "complete_src": "完整来源",
  "ps_hint": "优先级影响请求该文件的客户端的等待时间。启用 PowerShare 后，这些客户端会先于其他所有客户端获得服务。",
  "bulk_shown": "为显示的 {0} 个文件设置",
  "bulk_prio_keep": "优先级：不变",

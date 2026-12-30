@@ -173,13 +173,16 @@ Known limits, which matter on the real network:
   protocol's 384-bit RSA, kept in `identity.json` in the data folder: keep that
   file with the rest of the data, or the credits earned with other clients are
   lost.
-- PowerShare is set per shared file on the Sharing page: on, or on until the
-  file has been uploaded a chosen number of times its size. Clients asking for a
-  PowerShare file come before all others in the queue. MorphXT's automatic mode,
-  which follows the number of complete sources, is not there: KMule does not
-  yet learn that number for the files it shares. A file's priority (very low to
-  release) multiplies the score with eMule's figures. Both can be set on one
-  file or on all the files left by the name filter.
+- PowerShare is set per shared file on the Sharing page: on, on until the file
+  has been uploaded a chosen number of times its size, or on while the file is
+  rare. Rare means at most N complete sources, taken as the middle value of
+  what the clients asking for the file report in their requests (eMule's
+  extended request); until someone reports, the file counts as rare. Clients
+  asking for a PowerShare file come before all others in the queue. A file's
+  priority (very low to release) multiplies the score with eMule's figures. Both
+  can be set on one file or on all the files left by the name filter. The rare
+  mode was seen working between KMule nodes; aMule took KMule's extended
+  requests without trouble, but its own reports were not observed.
 - Upload slots are automatic for new installations: the upload limit divided by
   the speed aimed at per slot (50 KB/s unless changed), from 2 to 100; with no
   limit, 20 or more as the upload grows. When all slots are busy and together
@@ -578,14 +581,18 @@ Limiti noti, che sulla rete vera contano:
   una chiave). La chiave d'identità è la RSA a 384 bit del protocollo, tenuta in
   `identity.json` nella cartella dei dati: conserva quel file con il resto dei
   dati, altrimenti i crediti guadagnati presso gli altri client vanno persi.
-- PowerShare si imposta per ogni file nella pagina Condivisione: attivo, oppure
-  attivo finché il file non è stato inviato un numero scelto di volte la sua
-  dimensione. I client che chiedono un file in PowerShare passano davanti a
-  tutti gli altri nella coda. Manca la modalità automatica di MorphXT, che segue
-  il numero di fonti complete: KMule non conosce ancora quel numero per i file
-  che condivide. La priorità di un file (da molto bassa a release) moltiplica il
-  punteggio con i valori di eMule. Si impostano su un file o su tutti quelli
-  lasciati dal filtro per nome.
+- PowerShare si imposta per ogni file nella pagina Condivisione: attivo, attivo
+  finché il file non è stato inviato un numero scelto di volte la sua
+  dimensione, oppure attivo finché il file è raro. Raro vuol dire al massimo N
+  fonti complete, prese come valore centrale di ciò che i client che chiedono il
+  file riferiscono nelle loro richieste (la richiesta estesa di eMule); finché
+  nessuno riferisce, il file conta come raro. I client che chiedono un file in
+  PowerShare passano davanti a tutti gli altri nella coda. La priorità di un
+  file (da molto bassa a release) moltiplica il punteggio con i valori di eMule.
+  Si impostano su un file o su tutti quelli lasciati dal filtro per nome. La
+  modalità per i file rari è stata vista funzionare tra nodi KMule; aMule ha
+  accettato senza problemi le richieste estese di KMule, ma le sue segnalazioni
+  non sono state osservate.
 - Gli slot di upload sono automatici per le nuove installazioni: il limite di
   upload diviso per la velocità cercata per slot (50 KB/s se non la cambi), da
   2 a 100; senza limite, 20 o più al crescere dell'upload. Quando tutti gli slot

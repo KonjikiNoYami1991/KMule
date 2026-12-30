@@ -279,6 +279,19 @@ func (d *Download) allDone() bool {
 	return true
 }
 
+// completeSources counts the sources known to have the whole file.
+func (d *Download) completeSources() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	n := 0
+	for _, s := range d.sources {
+		if s.full {
+			n++
+		}
+	}
+	return n
+}
+
 // partBits is what we can offer of this file to other peers.
 func (d *Download) partBits() []bool {
 	d.mu.Lock()

@@ -106,3 +106,25 @@ func TestBansSurviveRestart(t *testing.T) {
 		t.Fatal("a lifted ban came back")
 	}
 }
+
+// A file that ends exactly on a part boundary has one more, empty part in
+// the maps that go on the wire.
+func TestPartMapOnBoundary(t *testing.T) {
+	for _, size := range []int64{2 * ed2k.PartSize, 2*ed2k.PartSize + 5} {
+		have := []bool{true, false}
+		if size%ed2k.PartSize != 0 {
+			have = append(have, true)
+		}
+		var w ed2k.Writer
+		writeParts(&w, have, size)
+		wantCount := int(size/ed2k.PartSize) + 1
+		if got := int(w.Bytes()[0]); got != wantCount {
+			t.Fatalf("size %d: count %d on the wire, want %d", size, got, wantCount)
+		}
+		r := ed2k.NewReader(w.Bytes())
+		back, ok := readParts(r, size)
+		if !ok || len(back) != len(have) || back[0] != have[0] || back[1] != have[1] {
+			t.Fatalf("size %d: map does not come back: %v %v", size, back, ok)
+		}
+	}
+}

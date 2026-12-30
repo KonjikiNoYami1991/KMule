@@ -24,11 +24,16 @@ const (
 )
 
 // writeParts writes a part map the way OP_FILESTATUS does: a count and one
-// bit per part, or a count of zero for a complete file.
-func writeParts(w *ed2k.Writer, parts []bool) {
+// bit per part, or a count of zero for a complete file. The count is the
+// eD2K one: a file that ends exactly on a part boundary has one more,
+// empty part, as in its hashset.
+func writeParts(w *ed2k.Writer, parts []bool, size int64) {
 	if parts == nil {
 		w.U16(0)
 		return
+	}
+	if size%ed2k.PartSize == 0 {
+		parts = append(append([]bool{}, parts...), false)
 	}
 	w.U16(uint16(len(parts)))
 	bits := make([]byte, (len(parts)+7)/8)
@@ -40,20 +45,22 @@ func writeParts(w *ed2k.Writer, parts []bool) {
 	w.Write(bits)
 }
 
-// readParts is the reverse. want is the number of parts of the file; a
-// map of another length is an error.
-func readParts(r *ed2k.Reader, want int) (parts []bool, ok bool) {
+// readParts is the reverse, for a file of the given size; a map of
+// another length is an error.
+func readParts(r *ed2k.Reader, size int64) (parts []bool, ok bool) {
 	n := int(r.U16())
 	if n == 0 {
 		return nil, r.Err == nil
 	}
-	if n != want {
+	want := ed2k.PartCount(size)
+	if n != want && !(size%ed2k.PartSize == 0 && n == want+1) {
 		return nil, false
 	}
 	bits := r.Bytes((n + 7) / 8)
 	if r.Err != nil {
 		return nil, false
 	}
+	n = want // the extra part of a file ending on a boundary holds nothing
 	parts = make([]bool, n)
 	for i := range parts {
 		parts[i] = bits[i/8]>>(i%8)&1 == 1
@@ -83,7 +90,7 @@ func (e *Engine) udpReask(d *Download, s *source) {
 	var w ed2k.Writer
 	w.Hash(d.Hash)
 	if ver > 3 {
-		writeParts(&w, d.partBits())
+		writeParts(&w, d.partBits(), d.Size)
 	}
 	if ver > 2 {
 		w.U16(0) // complete sources we know of: not counted yet
@@ -135,7 +142,7 @@ func (e *Engine) onReaskAnswer(addr *net.UDPAddr, opcode byte, data []byte) {
 	switch opcode {
 	case opReaskAck:
 		if udpVersion > 3 { // the answer is shaped by the version we announce
-			parts, ok := readParts(r, ed2k.PartCount(d.Size))
+			parts, ok := readParts(r, d.Size)
 			if !ok {
 				return
 			}
@@ -211,7 +218,7 @@ func (e *Engine) onReaskPing(addr *net.UDPAddr, data []byte) {
 	e.mu.Unlock()
 	var w ed2k.Writer
 	if ver > 3 {
-		writeParts(&w, f.parts)
+		writeParts(&w, f.parts, f.size)
 	}
 	w.U16(uint16(min(rank, 65535)))
 	if !wantObfuscation(mode, crypt, hash) {

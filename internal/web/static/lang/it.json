@@ -187,6 +187,8 @@
  "ps_off": "spento",
  "ps_on": "attivo",
  "ps_until": "finché non è inviato {0} volte",
+ "ps_rare": "finché ha al massimo {0} fonti complete",
+ "complete_src": "Fonti complete",
  "ps_hint": "La priorità pesa sul tempo d'attesa dei client che chiedono il file. Con PowerShare quei client vengono serviti prima di tutti gli altri.",
  "bulk_shown": "Imposta per i {0} file mostrati",
  "bulk_prio_keep": "Priorità: lascia",

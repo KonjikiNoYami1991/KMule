@@ -257,6 +257,7 @@ type SharedInfo struct {
 	PowerShare string  `json:"powershare"` // off, on, until
 	Times      float64 `json:"times"`
 	Powered    bool    `json:"powered"`
+	Complete   int     `json:"complete"` // complete sources as the asking clients report them, -1 when unknown
 }
 
 // Shared returns the folder diagnosis and the shared files.
@@ -266,7 +267,7 @@ func (e *Engine) Shared() ([]FolderStatus, []SharedInfo) {
 	files := make([]SharedInfo, 0, len(e.shared))
 	for _, f := range e.shared {
 		info := SharedInfo{Hash: f.Hash.String(), Name: f.Name, Path: f.Path, Size: f.Size, Uploaded: f.Uploaded, Requests: f.Requests,
-			Link: ed2k.Link{Name: f.Name, Size: f.Size, Hash: f.Hash, AICH: f.aichRoot()}.String(), Priority: "normal", PowerShare: "off"}
+			Link: ed2k.Link{Name: f.Name, Size: f.Size, Hash: f.Hash, AICH: f.aichRoot()}.String(), Priority: "normal", PowerShare: "off", Complete: e.completeLocked(f.Hash)}
 		if p := e.sharePrefs[f.Hash]; p != nil {
 			info.Uploaded = p.Uploaded // over all time, not only since the start
 			if p.Priority != "" {

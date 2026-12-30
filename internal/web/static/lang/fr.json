@@ -67,6 +67,8 @@
  "ps_off": "désactivé",
  "ps_on": "activé",
  "ps_until": "jusqu'à {0} envois complets",
+ "ps_rare": "tant qu'il a au plus {0} sources complètes",
+ "complete_src": "Sources complètes",
  "ps_hint": "La priorité pèse sur le temps d'attente des clients qui demandent le fichier. Avec PowerShare, ces clients sont servis avant tous les autres.",
  "bulk_shown": "Régler pour les {0} fichiers affichés",
  "bulk_prio_keep": "Priorité : laisser",

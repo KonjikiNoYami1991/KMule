@@ -86,24 +86,25 @@ type Engine struct {
 	callbacks                     map[uint32]ed2k.Hash
 	busyAddrs                     map[string]bool
 
-	srv        *serverConn
-	kad        *kad.Node
-	buddies    buddyState
-	reasks     map[string]*pendingReask // UDP reasks sent, by the address asked
-	srvState   ServerState
-	identity   *identity // our key pair for secure identification, nil if it could not be made
-	credits    creditStore
-	sharePrefs map[ed2k.Hash]*sharePref // priority and PowerShare of shared files
-	prefsDirty bool
-	bans       map[string]*banRec // clients refused upload, by address
-	bansDirty  bool
-	hashSeen   map[string]*hashSeen // user hashes seen at each address and port
-	srvList    []string             // the servers known, as the server loop last saw them
-	sudp       srvUDP
-	srvObf     map[string]uint16 // obfuscation port of each server that told us, 0 for none
-	search     *Search           // the search whose answers the server is sending
-	searches   []*Search
-	srvAsked   []*Search // sent to the server and not answered yet, oldest first
+	srv          *serverConn
+	kad          *kad.Node
+	buddies      buddyState
+	reasks       map[string]*pendingReask // UDP reasks sent, by the address asked
+	srvState     ServerState
+	identity     *identity // our key pair for secure identification, nil if it could not be made
+	credits      creditStore
+	sharePrefs   map[ed2k.Hash]*sharePref // priority and PowerShare of shared files
+	prefsDirty   bool
+	completeSeen map[ed2k.Hash]map[ed2k.Hash]int // complete sources of each shared file, as each asking client reported
+	bans         map[string]*banRec              // clients refused upload, by address
+	bansDirty    bool
+	hashSeen     map[string]*hashSeen // user hashes seen at each address and port
+	srvList      []string             // the servers known, as the server loop last saw them
+	sudp         srvUDP
+	srvObf       map[string]uint16 // obfuscation port of each server that told us, 0 for none
+	search       *Search           // the search whose answers the server is sending
+	searches     []*Search
+	srvAsked     []*Search // sent to the server and not answered yet, oldest first
 
 	ipf        *ipfilter.Filter
 	ipRanges   []ipfilter.Range

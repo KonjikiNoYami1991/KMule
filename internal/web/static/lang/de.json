@@ -67,6 +67,8 @@
  "ps_off": "aus",
  "ps_on": "an",
  "ps_until": "bis {0}-mal gesendet",
+ "ps_rare": "solange es höchstens {0} vollständige Quellen gibt",
+ "complete_src": "Vollständige Quellen",
  "ps_hint": "Die Priorität gewichtet die Wartezeit der Clients, die die Datei anfragen. Mit PowerShare werden diese Clients vor allen anderen bedient.",
  "bulk_shown": "Für die {0} angezeigten Dateien setzen",
  "bulk_prio_keep": "Priorität: lassen",

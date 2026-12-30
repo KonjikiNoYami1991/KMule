@@ -632,32 +632,33 @@ const VIEWS = {
     const prioSel = (f) => { const el = h("select", { "aria-label": t("priority"), onchange: () => setPref(f, { priority: el.value }) }, ["release", "high", "normal", "low", "verylow"].map((p) => h("option", { value: p }, t("prio_" + p)))); el.value = f.priority; return el; };
     const psSel = (f) => {
       const steps = [1, 2, 3, 5, 10]; if (f.powershare === "until" && !steps.includes(f.times)) steps.push(f.times);
-      const el = h("select", { "aria-label": "PowerShare", onchange: () => { const v = el.value; setPref(f, v.startsWith("u") ? { powershare: "until", times: Number(v.slice(1)) } : { powershare: v }); } },
-        h("option", { value: "off" }, t("ps_off")), h("option", { value: "on" }, t("ps_on")), steps.map((n) => h("option", { value: "u" + n }, t("ps_until", n))));
-      el.value = f.powershare === "until" ? "u" + f.times : f.powershare; return el;
+      const rare = [1, 3, 5, 10]; if (f.powershare === "rare" && !rare.includes(f.times)) rare.push(f.times);
+      const el = h("select", { "aria-label": "PowerShare", onchange: () => { const v = el.value; setPref(f, v.startsWith("u") ? { powershare: "until", times: Number(v.slice(1)) } : v.startsWith("r") ? { powershare: "rare", times: Number(v.slice(1)) } : { powershare: v }); } },
+        h("option", { value: "off" }, t("ps_off")), h("option", { value: "on" }, t("ps_on")), rare.map((n) => h("option", { value: "r" + n }, t("ps_rare", n))), steps.map((n) => h("option", { value: "u" + n }, t("ps_until", n))));
+      el.value = f.powershare === "until" ? "u" + f.times : f.powershare === "rare" ? "r" + f.times : f.powershare; return el;
     };
     const shq = String(val("shq", "") || "").trim().toLowerCase();
     const shown = shq ? data.files.filter((f) => f.name.toLowerCase().includes(shq) || f.path.toLowerCase().includes(shq)) : data.files;
     const bulkPrio = h("select", { id: "bulk-prio", style: "width:auto", "aria-label": t("priority") }, h("option", { value: "" }, t("bulk_prio_keep")), ["release", "high", "normal", "low", "verylow"].map((p) => h("option", { value: p }, t("prio_" + p))));
-    const bulkPs = h("select", { id: "bulk-ps", style: "width:auto", "aria-label": "PowerShare" }, h("option", { value: "" }, t("bulk_ps_keep")), h("option", { value: "off" }, "PowerShare: " + t("ps_off")), h("option", { value: "on" }, "PowerShare: " + t("ps_on")), [1, 2, 3, 5, 10].map((n) => h("option", { value: "u" + n }, "PowerShare: " + t("ps_until", n))));
+    const bulkPs = h("select", { id: "bulk-ps", style: "width:auto", "aria-label": "PowerShare" }, h("option", { value: "" }, t("bulk_ps_keep")), h("option", { value: "off" }, "PowerShare: " + t("ps_off")), h("option", { value: "on" }, "PowerShare: " + t("ps_on")), [1, 3, 5, 10].map((n) => h("option", { value: "r" + n }, "PowerShare: " + t("ps_rare", n))), [1, 2, 3, 5, 10].map((n) => h("option", { value: "u" + n }, "PowerShare: " + t("ps_until", n))));
     bulkPrio.value = state.bulkPrio || ""; bulkPs.value = state.bulkPs || "";
     bulkPrio.onchange = () => { state.bulkPrio = bulkPrio.value; }; bulkPs.onchange = () => { state.bulkPs = bulkPs.value; };
     const bulkApply = guard(async () => {
       const body = { hashes: shown.map((f) => f.hash) }, ps = bulkPs.value;
       if (bulkPrio.value) body.priority = bulkPrio.value;
-      if (ps) Object.assign(body, ps.startsWith("u") ? { powershare: "until", times: Number(ps.slice(1)) } : { powershare: ps });
+      if (ps) Object.assign(body, ps.startsWith("u") ? { powershare: "until", times: Number(ps.slice(1)) } : ps.startsWith("r") ? { powershare: "rare", times: Number(ps.slice(1)) } : { powershare: ps });
       if (!body.hashes.length || (!body.priority && !body.powershare)) return;
       await api("POST", "shared/bulk", body); state.bulkPrio = state.bulkPs = ""; state.data.shared = null; refresh();
     });
     const bulkBar = h("div", { class: "body row" }, h("div", { class: "grow" }, field("shq", "text", "", { placeholder: t("filter_name"), "aria-label": t("filter_name"), spellcheck: "false", oninput: () => requestAnimationFrame(render) })),
       h("span", { class: "why" }, t("bulk_shown", shown.length)), bulkPrio, bulkPs, h("button", { class: "btn", onclick: bulkApply }, t("apply")));
     const files = so.apply(shown), makeFile = (f) => h("tr", { class: "vrow" }, h("td", {}, h("div", { class: "name", title: f.name }, f.name, f.powered ? h("span", { class: "tag" }, "PowerShare") : null), h("div", { class: "why", title: f.path }, f.path)),
-      h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests), h("td", {}, prioSel(f)), h("td", {}, psSel(f)),
+      h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests), h("td", { class: "num hide-s" }, f.complete < 0 ? "—" : f.complete), h("td", {}, prioSel(f)), h("td", {}, psSel(f)),
       h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
     return h("div", {},
       h("div", { class: "panel" }, h("header", {}, t("shared_folders"), state.ov && state.ov.scanning ? h("span", { class: "tag" }, t("scanning")) : null), h("table", {}, h("tbody", {}, folders)), addForm),
       h("div", { class: "panel" }, h("header", {}, t("shared_files"), h("span", { class: "tag" }, data.files.length)), data.files.length ? h("div", { class: "body hint" }, t("ps_hint")) : null, data.files.length ? bulkBar : null, files.length
-        ? h("table", { class: "vt" }, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num"), so.th("uploaded", t("uploaded"), "num hide-s"), so.th("requests", t("requests"), "num hide-s"), so.th("priority", t("priority")), so.th("powershare", "PowerShare"), h("th", {}))), vrows("shared", files, 48, makeFile))
+        ? h("table", { class: "vt" }, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num"), so.th("uploaded", t("uploaded"), "num hide-s"), so.th("requests", t("requests"), "num hide-s"), so.th("complete", t("complete_src"), "num hide-s"), so.th("priority", t("priority")), so.th("powershare", "PowerShare"), h("th", {}))), vrows("shared", files, 48, makeFile))
         : h("div", { class: "empty" }, t("no_shared"))));
   },
 

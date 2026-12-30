@@ -99,6 +99,7 @@ type peer struct {
 	challengeFor  uint32       // what we asked it to sign
 	challengeFrom uint32       // what it asked us to sign
 	sigWanted     byte         // it asked for our signature (1) or key and signature (2)
+	extReq        byte         // version of extended file requests it reads
 	peerKey       []byte       // its public key
 	aichServed    time.Time    // when we last sent it recovery data
 	obfuscated    bool
@@ -184,8 +185,8 @@ func (e *Engine) hello(answer bool) []byte {
 	if udp != 0 {
 		udpVer = udpVersion
 	}
-	w.TagU32(ed2k.TagMiscOpts1, 1<<29|1<<28|udpVer<<24|1<<20|secIdent<<16|4<<12|1<<2) // AICH; unicode; (secure identification, both versions); UDP version; compressed blocks; source exchange 1 version 4; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)                           // source exchange 2; large files; crypt layer supported, requested, required; Kad version
+	w.TagU32(ed2k.TagMiscOpts1, 1<<29|1<<28|udpVer<<24|1<<20|secIdent<<16|4<<12|2<<8|1<<2) // AICH; unicode; (secure identification, both versions); (extended requests 2); UDP version; compressed blocks; source exchange 1 version 4; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)                                // source exchange 2; large files; crypt layer supported, requested, required; Kad version
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	if udp != 0 {
 		// Kad port and client UDP port, the same socket here. A firewalled
@@ -364,6 +365,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 				p.dataComp = t.Int>>20&0x0f != 0
 				p.aich.can.Store(t.Int>>29&0x07 != 0)
 				p.secVer = byte(t.Int>>16) & 0x03
+				p.extReq = byte(t.Int>>8) & 0x0f
 			case ed2k.TagMiscOpts2:
 				p.crypt = byte(t.Int>>7) & 0x07
 				p.sx2 = t.Int>>10&1 == 1
@@ -414,21 +416,11 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		if p.dl == nil || r.Hash() != p.dl.Hash {
 			return nil
 		}
-		n := int(r.U16())
-		p.parts = nil
-		if n > 0 {
-			if n != ed2k.PartCount(p.dl.Size) {
-				return errProtocol
-			}
-			bits := r.Bytes((n + 7) / 8)
-			p.parts = make([]bool, n)
-			for i := range p.parts {
-				p.parts[i] = bits[i/8]>>(i%8)&1 == 1
-			}
+		parts, ok := readParts(r, p.dl.Size)
+		if !ok {
+			return errProtocol
 		}
-		if r.Err != nil {
-			return r.Err
-		}
+		p.parts = parts
 		if p.src != nil {
 			p.dl.mu.Lock()
 			p.src.parts, p.src.full = p.parts, p.parts == nil
@@ -501,6 +493,14 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 			return p.sendHash(ed2k.OpFileReqAnsNoFile, h)
 		}
 		p.e.countRequest(f)
+		// A client that knows we read them adds its parts and how many
+		// complete sources of the file it knows.
+		if f.shared != nil && r.Len() >= 2 {
+			r.Bytes((int(r.U16()) + 7) / 8)
+			if r.Err == nil && r.Len() >= 2 {
+				p.e.noteComplete(h, p.userHash, int(r.U16()))
+			}
+		}
 		var w ed2k.Writer
 		w.Hash(h)
 		w.Str(f.name)
@@ -516,18 +516,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		}
 		var w ed2k.Writer
 		w.Hash(h)
-		if f.parts == nil {
-			w.U16(0)
-		} else {
-			w.U16(uint16(len(f.parts)))
-			bits := make([]byte, (len(f.parts)+7)/8)
-			for i, ok := range f.parts {
-				if ok {
-					bits[i/8] |= 1 << (i % 8)
-				}
-			}
-			w.Write(bits)
-		}
+		writeParts(&w, f.parts, f.size)
 		return p.send(ed2k.ProtoEdonkey, ed2k.OpFileStatus, w.Bytes())
 	case ed2k.OpHashsetRequest:
 		h := r.Hash()
@@ -617,7 +606,17 @@ func (p *peer) requestFile() error {
 	p.src.udpPort, p.src.udpVer, p.src.udpTries = p.udpPort, p.udpVer, 0
 	p.dl.mu.Unlock()
 	p.setState(srcAsking)
-	if err := p.sendHash(ed2k.OpRequestFilename, p.dl.Hash); err != nil {
+	// For a client that reads them, the request also carries the parts we
+	// have and how many complete sources we know.
+	var w ed2k.Writer
+	w.Hash(p.dl.Hash)
+	if p.extReq > 0 {
+		writeParts(&w, p.dl.partBits(), p.dl.Size)
+	}
+	if p.extReq > 1 {
+		w.U16(uint16(min(p.dl.completeSources(), 0xFFFF)))
+	}
+	if err := p.send(ed2k.ProtoEdonkey, ed2k.OpRequestFilename, w.Bytes()); err != nil {
 		return err
 	}
 	if ed2k.PartCount(p.dl.Size) > 1 {

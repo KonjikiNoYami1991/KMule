@@ -187,6 +187,8 @@
  "ps_off": "off",
  "ps_on": "on",
  "ps_until": "until sent {0} times",
+ "ps_rare": "while it has at most {0} complete sources",
+ "complete_src": "Complete sources",
  "ps_hint": "Priority weighs the waiting time of the clients that ask for the file. With PowerShare, those clients are served before all the others.",
  "bulk_shown": "Set for the {0} files shown",
  "bulk_prio_keep": "Priority: leave",

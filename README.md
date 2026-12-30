@@ -15,7 +15,7 @@ straight from this repository.
 | Stage | Content | State |
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
-| 2 | Kad, protocol obfuscation, source exchange, AICH, UDP re-ask, compression | not started |
+| 2 | Protocol obfuscation between clients (**done**), Kad, source exchange, AICH, UDP re-ask, compression | in progress |
 | 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
@@ -24,6 +24,7 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   multiple of the part size, downloaded from aMule and checked by SHA-256;
 - a 30 MB file in several parts and a small one uploaded to aMule and checked;
 - server login with High ID, file offer, source requests and keyword search;
+- obfuscated connections in both directions, with aMule set to refuse plain ones;
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
@@ -32,8 +33,8 @@ and the Proxmox script on a real host.
 
 Known limits of stage 1, which matter on the real network:
 
-- **No obfuscation yet.** Sources that accept only obfuscated connections will not
-  answer, so fewer sources are usable than in eMule.
+- Obfuscation covers the connections between clients. The connection to the
+  server and UDP are still plain.
 - **No Kad.** Sources come from the eD2K server only.
 - No credits yet: the upload queue is ordered by waiting time.
 - Changing the TCP port or the download folders takes effect after a restart.
@@ -94,7 +95,8 @@ volume mounted on `/shared` in `docker/kmule/compose.yaml`.
    queue full, sources with Low ID, unreachable sources.
 
 The server list is fetched from `https://upd.emule-security.org/server.met`; the
-address and your own servers can be changed in **Settings**. Keep the web
+address and your own servers can be changed in **Settings**, like the protocol
+obfuscation (on by default, can be made mandatory or turned off). Keep the web
 interface on the local network: it speaks plain HTTP, so put a reverse proxy with
 TLS in front of it before exposing it.
 
@@ -154,7 +156,7 @@ direttamente da questo repository.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
-| 2 | Kad, offuscamento del protocollo, scambio fonti, AICH, richiesta UDP, compressione | non iniziata |
+| 2 | Offuscamento del protocollo tra client (**fatto**), Kad, scambio fonti, AICH, richiesta UDP, compressione | in corso |
 | 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
@@ -164,6 +166,8 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
 - un file da 30 MB in più parti e uno piccolo inviati ad aMule e verificati;
 - accesso al server con ID alto, offerta dei file, richiesta di fonti e ricerca
   per parole chiave;
+- connessioni offuscate nei due sensi, con aMule impostato per rifiutare quelle
+  in chiaro;
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
@@ -172,8 +176,8 @@ e lo script Proxmox su un host vero.
 
 Limiti noti della tappa 1, che sulla rete vera contano:
 
-- **Niente offuscamento, per ora.** Le fonti che accettano solo connessioni
-  offuscate non rispondono, quindi le fonti utilizzabili sono meno che in eMule.
+- L'offuscamento copre le connessioni tra client. La connessione al server e
+  l'UDP sono ancora in chiaro.
 - **Niente Kad.** Le fonti arrivano solo dal server eD2K.
 - Niente crediti, per ora: la coda di upload è ordinata per tempo di attesa.
 - Il cambio della porta TCP o delle cartelle di download vale dopo un riavvio.
@@ -235,7 +239,8 @@ cartella da condividere è il volume montato su `/shared` in
    coda remota piena, fonti con ID basso, fonti irraggiungibili.
 
 La lista dei server viene presa da `https://upd.emule-security.org/server.met`;
-l'indirizzo e i tuoi server si cambiano in **Impostazioni**. Tieni l'interfaccia
+l'indirizzo e i tuoi server si cambiano in **Impostazioni**, come l'offuscamento
+del protocollo (attivo di norma, si può rendere obbligatorio o spegnere). Tieni l'interfaccia
 web sulla rete locale: parla HTTP in chiaro, quindi prima di esporla mettile
 davanti un reverse proxy con TLS.
 

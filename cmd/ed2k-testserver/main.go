@@ -16,8 +16,10 @@ import (
 )
 
 type client struct {
-	id   uint32
-	port uint16
+	id    uint32
+	port  uint16
+	crypt byte      // crypt options the client announced at login
+	hash  ed2k.Hash // its user hash, given to others for obfuscation
 }
 
 type file struct {
@@ -76,16 +78,21 @@ func serve(c net.Conn) {
 		r := ed2k.NewReader(pkt.Data)
 		switch pkt.Opcode {
 		case ed2k.OpLoginRequest:
-			r.Hash()
+			me.hash = r.Hash()
 			r.U32()
 			me.port = r.U16()
-			log.Printf("login from %s, client port %d", host, me.port)
+			for _, t := range r.Tags() {
+				if t.ID == ed2k.TagServerFlags {
+					me.crypt = byte(t.Int>>9) & 0x07
+				}
+			}
+			log.Printf("login from %s, client port %d, crypt options %d", host, me.port, me.crypt)
 			var w ed2k.Writer
 			w.Str("KMule test server")
 			send(c, ed2k.OpServerMessage, w.Bytes())
 			w.Reset()
 			w.U32(me.id)
-			w.U32(0x0001 | 0x0008 | 0x0010 | 0x0100)
+			w.U32(0x0001 | 0x0008 | 0x0010 | 0x0100 | 0x0400)
 			send(c, ed2k.OpIDChange, w.Bytes())
 			w.Reset()
 			mu.Lock()
@@ -124,7 +131,8 @@ func serve(c net.Conn) {
 				mu.Unlock()
 			}
 			log.Printf("%s offers %d files", host, n)
-		case ed2k.OpGetSources:
+		case ed2k.OpGetSources, ed2k.OpGetSrcObfu:
+			obfu := pkt.Opcode == ed2k.OpGetSrcObfu
 			h := r.Hash()
 			var w ed2k.Writer
 			w.Hash(h)
@@ -142,9 +150,21 @@ func serve(c net.Conn) {
 			for _, s := range list[:min(len(list), 255)] {
 				w.U32(s.id)
 				w.U16(s.port)
+				if obfu {
+					if s.crypt&0x01 != 0 {
+						w.U8(s.crypt | 0x80)
+						w.Hash(s.hash)
+					} else {
+						w.U8(0)
+					}
+				}
 			}
-			log.Printf("%s asks sources for %s: %d", host, h, len(list))
-			send(c, ed2k.OpFoundSources, w.Bytes())
+			log.Printf("%s asks sources for %s (obfuscation aware: %v): %d", host, h, obfu, len(list))
+			if obfu {
+				send(c, ed2k.OpFoundSrcObfu, w.Bytes())
+			} else {
+				send(c, ed2k.OpFoundSources, w.Bytes())
+			}
 		case ed2k.OpSearchRequest:
 			words := searchWords(pkt.Data)
 			var w ed2k.Writer

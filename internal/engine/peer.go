@@ -45,6 +45,8 @@ type source struct {
 	state    string
 	rank     int
 	userHash ed2k.Hash
+	crypt    byte // crypt options, as the server or the client itself reported them
+	plain    bool // an obfuscated attempt failed: use a plain connection next
 	nextTry  time.Time
 	busy     bool
 	fails    int
@@ -53,17 +55,19 @@ type source struct {
 // peer is one TCP connection to another client. The same connection can
 // carry a download from the peer and an upload to it.
 type peer struct {
-	e        *Engine
-	c        net.Conn
-	r        *bufio.Reader
-	wmu      sync.Mutex
-	outgoing bool
-	ip       string
-	port     int
-	userHash ed2k.Hash
-	name     string
-	clientID uint32
-	gotHello bool
+	e          *Engine
+	c          net.Conn
+	r          *bufio.Reader
+	wmu        sync.Mutex
+	outgoing   bool
+	ip         string
+	port       int
+	userHash   ed2k.Hash
+	name       string
+	clientID   uint32
+	gotHello   bool
+	crypt      byte // crypt options from the peer's hello
+	obfuscated bool
 
 	// download side
 	dl      *Download
@@ -117,6 +121,7 @@ func (e *Engine) hello(answer bool) []byte {
 	e.mu.Lock()
 	id, nick, port := e.srvState.ClientID, e.set.Nick, e.set.TCPPort
 	hash, srvIP, srvPort := e.set.UserHash, e.srvState.ip, e.srvState.port
+	crypt := uint32(ownCryptOptions(e.obfModeLocked()))
 	e.mu.Unlock()
 	var w ed2k.Writer
 	if !answer {
@@ -128,8 +133,8 @@ func (e *Engine) hello(answer bool) []byte {
 	w.U32(5)
 	w.TagStr(ed2k.TagName, nick)
 	w.TagU32(ed2k.TagVersion, 0x3C)
-	w.TagU32(ed2k.TagMiscOpts1, 1<<28|1<<2) // unicode; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<4)       // large files
+	w.TagU32(ed2k.TagMiscOpts1, 1<<28|1<<2)    // unicode; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<4|crypt<<7) // large files; crypt layer supported, requested, required
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	w.U32(srvIP)
 	w.U16(srvPort)
@@ -150,6 +155,7 @@ func (p *peer) run() {
 		delete(e.peers, p)
 		e.mu.Unlock()
 	}()
+	p.debugf("connection open, outgoing=%v obfuscated=%v", p.outgoing, p.obfuscated)
 	if p.outgoing {
 		if p.send(ed2k.ProtoEdonkey, ed2k.OpHello, e.hello(false)) != nil {
 			return
@@ -224,12 +230,21 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 		p.clientID = r.U32()
 		listenPort := int(r.U16())
 		for _, t := range r.Tags() {
-			if t.ID == ed2k.TagName {
+			switch t.ID {
+			case ed2k.TagName:
 				p.name = t.Str
+			case ed2k.TagMiscOpts2:
+				p.crypt = byte(t.Int>>7) & 0x07
 			}
 		}
 		if r.Err != nil {
 			return r.Err
+		}
+		if p.crypt&cryptSupported == 0 {
+			p.crypt = 0
+		}
+		if p.e.obfMode() == obfRequired && !p.obfuscated {
+			return errPlainRefused
 		}
 		first := !p.gotHello
 		p.gotHello = true
@@ -433,7 +448,9 @@ func (p *peer) afterHello() error {
 }
 
 func (p *peer) requestFile() error {
-	p.src.userHash = p.userHash
+	p.dl.mu.Lock()
+	p.src.userHash, p.src.crypt = p.userHash, p.crypt
+	p.dl.mu.Unlock()
 	p.setState(srcAsking)
 	if err := p.sendHash(ed2k.OpRequestFilename, p.dl.Hash); err != nil {
 		return err
@@ -641,7 +658,7 @@ func (p *peer) endDownload() {
 }
 
 // addSource records a peer as a source of d.
-func (e *Engine) addSource(d *Download, addr string, lowID uint32, origin string) {
+func (e *Engine) addSource(d *Download, addr string, lowID uint32, origin string, crypt byte, hash ed2k.Hash) {
 	if lowID == 0 {
 		host, _, err := net.SplitHostPort(addr)
 		ip := net.ParseIP(host)
@@ -654,8 +671,12 @@ func (e *Engine) addSource(d *Download, addr string, lowID uint32, origin string
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if _, ok := d.sources[addr]; !ok && len(d.sources) < 500 {
-		d.sources[addr] = &source{addr: addr, lowID: lowID, origin: origin, state: srcNew}
+	if s, ok := d.sources[addr]; ok {
+		if hash != (ed2k.Hash{}) {
+			s.userHash, s.crypt = hash, crypt
+		}
+	} else if len(d.sources) < 500 {
+		d.sources[addr] = &source{addr: addr, lowID: lowID, origin: origin, state: srcNew, crypt: crypt, userHash: hash}
 	}
 }
 
@@ -735,7 +756,38 @@ func (e *Engine) dialSource(d *Download, s *source) {
 		d.mu.Unlock()
 		return
 	}
-	p := e.newPeer(c, true)
+	d.mu.Lock()
+	hash, crypt, plain := s.userHash, s.crypt, s.plain
+	d.mu.Unlock()
+	mode := e.obfMode()
+	obf := !plain && wantObfuscation(mode, crypt, hash)
+	if !obf && (mode == obfRequired || crypt&cryptRequired != 0 && mode == obfOff) {
+		// One side insists on obfuscation and it cannot be done.
+		d.mu.Lock()
+		s.busy, s.state, s.nextTry = false, srcFailed, time.Now().Add(reaskInterval)
+		d.mu.Unlock()
+		c.Close()
+		return
+	}
+	var conn net.Conn = c
+	if obf {
+		if conn, err = obfuscateOutgoing(c, hash); err != nil {
+			c.Close()
+			d.mu.Lock()
+			s.busy, s.state, s.nextTry = false, srcFailed, time.Now().Add(retryInterval)
+			// The hash may be stale. Unless someone insists, try plain next.
+			s.plain = mode != obfRequired && crypt&cryptRequired == 0
+			if !s.plain {
+				s.fails++
+			} else {
+				s.nextTry = time.Now().Add(5 * time.Second)
+			}
+			d.mu.Unlock()
+			return
+		}
+	}
+	p := e.newPeer(conn, true)
+	p.obfuscated = obf
 	p.dl, p.src = d, s
 	p.run()
 }

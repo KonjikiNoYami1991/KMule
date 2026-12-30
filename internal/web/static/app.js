@@ -127,6 +127,12 @@ function field(id, type, value, attrs) {
   el.addEventListener("input", () => { state.draft[id] = type === "checkbox" ? el.checked : el.value; });
   return el;
 }
+function choice(id, value, options) {
+  const el = h("select", { id }, options.map(([v, label]) => h("option", { value: v }, label)));
+  el.value = id in state.draft ? state.draft[id] : value;
+  el.addEventListener("change", () => { state.draft[id] = el.value; });
+  return el;
+}
 const val = (id, fallback) => (id in state.draft ? state.draft[id] : fallback);
 function clearDraft(prefix) { for (const k of Object.keys(state.draft)) if (k.startsWith(prefix)) delete state.draft[k]; }
 
@@ -268,7 +274,7 @@ const VIEWS = {
       const out = Object.assign({}, s, {
         nick: g("nick", s.nick), tcp_port: Number(g("port", s.tcp_port)), upload_slots: Number(g("slots", s.upload_slots)),
         upload_limit_kb: Number(g("limit", s.upload_limit_kb)), temp_dir: g("temp", s.temp_dir), incoming_dir: g("incoming", s.incoming_dir),
-        server_met_url: g("met", s.server_met_url), allow_lan: g("lan", s.allow_lan),
+        server_met_url: g("met", s.server_met_url), allow_lan: g("lan", s.allow_lan), obfuscation: g("obf", s.obfuscation),
         servers: String(g("servers", (s.servers || []).join("\n"))).split(/\s+/).filter(Boolean),
       });
       const r = await api("PUT", "settings", out);
@@ -282,6 +288,7 @@ const VIEWS = {
     const panel = (title, ...kids) => h("div", { class: "panel" }, h("header", {}, title), h("div", { class: "body" }, kids));
     return h("div", {},
       panel(t("s_network"), h("div", { class: "form2" }, f("nick", t("nick"), "text", s.nick), f("port", t("tcp_port"), "number", s.tcp_port, { min: 1, max: 65535 })),
+        h("div", { class: "form2" }, h("div", {}, h("label", { for: "set-obf" }, t("obfuscation")), choice("set-obf", s.obfuscation, [["on", t("obf_on")], ["required", t("obf_required")], ["off", t("obf_off")]]), h("div", { class: "hint" }, t("obf_hint")))),
         h("label", { class: "check" }, field("set-lan", "checkbox", s.allow_lan), t("allow_lan"))),
       panel(t("s_upload"), h("div", { class: "form2" }, f("slots", t("slots"), "number", s.upload_slots, { min: 1, max: 100 }), f("limit", t("limit"), "number", s.upload_limit_kb, { min: 0 }))),
       panel(t("s_folders"), h("div", { class: "form2" }, f("temp", t("temp_dir"), "text", s.temp_dir), f("incoming", t("incoming_dir"), "text", s.incoming_dir))),

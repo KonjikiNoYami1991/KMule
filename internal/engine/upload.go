@@ -26,6 +26,7 @@ type upEntry struct {
 	since    time.Time
 	lastSeen time.Time
 	p        *peer // the live connection, if any
+	crypt    byte
 	dialing  bool
 }
 
@@ -107,6 +108,7 @@ func (e *Engine) requestUpload(p *peer) error {
 		e.upQueue = append(e.upQueue, entry)
 	}
 	entry.ip, entry.port, entry.file, entry.lastSeen, entry.p = p.ip, p.port, p.upHash, now, p
+	entry.crypt = p.crypt
 	free := len(e.upActive) < e.set.UploadSlots
 	first := e.sortedQueueLocked()[0] == entry
 	rank := e.rankLocked(entry)
@@ -314,7 +316,25 @@ func (e *Engine) callBack(q *upEntry) {
 		e.mu.Unlock()
 		return
 	}
-	p := e.newPeer(c, true)
+	e.mu.Lock()
+	hash, crypt, mode := q.userHash, q.crypt, e.obfModeLocked()
+	e.mu.Unlock()
+	obf := wantObfuscation(mode, crypt, hash)
+	var conn net.Conn = c
+	if obf {
+		conn, err = obfuscateOutgoing(c, hash)
+	} else if mode == obfRequired {
+		err = errPlainRefused
+	}
+	if err != nil {
+		c.Close()
+		e.mu.Lock()
+		q.dialing, q.port = false, 0
+		e.mu.Unlock()
+		return
+	}
+	p := e.newPeer(conn, true)
+	p.obfuscated = obf
 	p.grant = q
 	p.run()
 	e.mu.Lock()

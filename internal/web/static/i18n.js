@@ -34,7 +34,7 @@ en: {
   f_skipped: "{0} hidden or empty files skipped", scanning: "Scanning…", uploaded: "Sent", requests: "Requests", copy_link: "Copy link", copied: "Link copied", no_shared: "No shared files yet.",
   s_network: "Network", nick: "Nickname", tcp_port: "TCP port for peers", s_upload: "Upload", slots: "Upload slots", limit: "Upload limit in KB/s (0 = none)",
   s_folders: "Folders", temp_dir: "Temporary folder", incoming_dir: "Folder for completed files", s_servers: "Servers", server_met: "Address of the server list (server.met)",
-  servers_extra: "Your own servers, one host:port per line, tried first", allow_lan: "Allow sources on the local network", save: "Save", saved: "Saved", saved_restart: "Saved. Restart KMule to apply the new port, name or folders.",
+  servers_extra: "Your own servers, one host:port per line, tried first", allow_lan: "Allow sources on the local network", obfuscation: "Protocol obfuscation", obf_on: "On: obfuscate whenever the other client can", obf_required: "Required: refuse plain connections", obf_off: "Off", obf_hint: "Many clients accept only obfuscated connections. \"Required\" hides more but loses the sources that cannot do it.", save: "Save", saved: "Saved", saved_restart: "Saved. Restart KMule to apply the new port, name or folders.",
 },
 it: {
   overview: "Panoramica", downloads: "Download", search: "Ricerca", sharing: "Condivisione", settings: "Impostazioni", log: "Registro",
@@ -70,6 +70,6 @@ it: {
   f_skipped: "{0} file nascosti o vuoti ignorati", scanning: "Scansione in corso…", uploaded: "Inviati", requests: "Richieste", copy_link: "Copia link", copied: "Link copiato", no_shared: "Ancora nessun file condiviso.",
   s_network: "Rete", nick: "Nome utente", tcp_port: "Porta TCP per i client", s_upload: "Upload", slots: "Slot di upload", limit: "Limite di upload in KB/s (0 = nessuno)",
   s_folders: "Cartelle", temp_dir: "Cartella dei temporanei", incoming_dir: "Cartella dei file completati", s_servers: "Server", server_met: "Indirizzo della lista server (server.met)",
-  servers_extra: "I tuoi server, uno host:porta per riga, provati per primi", allow_lan: "Consenti fonti nella rete locale", save: "Salva", saved: "Salvato", saved_restart: "Salvato. Riavvia KMule per applicare porta, nome o cartelle nuove.",
+  servers_extra: "I tuoi server, uno host:porta per riga, provati per primi", allow_lan: "Consenti fonti nella rete locale", obfuscation: "Offuscamento del protocollo", obf_on: "Attivo: offusca ogni volta che l'altro client lo sa fare", obf_required: "Obbligatorio: rifiuta le connessioni in chiaro", obf_off: "Spento", obf_hint: "Molti client accettano solo connessioni offuscate. \"Obbligatorio\" nasconde di più ma perde le fonti che non lo sanno fare.", save: "Salva", saved: "Salvato", saved_restart: "Salvato. Riavvia KMule per applicare porta, nome o cartelle nuove.",
 },
 };

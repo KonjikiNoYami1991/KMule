@@ -41,6 +41,7 @@ type Settings struct {
 	ServerMetURL  string    `json:"server_met_url"`
 	Servers       []string  `json:"servers"` // "host:port", tried in order
 	AllowLAN      bool      `json:"allow_lan"`
+	Obfuscation   string    `json:"obfuscation"` // "on" (default), "required" or "off"
 	UserHash      ed2k.Hash `json:"user_hash"`
 }
 
@@ -108,6 +109,7 @@ func Open(dataDir string) (*Engine, error) {
 	if b, err := os.ReadFile(e.path("known.json")); err == nil {
 		json.Unmarshal(b, &e.known)
 	}
+	e.set.Obfuscation = e.obfModeLocked()
 	e.limiter.set(e.set.UploadLimitKB)
 	return e, e.saveSettings()
 }
@@ -213,7 +215,19 @@ func (e *Engine) acceptLoop() {
 			c.Close()
 			continue
 		}
-		go e.newPeer(c, false).run()
+		go func() {
+			e.mu.Lock()
+			own, mode := e.set.UserHash, e.obfModeLocked()
+			e.mu.Unlock()
+			oc, obf, err := acceptObfuscated(c, own, mode)
+			if err != nil {
+				c.Close()
+				return
+			}
+			p := e.newPeer(oc, false)
+			p.obfuscated = obf
+			p.run()
+		}()
 	}
 }
 
@@ -266,7 +280,7 @@ func (e *Engine) addDownload(l ed2k.Link) error {
 	}
 	e.mu.Unlock()
 	for _, src := range l.Sources {
-		e.addSource(d, src, 0, "link")
+		e.addSource(d, src, 0, "link", 0, ed2k.Hash{})
 	}
 	if !exists {
 		e.Logf("download added: %s (%d bytes)", l.Name, l.Size)
@@ -584,6 +598,7 @@ func (e *Engine) UpdateSettings(change func(*Settings)) error {
 		e.mu.Unlock()
 		return errors.New("port must be 1-65535, upload slots 1-100, upload limit 0 or more")
 	}
+	e.set.Obfuscation = e.obfModeLocked()
 	e.limiter.set(e.set.UploadLimitKB)
 	err := e.saveSettings()
 	e.mu.Unlock()

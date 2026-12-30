@@ -27,6 +27,8 @@ const (
 	OpOfferFiles    = 0x15
 	OpSearchRequest = 0x16
 	OpGetSources    = 0x19
+	OpGetSrcObfu    = 0x23
+	OpCallbackReqd  = 0x35
 	OpServerList    = 0x32
 	OpSearchResult  = 0x33
 	OpServerStatus  = 0x34

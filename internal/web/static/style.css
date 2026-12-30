@@ -71,8 +71,9 @@ td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: t
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .btn.small { padding: 5px 10px; font-size: 13px; }
 .btn.danger:hover { border-color: var(--bad); color: var(--bad); }
-input[type=text], input[type=password], input[type=number], textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; }
-input:focus, textarea:focus, .btn:focus-visible, .nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=text], input[type=password], input[type=number], textarea, select { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; }
+.hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+input:focus, textarea:focus, select:focus, .btn:focus-visible, .nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 textarea { min-height: 84px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
 label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

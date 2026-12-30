@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,8 +32,9 @@ type ServerState struct {
 }
 
 type serverConn struct {
-	c   net.Conn
-	wmu sync.Mutex
+	c     net.Conn
+	wmu   sync.Mutex
+	flags uint32 // what the server said it supports
 }
 
 func (s *serverConn) send(opcode byte, data []byte) error {
@@ -153,6 +155,7 @@ func (e *Engine) runServer(addr string) {
 	}()
 	e.mu.Lock()
 	hash, nick, port := e.set.UserHash, e.set.Nick, e.set.TCPPort
+	crypt := uint32(ownCryptOptions(e.obfModeLocked()))
 	e.mu.Unlock()
 	var w ed2k.Writer
 	w.Hash(hash)
@@ -161,7 +164,7 @@ func (e *Engine) runServer(addr string) {
 	w.U32(4)
 	w.TagStr(ed2k.TagName, nick)
 	w.TagU32(ed2k.TagVersion, 0x3C)
-	w.TagU32(ed2k.TagServerFlags, 0x0001|0x0008|0x0010|0x0100) // zlib, new tags, unicode, large files
+	w.TagU32(ed2k.TagServerFlags, 0x0001|0x0008|0x0010|0x0100|crypt<<9) // zlib, new tags, unicode, large files; crypt supported, requested, required
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	if s.send(ed2k.OpLoginRequest, w.Bytes()) != nil {
 		return
@@ -199,6 +202,7 @@ func (e *Engine) runServer(addr string) {
 			if r.Err != nil {
 				return
 			}
+			s.flags = r.U32() // absent on very old servers: reads as 0
 			loggedIn = true
 			host, _, _ := net.SplitHostPort(addr)
 			ip := net.ParseIP(host).To4()
@@ -246,6 +250,17 @@ func (e *Engine) runServer(addr string) {
 					e.mu.Unlock()
 				}
 			}
+		case ed2k.OpCallbackReqd:
+			// We have a Low ID and someone asked the server to make us call.
+			id, port := r.U32(), r.U16()
+			var crypt byte
+			var hash ed2k.Hash
+			if r.Len() >= 17 {
+				crypt, hash = r.U8()&0x07, r.Hash()
+			}
+			if r.Err == nil && port != 0 {
+				go e.answerCallback(net.JoinHostPort(ipFromID(id), strconv.Itoa(int(port))), crypt, hash)
+			}
 		case ed2k.OpFoundSources, ed2k.OpFoundSrcObfu:
 			e.onFoundSources(r, pkt.Opcode == ed2k.OpFoundSrcObfu)
 		case ed2k.OpSearchResult:
@@ -275,7 +290,11 @@ func (e *Engine) askServerForSources(d *Download) {
 	} else {
 		w.U32(uint32(d.Size))
 	}
-	s.send(ed2k.OpGetSources, w.Bytes())
+	op := byte(ed2k.OpGetSources)
+	if s.flags&srvObfuscation != 0 && e.obfMode() != obfOff {
+		op = ed2k.OpGetSrcObfu // the answer then carries crypt options and user hashes
+	}
+	s.send(op, w.Bytes())
 }
 
 func (e *Engine) onFoundSources(r *ed2k.Reader, obfuscated bool) {
@@ -287,18 +306,22 @@ func (e *Engine) onFoundSources(r *ed2k.Reader, obfuscated bool) {
 	added := 0
 	for i := 0; i < n && r.Err == nil; i++ {
 		id, port := r.U32(), r.U16()
+		var crypt byte
+		var hash ed2k.Hash
 		if obfuscated {
-			if opts := r.U8(); opts&0x80 != 0 {
-				r.Hash()
+			crypt = r.U8()
+			if crypt&0x80 != 0 {
+				hash = r.Hash()
 			}
+			crypt &= 0x07
 		}
 		if r.Err != nil || d == nil || port == 0 {
 			continue
 		}
 		if id < 1<<24 {
-			e.addSource(d, fmt.Sprintf("low:%d", id), id, "server")
+			e.addSource(d, fmt.Sprintf("low:%d", id), id, "server", crypt, hash)
 		} else {
-			e.addSource(d, fmt.Sprintf("%s:%d", ipFromID(id), port), 0, "server")
+			e.addSource(d, fmt.Sprintf("%s:%d", ipFromID(id), port), 0, "server", crypt, hash)
 		}
 		added++
 	}
@@ -442,4 +465,34 @@ func (e *Engine) Reconnect() {
 	case e.changedSrv <- struct{}{}:
 	default:
 	}
+}
+
+// srvObfuscation is the server flag for obfuscation-aware source answers.
+const srvObfuscation = 0x0400
+
+// answerCallback connects to a client that asked for us through the
+// server. It then asks for what it wants on that connection.
+func (e *Engine) answerCallback(addr string, crypt byte, hash ed2k.Hash) {
+	e.mu.Lock()
+	busy := e.busyAddrs[addr] || len(e.peers) >= maxPeers
+	mode := e.obfModeLocked()
+	e.mu.Unlock()
+	obf := wantObfuscation(mode, crypt, hash)
+	if busy || (!obf && mode == obfRequired) {
+		return
+	}
+	c, err := net.DialTimeout("tcp", addr, connectTimeout)
+	if err != nil {
+		return
+	}
+	var conn net.Conn = c
+	if obf {
+		if conn, err = obfuscateOutgoing(c, hash); err != nil {
+			c.Close()
+			return
+		}
+	}
+	p := e.newPeer(conn, true)
+	p.obfuscated = obf
+	p.run()
 }

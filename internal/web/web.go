@@ -400,6 +400,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
+	if before.Obfuscation != s.eng.GetSettings().Obfuscation {
+		s.eng.Reconnect() // the server must learn the new crypt options
+	}
 	restart := before.TCPPort != in.TCPPort || before.TempDir != in.TempDir || before.IncomingDir != in.IncomingDir || before.Nick != in.Nick
 	reply(w, map[string]any{"ok": true, "restart_needed": restart})
 }

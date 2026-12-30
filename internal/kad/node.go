@@ -35,6 +35,7 @@ type Config struct {
 	Debug    bool
 	Probe    func(addr string) bool // can a TCP connection be opened to addr?
 	Blocked  func(ip net.IP) bool   // the IP filter, or nil
+	Allowed  func() bool            // may packets be sent and read right now? nil = always
 	StateDir string
 }
 
@@ -320,6 +321,9 @@ func (n *Node) verifyKey(ip net.IP) uint32 {
 // and the receiver understands obfuscation; key is the verify key it gave
 // us. With neither, the packet goes out plain.
 func (n *Node) send(addr *net.UDPAddr, opcode byte, data []byte, target ID, key uint32) {
+	if n.cfg.Allowed != nil && !n.cfg.Allowed() {
+		return
+	}
 	packet := append([]byte{protoKad, opcode}, data...)
 	if !target.IsZero() || key != 0 {
 		packet = encrypt(packet, target, key, n.verifyKey(addr.IP))

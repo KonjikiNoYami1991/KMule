@@ -50,7 +50,7 @@ func (e *Engine) UpdateIPFilter() error {
 	e.ipUpdating = true
 	e.mu.Unlock()
 	ranges, err := func() ([]ipfilter.Range, error) {
-		data, err := fetch(url, 200<<20)
+		data, err := e.fetch(url, 200<<20)
 		if err != nil {
 			return nil, err
 		}

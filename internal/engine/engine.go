@@ -14,11 +14,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kmule/internal/ed2k"
 	"kmule/internal/ipfilter"
 	"kmule/internal/kad"
+	"kmule/internal/vpn"
 )
 
 // Version is shown in the UI and sent to peers.
@@ -52,6 +54,7 @@ type Settings struct {
 	IPFilterURL   string    `json:"ipfilter_url"`
 	IPFilterLevel int       `json:"ipfilter_level"` // ranges below this level are blocked; eMule uses 127
 	IPFilterDays  int       `json:"ipfilter_days"`  // days between updates of the list
+	DNSServer     string    `json:"dns_server"`     // resolver for KMule's own lookups; empty = the system's
 	UserHash      ed2k.Hash `json:"user_hash"`
 }
 
@@ -91,6 +94,11 @@ type Engine struct {
 	ipUpdated  time.Time
 	ipUpdating bool
 	ipError    string
+
+	vpn        *vpn.Store
+	netOK      atomic.Bool // false while the VPN is enabled and no tunnel is up
+	vpnOn      bool
+	vpnDNS     []string
 	searchSeq  int
 	ln         net.Listener
 	logLines   []string
@@ -110,6 +118,12 @@ func Open(dataDir string) (*Engine, error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, err
 	}
+	var err error
+	if e.vpn, err = vpn.Open(dataDir); err != nil {
+		return nil, err
+	}
+	set := e.vpn.Load()
+	e.netOK.Store(!set.Enabled) // with the VPN enabled, wait for the helper's word
 	e.set = Settings{
 		Nick: "KMule", TCPPort: 4662, UploadSlots: 8,
 		TempDir: filepath.Join(dataDir, "temp"), IncomingDir: filepath.Join(dataDir, "incoming"),
@@ -204,6 +218,7 @@ func (e *Engine) Start() error {
 	}
 	e.ln = ln
 	e.Logf("KMule %s listening for peers on TCP port %d", Version, e.set.TCPPort)
+	go e.vpnLoop()
 	go e.acceptLoop()
 	go e.shareLoop()
 	go e.serverLoop()
@@ -241,7 +256,7 @@ func (e *Engine) acceptLoop() {
 		e.mu.Lock()
 		tooMany := len(e.peers) >= maxPeers
 		e.mu.Unlock()
-		if tooMany || e.blocked(c.RemoteAddr().String()) {
+		if tooMany || !e.online() || e.blocked(c.RemoteAddr().String()) {
 			c.Close()
 			continue
 		}
@@ -604,6 +619,7 @@ type Overview struct {
 	TempOK        bool           `json:"temp_ok"`
 	IncomingOK    bool           `json:"incoming_ok"`
 	IPFilter      IPFilterStatus `json:"ipfilter"`
+	VPN           VPNBrief       `json:"vpn"`
 }
 
 // Overview returns the status summary.
@@ -623,6 +639,7 @@ func (e *Engine) Overview() Overview {
 	o.TempFree, o.TempOK = freeSpace(temp), writable(temp)
 	o.IncomingFree, o.IncomingOK = freeSpace(incoming), writable(incoming)
 	o.IPFilter = e.IPFilter()
+	o.VPN = e.vpnBrief()
 	return o
 }
 
@@ -655,6 +672,12 @@ func (e *Engine) UpdateSettings(change func(*Settings)) error {
 	e.set.UserHash = old.UserHash
 	if e.set.UDPPort == 0 {
 		e.set.UDPPort = old.UDPPort
+	}
+	e.set.DNSServer = strings.TrimSpace(e.set.DNSServer)
+	if e.set.DNSServer != "" && net.ParseIP(e.set.DNSServer) == nil {
+		e.set = old
+		e.mu.Unlock()
+		return errors.New("the DNS server must be an IP address, or empty for the system's")
 	}
 	if e.set.TCPPort < 1 || e.set.TCPPort > 65535 || e.set.UDPPort < 1 || e.set.UDPPort > 65535 || e.set.UploadSlots < 1 || e.set.UploadSlots > 100 || e.set.UploadLimitKB < 0 {
 		e.set = old

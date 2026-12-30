@@ -4,9 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"io"
 	"net"
-	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -79,14 +77,11 @@ func (e *Engine) serverList() []string {
 	if url == "" {
 		return list
 	}
-	client := http.Client{Timeout: 20 * time.Second}
-	resp, err := client.Get(url)
+	b, err := e.fetch(url, 1<<20)
 	if err != nil {
 		e.Logf("cannot fetch the server list from %s: %v", url, err)
 		return list
 	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	more, err := parseServerMet(b)
 	if err != nil {
 		e.Logf("server list from %s is not usable: %v", url, err)
@@ -123,7 +118,7 @@ func (e *Engine) runServer(addr string) {
 		e.Logf("server %s is blocked by the IP filter", addr)
 		return
 	}
-	c, err := net.DialTimeout("tcp", addr, connectTimeout)
+	c, err := e.dial(addr, connectTimeout)
 	if err != nil {
 		return
 	}
@@ -392,7 +387,7 @@ func (e *Engine) answerCallback(addr string, crypt byte, hash ed2k.Hash) {
 	mode := e.obfModeLocked()
 	e.mu.Unlock()
 	obf := wantObfuscation(mode, crypt, hash)
-	if busy || (!obf && mode == obfRequired) || e.blocked(addr) {
+	if busy || (!obf && mode == obfRequired) || e.blocked(addr) || !e.online() {
 		return
 	}
 	c, err := net.DialTimeout("tcp", addr, connectTimeout)

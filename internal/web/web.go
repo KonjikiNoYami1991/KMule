@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 
 	"kmule/internal/ed2k"
 	"kmule/internal/engine"
+	"kmule/internal/vpn"
 )
 
 //go:embed static
@@ -147,6 +149,40 @@ func (s *Server) Handler() http.Handler {
 	a("POST /api/ipfilter/update", func(w http.ResponseWriter, r *http.Request) {
 		go s.eng.UpdateIPFilter() // the list is large; the page follows the progress in the overview
 		reply(w, nil)
+	})
+	a("GET /api/vpn", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.VPN()) })
+	a("PUT /api/vpn", s.vpnSettings)
+	a("POST /api/vpn/profiles", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Name, Ovpn, User, Password string }
+		if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		p, err := s.eng.VPNStore().Import(in.Name, in.Ovpn, in.User, in.Password)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		reply(w, p)
+	})
+	a("DELETE /api/vpn/profiles/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.eng.VPNStore().Remove(r.PathValue("id")); err != nil {
+			fail(w, 404, err.Error())
+			return
+		}
+		reply(w, nil)
+	})
+	a("POST /api/vpn/return", func(w http.ResponseWriter, r *http.Request) {
+		s.eng.VPNStore().Update(func(set *vpn.Settings) error { set.ReturnNow = time.Now().UnixNano(); return nil })
+		reply(w, nil)
+	})
+	a("POST /api/dns/test", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Name string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil || in.Name == "" || len(in.Name) > 253 {
+			fail(w, 400, "give a host name")
+			return
+		}
+		reply(w, s.eng.ResolveTest(strings.TrimSpace(in.Name)))
 	})
 	a("GET /api/transfers", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Transfers()) })
 	a("GET /api/downloads/{hash}", func(w http.ResponseWriter, r *http.Request) {
@@ -534,4 +570,62 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 	buf.WriteString("]}")
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(buf.Bytes())
+}
+
+// vpnSettings saves the VPN choices: on or off, the times of the return to
+// the preferred profile, the order of the profiles and which are enabled.
+func (s *Server) vpnSettings(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Enabled        bool            `json:"enabled"`
+		StableMinutes  int             `json:"stable_minutes"`
+		MinStayMinutes int             `json:"min_stay_minutes"`
+		CheckTargets   []string        `json:"check_targets"`
+		Order          []string        `json:"order"`
+		On             map[string]bool `json:"on"`
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil {
+		fail(w, 400, "bad request")
+		return
+	}
+	for _, target := range in.CheckTargets {
+		host, _, err := net.SplitHostPort(target)
+		if err != nil || net.ParseIP(host) == nil {
+			fail(w, 400, "check targets must be written as IP:port, for example 1.1.1.1:443")
+			return
+		}
+	}
+	err := s.eng.VPNStore().Update(func(set *vpn.Settings) error {
+		if in.StableMinutes < 1 || in.MinStayMinutes < 1 {
+			return errors.New("the times must be at least one minute")
+		}
+		set.Enabled, set.StableMinutes, set.MinStayMinutes, set.CheckTargets = in.Enabled, in.StableMinutes, in.MinStayMinutes, in.CheckTargets
+		byID := map[string]vpn.Profile{}
+		for _, p := range set.Profiles {
+			byID[p.ID] = p
+		}
+		var ordered []vpn.Profile
+		for _, id := range in.Order {
+			if p, ok := byID[id]; ok {
+				ordered = append(ordered, p)
+				delete(byID, id)
+			}
+		}
+		for _, p := range set.Profiles { // any profile the page did not list keeps its place at the end
+			if _, left := byID[p.ID]; left {
+				ordered = append(ordered, p)
+			}
+		}
+		for i := range ordered {
+			if on, ok := in.On[ordered[i].ID]; ok {
+				ordered[i].Enabled = on
+			}
+		}
+		set.Profiles = ordered
+		return nil
+	})
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	reply(w, nil)
 }

@@ -26,7 +26,7 @@ func (n *Node) readLoop() {
 			continue
 		}
 		addr.IP = ip
-		if n.cfg.Blocked != nil && n.cfg.Blocked(ip) {
+		if n.cfg.Blocked != nil && n.cfg.Blocked(ip) || n.cfg.Allowed != nil && !n.cfg.Allowed() {
 			continue
 		}
 		n.mu.Lock()

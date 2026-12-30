@@ -43,6 +43,9 @@ say "Installing build tools"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends ca-certificates curl tar >/dev/null
+# For the optional VPN support. KMule works without them; the VPN page says what is missing.
+apt-get install -y -qq --no-install-recommends openvpn nftables iproute2 >/dev/null 2>&1 \
+  || echo "Note: openvpn, nftables or iproute2 could not be installed; the VPN support will not be available."
 GO=
 if apt-get install -y -qq --no-install-recommends golang-go >/dev/null 2>&1 && go_ok /usr/bin/go; then
   GO=/usr/bin/go
@@ -100,6 +103,8 @@ fi
 if ! command -v systemctl >/dev/null || [ ! -d /run/systemd/system ]; then
   echo "systemd is not running here, so no service was installed. Start KMule with:"
   echo "  runuser -u $RUN_USER -- $BIN -data $STATE -listen $LISTEN"
+  echo "and, for the VPN support, as root:"
+  echo "  $BIN -vpn-helper -data $STATE -listen $LISTEN -user $RUN_USER"
   exit 0
 fi
 
@@ -124,8 +129,28 @@ PrivateTmp=yes
 [Install]
 WantedBy=multi-user.target
 UNIT
+# The VPN helper is the only part that runs as root: it starts OpenVPN and
+# sets the firewall rule that holds KMule's traffic to the tunnel. It does
+# nothing until the VPN is switched on in the web interface.
+cat > /etc/systemd/system/kmule-vpn.service <<UNIT
+[Unit]
+Description=KMule VPN helper (OpenVPN tunnels and kill switch)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=$BIN -vpn-helper -data $STATE -listen $LISTEN -user $RUN_USER
+Restart=always
+RestartSec=5
+RuntimeDirectory=kmule-vpn
+RuntimeDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 systemctl daemon-reload
-systemctl enable -q kmule.service
+systemctl enable -q kmule.service kmule-vpn.service
+systemctl restart kmule-vpn.service
 systemctl restart kmule.service
 
 say "KMule is running"

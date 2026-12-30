@@ -797,7 +797,9 @@ func (e *Engine) dialSource(d *Download, s *source) {
 	}()
 	var c net.Conn
 	err := errors.New("blocked by the IP filter")
-	if !e.blocked(s.addr) {
+	if !e.online() {
+		err = errors.New("off the network")
+	} else if !e.blocked(s.addr) {
 		c, err = net.DialTimeout("tcp", s.addr, connectTimeout)
 	}
 	if err != nil {

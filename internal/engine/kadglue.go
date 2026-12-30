@@ -1,10 +1,7 @@
 package engine
 
 import (
-	"fmt"
-	"io"
 	"net"
-	"net/http"
 	"os"
 	"strconv"
 	"sync"
@@ -34,8 +31,11 @@ func (e *Engine) startKad() {
 		UserHash: set.UserHash, TCPPort: set.TCPPort, UDPPort: set.UDPPort, AllowLAN: set.AllowLAN,
 		Crypt: func() byte { return ownCryptOptions(e.obfMode()) },
 		Logf:  e.Logf, Debug: os.Getenv("KMULE_DEBUG") != "", StateDir: e.dataDir,
-		Blocked: e.ipf.Blocked,
+		Blocked: e.ipf.Blocked, Allowed: e.online,
 		Probe: func(addr string) bool {
+			if !e.online() {
+				return false
+			}
 			c, err := net.DialTimeout("tcp", addr, 8*time.Second)
 			if err != nil {
 				return false
@@ -101,7 +101,7 @@ func (e *Engine) kadLoop(node *kad.Node) {
 				node.Bootstrap(addrs)
 				if node.Status().Contacts == 0 && url != "" && time.Since(lastNodes) > 30*time.Minute {
 					lastNodes = time.Now()
-					if b, err := fetch(url, 2<<20); err != nil {
+					if b, err := e.fetch(url, 2<<20); err != nil {
 						e.Logf("cannot fetch the Kad node list from %s: %v", url, err)
 					} else {
 						e.Logf("Kad: %d nodes loaded from %s", node.AddNodesDat(b), url)
@@ -220,17 +220,4 @@ func (e *Engine) kadLoop(node *kad.Node) {
 			<-publishing
 		}
 	}
-}
-
-func fetch(url string, limit int64) ([]byte, error) {
-	client := http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("HTTP status %s", resp.Status)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, limit))
 }

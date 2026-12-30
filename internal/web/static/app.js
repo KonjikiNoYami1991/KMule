@@ -68,7 +68,7 @@ function partBar(map, pct) {
 }
 
 const state = { view: "loading", tab: location.hash.slice(1) || "overview", ov: null, data: {}, draft: {} };
-const TABS = ["overview", "downloads", "search", "sharing", "settings", "log"];
+const TABS = ["overview", "downloads", "search", "sharing", "vpn", "settings", "log"];
 
 async function boot() {
   const s = await api("GET", "state");
@@ -119,6 +119,7 @@ function render() {
       : seg("eD2K", "bad", srv.trying ? t("connecting_to", srv.trying) : t("offline")),
     !kad.running ? seg("Kad", "", t("kad_off")) : !kad.verified ? seg("Kad", "bad", t("kad_connecting"))
       : seg("Kad", kad.firewalled ? "warn" : "ok", (kad.firewalled ? t("kad_firewalled") : t("kad_open")) + " · " + t("kad_contacts", kad.verified)),
+    !ov.vpn.enabled ? null : seg("VPN", ov.vpn.state === "up" ? "ok" : ov.vpn.state === "connecting" ? "warn" : "bad", ov.vpn.state === "up" ? ov.vpn.name : t("vs_" + ov.vpn.state)),
     seg("↓", "", rate(ov.download_speed)), seg("↑", "", rate(ov.upload_speed)), seg(t("peers"), "", ov.peers)));
   const keep = document.activeElement && document.activeElement.id;
   const pos = keep && document.activeElement.selectionStart;
@@ -146,6 +147,7 @@ async function refresh() {
       for (const hash of Object.keys(state.open)) if (state.open[hash] && state.dl.has(hash)) detail[hash] = await api("GET", "downloads/" + hash).catch(() => null);
       state.data.detail = detail;
     }
+    if (tab === "vpn") state.data.vpn = await api("GET", "vpn");
     if (tab === "search") state.data.search = await api("GET", "search");
     if (tab === "sharing" || tab === "overview") state.data.shared = await api("GET", "shared");
     if (tab === "log") state.data.log = await api("GET", "log");
@@ -238,6 +240,7 @@ const VIEWS = {
     const srv = ov.server, notes = [];
     const note = (kind, title, text, action) => notes.push(h("div", { class: "notice " + kind }, h("div", {}, h("b", {}, title), h("span", {}, text)), action));
     const reconnect = h("button", { class: "btn small", onclick: guard(() => api("POST", "server/reconnect")) }, t("reconnect"));
+    if (ov.vpn.enabled && ov.vpn.state !== "up") note("bad", t("p_vpn"), t("p_vpn_" + (ov.vpn.state === "no_helper" ? "helper" : "text")) + (ov.vpn.problem ? " " + ov.vpn.problem : ""), h("button", { class: "btn small", onclick: () => go("vpn") }, "VPN"));
     if (!srv.connected) note(ov.kad.verified ? "warn" : "bad", t("p_offline"), t("p_offline_text", srv.known_servers));
     else if (!srv.high_id) note("warn", t("p_lowid", ov.tcp_port), t("p_lowid_text", ov.tcp_port), reconnect);
     const s = state.data.settings || {};
@@ -460,6 +463,65 @@ const VIEWS = {
         : h("div", { class: "empty" }, t("no_shared"))));
   },
 
+  vpn() {
+    const v = state.data.vpn;
+    if (!v) return h("div", { class: "empty" }, "…");
+    const st = v.status, name = (id) => (v.profiles.find((p) => p.id === id) || {}).name || "—";
+    const panel = (title, ...kids) => h("div", { class: "panel" }, h("header", {}, title), h("div", { class: "body" }, kids));
+    const order = state.vpnOrder && state.vpnOrder.length === v.profiles.length && state.vpnOrder.every((id) => v.profiles.some((p) => p.id === id)) ? state.vpnOrder : v.profiles.map((p) => p.id);
+    const list = order.map((id) => v.profiles.find((p) => p.id === id));
+    const save = guard(async () => {
+      const on = {}; for (const p of v.profiles) on[p.id] = val("vpn-on-" + p.id, p.enabled);
+      await api("PUT", "vpn", { enabled: val("vpn-enabled", v.enabled), stable_minutes: Number(val("vpn-stable", v.stable_minutes)), min_stay_minutes: Number(val("vpn-stay", v.min_stay_minutes)),
+        check_targets: String(val("vpn-targets", v.check_targets.join(" "))).split(/[\s,]+/).filter(Boolean), order, on });
+      clearDraft("vpn-"); state.vpnOrder = null; toast(t("saved")); refresh();
+    });
+    const move = (i, d) => () => { const o = order.slice(), j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; state.vpnOrder = o; render(); };
+    const notes = [];
+    const note = (kind, title, text, action) => notes.push(h("div", { class: "notice " + kind }, h("div", {}, h("b", {}, title), h("span", {}, text)), action));
+    if (v.enabled && !v.helper_alive) note("bad", t("vpn_nohelper"), t("vpn_nohelper_text"));
+    else if (v.enabled && st.problem) note(st.state === "up" ? "warn" : "bad", t("vs_" + st.state), st.problem);
+    if (v.enabled && !v.allowed) note("warn", t("vpn_blocked"), t("vpn_blocked_text"));
+    const kv = (k, val2) => h("div", { class: "kv" }, h("b", {}, k), h("span", {}, val2));
+    const ret = st.return_info === "watching" ? t("vpn_return_at", name(list.find((p) => p.enabled).id), new Date(st.return_at).toLocaleTimeString(lang))
+      : st.return_info === "primary_down" ? t("vpn_primary_down", name((list.find((p) => p.enabled) || {}).id)) : "";
+    const status = !v.enabled ? null : h("div", { class: "panel" }, h("header", {}, t("state")), h("div", { class: "body" }, h("div", { class: "dgrid" },
+      kv(t("state"), h("span", { class: "why " + (st.state === "up" ? "good" : st.state === "connecting" ? "wait" : "stop") }, v.helper_alive ? t("vs_" + (st.state || "waiting")) : t("vs_no_helper"))),
+      kv(t("vpn_profile"), st.active ? name(st.active) : "—"), kv(t("vpn_since"), st.state === "up" ? new Date(st.since).toLocaleString(lang) : "—"),
+      kv(t("vpn_tunip"), st.tun_ip || "—"), kv("DNS", (st.dns || []).join(", ") || "—"), kv(t("vpn_kill"), st.kill_switch ? t("vpn_kill_on") : t("vpn_kill_off"))),
+      ret ? h("div", { class: "row" }, h("span", { class: "hint grow" }, ret), h("button", { class: "btn small", onclick: guard(async () => { await api("POST", "vpn/return"); toast(t("vpn_return_asked")); }) }, t("vpn_return_now"))) : null));
+    const rows = list.map((p, i) => h("tr", {},
+      h("td", { class: "num" }, i + 1), h("td", {}, h("div", { class: "name" }, p.name, i === list.findIndex((x) => val("vpn-on-" + x.id, x.enabled)) ? h("span", { class: "tag" }, t("vpn_primary")) : null, st.active === p.id && st.state === "up" ? h("span", { class: "tag shared" }, t("vpn_inuse")) : null),
+        (p.dropped || []).length ? h("div", { class: "why" }, t("vpn_dropped", p.dropped.join(", "))) : null),
+      h("td", { class: "mono hide-s" }, p.remotes[0].host + ":" + p.remotes[0].port + " " + p.remotes[0].proto + (p.remotes.length > 1 ? " +" + (p.remotes.length - 1) : "")),
+      h("td", { class: "hide-s" }, p.user || "—"),
+      h("td", {}, h("label", { class: "check" }, field("vpn-on-" + p.id, "checkbox", p.enabled), t("vpn_use"))),
+      h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", title: t("vpn_up"), "aria-label": t("vpn_up"), disabled: i === 0, onclick: move(i, -1) }, "▲"), h("button", { class: "btn small", title: t("vpn_down"), "aria-label": t("vpn_down"), disabled: i === list.length - 1, onclick: move(i, 1) }, "▼"),
+        h("button", { class: "btn small danger", onclick: guard(async () => { if (!confirm(t("vpn_remove_confirm", p.name))) return; await api("DELETE", "vpn/profiles/" + p.id); state.vpnOrder = null; refresh(); }) }, t("remove"))))));
+    const file = h("input", { type: "file", accept: ".ovpn,.conf,text/plain", id: "vpn-file", "aria-label": t("vpn_file") });
+    file.addEventListener("change", async () => { const f = file.files[0]; if (!f) return; state.draft["imp-ovpn"] = await f.text(); if (!val("imp-name", "")) state.draft["imp-name"] = f.name.replace(/\.(ovpn|conf)$/i, ""); render(); });
+    const imp = guard(async () => {
+      const p = await api("POST", "vpn/profiles", { name: val("imp-name", ""), ovpn: val("imp-ovpn", ""), user: val("imp-user", ""), password: val("imp-pass", "") });
+      clearDraft("imp-"); state.vpnOrder = null; toast(t("vpn_imported", p.name)); refresh();
+    });
+    const lab = (id, label, el) => h("div", {}, h("label", { for: id }, label), el);
+    return h("div", {}, notes, status,
+      panel(t("vpn_settings"), h("label", { class: "check" }, field("vpn-enabled", "checkbox", v.enabled), t("vpn_enable")), h("div", { class: "hint" }, t("vpn_enable_hint")),
+        h("div", { class: "form2" }, lab("vpn-stable", t("vpn_stable"), field("vpn-stable", "number", v.stable_minutes, { min: 1, max: 1440 })), lab("vpn-stay", t("vpn_stay"), field("vpn-stay", "number", v.min_stay_minutes, { min: 1, max: 1440 }))),
+        lab("vpn-targets", t("vpn_targets"), field("vpn-targets", "text", v.check_targets.join(" "), { spellcheck: "false" }))),
+      h("div", { class: "panel" }, h("header", {}, t("vpn_profiles"), h("span", { class: "tag" }, list.length)), list.length
+        ? h("table", {}, h("thead", {}, h("tr", {}, h("th", { class: "num" }, "#"), h("th", {}, t("name")), h("th", { class: "hide-s" }, t("server")), h("th", { class: "hide-s" }, t("vpn_user")), h("th", {}), h("th", {}))), h("tbody", {}, rows))
+        : h("div", { class: "empty" }, t("vpn_none")), h("div", { class: "body hint" }, t("vpn_order_hint"))),
+      h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),
+      panel(t("vpn_import"), h("div", { class: "form2" }, lab("vpn-file", t("vpn_file"), file), lab("imp-name", t("name"), field("imp-name", "text", ""))),
+        lab("imp-ovpn", t("vpn_text"), field("imp-ovpn", "textarea", "", { spellcheck: "false", placeholder: "client\nremote …" })),
+        h("div", { class: "form2" }, lab("imp-user", t("vpn_user"), field("imp-user", "text", "", { autocomplete: "off", spellcheck: "false" })), lab("imp-pass", t("password"), field("imp-pass", "password", "", { autocomplete: "new-password" }))),
+        h("div", { class: "row" }, h("span", { class: "hint grow" }, t("vpn_import_hint")), h("button", { class: "btn primary", onclick: imp }, t("vpn_import_go")))),
+      h("div", { class: "panel" }, h("header", {}, t("vpn_events")), (st.events || []).length
+        ? h("div", { class: "log" }, st.events.slice().reverse().map((e) => new Date(e.time).toLocaleString(lang) + "  " + e.text).join("\n"))
+        : h("div", { class: "empty" }, t("vpn_noevents"))));
+  },
+
   settings() {
     const s = state.data.settings;
     if (!s) return h("div", { class: "empty" }, "…");
@@ -471,7 +533,7 @@ const VIEWS = {
         upload_limit_kb: Number(g("limit", s.upload_limit_kb)), temp_dir: g("temp", s.temp_dir), incoming_dir: g("incoming", s.incoming_dir),
         server_met_url: g("met", s.server_met_url), allow_lan: g("lan", s.allow_lan), obfuscation: g("obf", s.obfuscation),
         udp_port: Number(g("udp", s.udp_port)), kad_disabled: !g("kad", !s.kad_disabled), nodes_dat_url: g("nodes", s.nodes_dat_url),
-        ipfilter_off: !g("ipf", !s.ipfilter_off), ipfilter_url: g("ipfurl", s.ipfilter_url), ipfilter_level: Number(g("ipflevel", s.ipfilter_level)), ipfilter_days: Number(g("ipfdays", s.ipfilter_days)),
+        dns_server: g("dns", s.dns_server), ipfilter_off: !g("ipf", !s.ipfilter_off), ipfilter_url: g("ipfurl", s.ipfilter_url), ipfilter_level: Number(g("ipflevel", s.ipfilter_level)), ipfilter_days: Number(g("ipfdays", s.ipfilter_days)),
         kad_nodes: String(g("kadnodes", (s.kad_nodes || []).join("\n"))).split(/\s+/).filter(Boolean),
         servers: String(g("servers", (s.servers || []).join("\n"))).split(/\s+/).filter(Boolean),
       });
@@ -495,6 +557,12 @@ const VIEWS = {
       panel("Kad", h("label", { class: "check" }, field("set-kad", "checkbox", !s.kad_disabled), t("kad_enabled")),
         h("div", { class: "form2" }, f("udp", t("udp_port"), "number", s.udp_port, { min: 1, max: 65535 }), f("nodes", t("nodes_dat"), "text", s.nodes_dat_url)),
         f("kadnodes", t("kad_nodes"), "textarea", (s.kad_nodes || []).join("\n"))),
+      panel("DNS", f("dns", t("dns_server"), "text", s.dns_server, { placeholder: "192.168.1.2", spellcheck: "false" }), h("div", { class: "hint" }, t("dns_hint")),
+        h("div", { class: "row" }, h("div", { class: "grow" }, field("dns-name", "text", "upd.emule-security.org", { "aria-label": t("dns_name"), spellcheck: "false" })),
+          h("button", { class: "btn", onclick: guard(async () => { state.dnsTest = await api("POST", "dns/test", { name: val("dns-name", "upd.emule-security.org") }); render(); }) }, t("dns_test"))),
+        state.dnsTest ? h("div", { class: "why " + (state.dnsTest.error || state.dnsTest.blocked ? "stop" : "good") },
+          state.dnsTest.error ? t("dns_error", state.dnsTest.error) : state.dnsTest.blocked ? t("dns_blocked", state.dnsTest.server || t("dns_system"))
+            : t("dns_ok", state.dnsTest.addresses.join(", "), state.dnsTest.server || t("dns_system"), state.dnsTest.millis)) : null),
       panel(t("ipfilter"), h("label", { class: "check" }, field("set-ipf", "checkbox", !s.ipfilter_off), t("ipf_enabled")),
         f("ipfurl", t("ipf_url"), "text", s.ipfilter_url),
         h("div", { class: "form2" }, f("ipflevel", t("ipf_level"), "number", s.ipfilter_level, { min: 1, max: 255 }), f("ipfdays", t("ipf_days"), "number", s.ipfilter_days, { min: 1, max: 365 })),

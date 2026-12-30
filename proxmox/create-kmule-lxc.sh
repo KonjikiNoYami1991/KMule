@@ -33,9 +33,22 @@ push_and_install() { # $1 = container id, the rest = environment for install.sh
   pct exec "$id" -- env "$@" /root/kmule-src/install.sh
 }
 
+# allow_tun gives the container the tunnel device that OpenVPN needs
+# (https://pve.proxmox.com/wiki/OpenVPN_in_LXC). It takes effect at the next
+# start of the container.
+allow_tun() {
+  local conf="/etc/pve/lxc/$1.conf"
+  grep -q 'dev/net/tun' "$conf" 2>/dev/null && return 1
+  printf '%s\n' 'lxc.cgroup2.devices.allow: c 10:200 rwm' 'lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file' >> "$conf"
+}
+
 if [ "${1:-}" = "--update" ]; then
   [ -n "${2:-}" ] || { echo "usage: $0 --update <CTID>" >&2; exit 2; }
   push_and_install "$2"
+  if allow_tun "$2"; then
+    echo "The container can now use a tunnel device, which the VPN support needs."
+    echo "Restart it once when convenient:  pct reboot $2"
+  fi
   exit 0
 fi
 
@@ -59,6 +72,7 @@ ENVS=(KMULE_DOWNLOADS=/srv/kmule)
 if [ -n "${DOWNLOADS:-}" ]; then ARGS+=("--mp$MP" "$DOWNLOADS,mp=/srv/kmule"); MP=$((MP + 1)); fi
 if [ -n "${SHARE:-}" ]; then ARGS+=("--mp$MP" "$SHARE,mp=/srv/shared,ro=1"); ENVS+=(KMULE_SHARE=/srv/shared); fi
 pct create "$CTID" "$TEMPLATES:vztmpl/$TEMPLATE" "${ARGS[@]}"
+allow_tun "$CTID" || true
 pct start "$CTID"
 
 echo "== Waiting for the network"

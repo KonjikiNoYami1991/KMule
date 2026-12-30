@@ -329,7 +329,7 @@ func (e *Engine) fillSlots() {
 func (e *Engine) callBack(q *upEntry) {
 	var c net.Conn
 	err := errors.New("blocked by the IP filter")
-	if !e.blocked(q.ip) {
+	if e.online() && !e.blocked(q.ip) {
 		c, err = net.DialTimeout("tcp", net.JoinHostPort(q.ip, strconv.Itoa(q.port)), connectTimeout)
 	}
 	if err != nil {

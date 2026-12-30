@@ -115,10 +115,15 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   full redraw in about 12 ms, the list answered by the engine in about 80 ms and
   only the changed rows sent, 60 frames a second while scrolling in headless
   Chromium;
+- Low ID through a server: a KMule whose port is closed gets a Low ID from the
+  test server; a KMule with a High ID and aMule each ask the server for a
+  callback, the Low ID node connects to them and they download its file
+  (checked by SHA-256);
 - installation in a Debian 13 container and the Docker image.
 
 Not tested yet: real eD2K servers and real sources (the development environment
-cannot reach the network), Low ID callbacks, files over 4 GB, the systemd service
+cannot reach the network), a callback asked to a Low ID aMule, Low ID on Kad
+(buddies), files over 4 GB, the systemd service
 and the Proxmox script on a real host.
 
 Known limits, which matter on the real network:
@@ -302,8 +307,8 @@ kept in a file readable only by KMule's user and root, not encrypted.
 
 ## Planned next
 
-Good behaviour with a Low ID (callbacks, Kad buddies), which matters behind a
-VPN; the rest of stage 2; then stage 3, with protection based on what a client
+Low ID on Kad (buddies and callbacks for firewalled nodes), which matters behind
+a VPN; the rest of stage 2; then stage 3, with protection based on what a client
 does rather than on its name.
 
 ## Development
@@ -433,10 +438,15 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   lunghezza della lista, un ridisegno completo in circa 12 ms, la lista
   restituita dal motore in circa 80 ms e inviate solo le righe cambiate, 60
   fotogrammi al secondo durante lo scorrimento in Chromium senza schermo;
+- ID basso tramite server: un KMule con la porta chiusa riceve un ID basso dal
+  server di prova; un KMule con ID alto e aMule chiedono ciascuno al server una
+  callback, il nodo con ID basso si collega a loro e scaricano il suo file
+  (controllato con SHA-256);
 - installazione in un container Debian 13 e immagine Docker.
 
 Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
-raggiunge la rete), callback con ID basso, file oltre i 4 GB, il servizio systemd
+raggiunge la rete), una callback chiesta a un aMule con ID basso, ID basso su Kad
+(buddy), file oltre i 4 GB, il servizio systemd
 e lo script Proxmox su un host vero.
 
 Limiti noti, che sulla rete vera contano:
@@ -625,7 +635,8 @@ root, non cifrato.
 
 ## Prossimi passi
 
-Buon funzionamento con ID basso (callback, buddy Kad), che dietro una VPN conta;
+ID basso su Kad (buddy e callback per i nodi dietro firewall), che dietro una VPN
+conta;
 il resto della tappa 2; poi la tappa 3, con una protezione basata su ciò che un
 client fa e non sul suo nome.
 

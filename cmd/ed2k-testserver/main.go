@@ -9,8 +9,10 @@ import (
 	"flag"
 	"log"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"kmule/internal/ed2k"
 )
@@ -31,6 +33,12 @@ type file struct {
 var (
 	mu    sync.Mutex
 	files = map[ed2k.Hash]*file{}
+	// Clients whose port the server could not reach get a Low ID, a small
+	// number in place of their address; others reach them only by asking
+	// the server to make them call back.
+	lowIDs  = map[uint32]net.Conn{}
+	nextLow = uint32(1000)
+	writeMu sync.Mutex
 )
 
 func main() {
@@ -51,6 +59,8 @@ func main() {
 }
 
 func send(c net.Conn, opcode byte, data []byte) {
+	writeMu.Lock()
+	defer writeMu.Unlock()
 	c.Write(ed2k.Packet{Proto: ed2k.ProtoEdonkey, Opcode: opcode, Data: data}.Bytes())
 }
 
@@ -64,6 +74,9 @@ func serve(c net.Conn) {
 	me := client{id: uint32(ip[0]) | uint32(ip[1])<<8 | uint32(ip[2])<<16 | uint32(ip[3])<<24}
 	defer func() {
 		mu.Lock()
+		if lowIDs[me.id] == c {
+			delete(lowIDs, me.id)
+		}
 		for _, f := range files {
 			delete(f.sources, me)
 		}
@@ -85,6 +98,16 @@ func serve(c net.Conn) {
 				if t.ID == ed2k.TagServerFlags {
 					me.crypt = byte(t.Int>>9) & 0x07
 				}
+			}
+			if probe, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(int(me.port))), 2*time.Second); err == nil {
+				probe.Close()
+			} else {
+				mu.Lock()
+				nextLow++
+				me.id = nextLow
+				lowIDs[me.id] = c
+				mu.Unlock()
+				log.Printf("%s: port %d is not reachable, Low ID %d", host, me.port, me.id)
 			}
 			log.Printf("login from %s, client port %d, crypt options %d", host, me.port, me.crypt)
 			var w ed2k.Writer
@@ -165,6 +188,25 @@ func serve(c net.Conn) {
 			} else {
 				send(c, ed2k.OpFoundSources, w.Bytes())
 			}
+		case 0x1C: // OP_CALLBACKREQUEST: make a Low ID client connect to the asker
+			id := r.U32()
+			mu.Lock()
+			target := lowIDs[id]
+			mu.Unlock()
+			if target == nil {
+				log.Printf("%s asks a callback from %d: not connected", host, id)
+				send(c, 0x36, nil) // OP_CALLBACK_FAIL
+				break
+			}
+			var w ed2k.Writer
+			w.U32(uint32(ip[0]) | uint32(ip[1])<<8 | uint32(ip[2])<<16 | uint32(ip[3])<<24)
+			w.U16(me.port)
+			if me.crypt&0x01 != 0 {
+				w.U8(me.crypt)
+				w.Hash(me.hash)
+			}
+			log.Printf("%s asks a callback from %d: relayed", host, id)
+			send(target, ed2k.OpCallbackReqd, w.Bytes())
 		case ed2k.OpSearchRequest:
 			words := searchWords(pkt.Data)
 			var w ed2k.Writer

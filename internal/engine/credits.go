@@ -349,6 +349,7 @@ func (e *Engine) creditsLoop() {
 			return
 		case <-t.C:
 			e.credits.save(e.path("credits.json"))
+			e.saveSharePrefs()
 		}
 	}
 }

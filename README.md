@@ -94,7 +94,7 @@ changed. Go, standard library only.
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
 | 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), UDP re-ask (**done**), compressed blocks (**done**), obfuscation toward the server (**done**), AICH repair of damaged parts (**done**) | done, with the limits listed below |
-| 3 | Credits with secure identification (**done**), slot control (**done**), PowerShare, protection based on behaviour (the MorphXT ideas, brought up to date) | in progress |
+| 3 | Credits with secure identification (**done**), slot control (**done**), PowerShare and file priorities (**done**), protection based on behaviour (the MorphXT ideas, brought up to date) | in progress |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
 
@@ -165,7 +165,15 @@ Known limits, which matter on the real network:
   identity (or whose user hash never came with a key). The identity key is the
   protocol's 384-bit RSA, kept in `identity.json` in the data folder: keep that
   file with the rest of the data, or the credits earned with other clients are
-  lost. A file's priority does not yet weigh in the queue.
+  lost.
+- PowerShare is set per shared file on the Sharing page: on, or on until the
+  file has been uploaded a chosen number of times its size. Clients asking for a
+  PowerShare file come before all others in the queue. MorphXT's automatic mode,
+  which follows the number of complete sources, is not there: KMule does not
+  yet learn that number for the files it shares. A file's priority (very low to
+  release) multiplies the score with eMule's figures. Both are set one file at a
+  time for now. Covered by unit tests and tried in the browser, not under a
+  real queue.
 - Upload slots are automatic for new installations: the upload limit divided by
   the speed aimed at per slot (50 KB/s unless changed), from 2 to 100; with no
   limit, 20 or more as the upload grows. When all slots are busy and together
@@ -471,7 +479,7 @@ standard.
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
 | 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), richiesta UDP alle code (**fatto**), blocchi compressi (**fatto**), offuscamento verso il server (**fatto**), riparazione AICH delle parti danneggiate (**fatta**) | fatta, con i limiti elencati sotto |
-| 3 | Crediti con identificazione sicura (**fatti**), controllo degli slot (**fatto**), PowerShare, protezione basata sul comportamento (le idee di MorphXT, aggiornate) | in corso |
+| 3 | Crediti con identificazione sicura (**fatti**), controllo degli slot (**fatto**), PowerShare e priorità dei file (**fatti**), protezione basata sul comportamento (le idee di MorphXT, aggiornate) | in corso |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
 
@@ -548,8 +556,15 @@ Limiti noti, che sulla rete vera contano:
   provato la propria identità (o il cui hash utente non si è mai presentato con
   una chiave). La chiave d'identità è la RSA a 384 bit del protocollo, tenuta in
   `identity.json` nella cartella dei dati: conserva quel file con il resto dei
-  dati, altrimenti i crediti guadagnati presso gli altri client vanno persi. La
-  priorità di un file non pesa ancora nella coda.
+  dati, altrimenti i crediti guadagnati presso gli altri client vanno persi.
+- PowerShare si imposta per ogni file nella pagina Condivisione: attivo, oppure
+  attivo finché il file non è stato inviato un numero scelto di volte la sua
+  dimensione. I client che chiedono un file in PowerShare passano davanti a
+  tutti gli altri nella coda. Manca la modalità automatica di MorphXT, che segue
+  il numero di fonti complete: KMule non conosce ancora quel numero per i file
+  che condivide. La priorità di un file (da molto bassa a release) moltiplica il
+  punteggio con i valori di eMule. Per ora si impostano un file alla volta.
+  Coperti da test unitari e provati nel browser, non con una coda vera.
 - Gli slot di upload sono automatici per le nuove installazioni: il limite di
   upload diviso per la velocità cercata per slot (50 KB/s se non la cambi), da
   2 a 100; senza limite, 20 o più al crescere dell'upload. Quando tutti gli slot

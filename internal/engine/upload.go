@@ -134,21 +134,31 @@ func (e *Engine) requestUpload(p *peer) error {
 }
 
 // score is what orders the queue: the seconds waited, multiplied by what
-// the client's credits are worth.
+// the client's credits are worth and by the priority of the file it asks.
 func (e *Engine) scoreLocked(q *upEntry, now time.Time) float64 {
-	return now.Sub(q.since).Seconds() * e.credits.ratio(q.userHash, q.credits)
+	prio := ""
+	if p := e.sharePrefs[q.file]; p != nil {
+		prio = p.Priority
+	}
+	return now.Sub(q.since).Seconds() * e.credits.ratio(q.userHash, q.credits) * prioFactor(prio)
 }
 
-// sortedQueueLocked orders the queue by score, highest first; equal scores
-// by who came first.
+// sortedQueueLocked orders the queue: clients asking for a PowerShare
+// file first, then by score, highest first; equal scores by who came
+// first.
 func (e *Engine) sortedQueueLocked() []*upEntry {
 	q := append([]*upEntry(nil), e.upQueue...)
 	now := time.Now()
 	score := make(map[*upEntry]float64, len(q))
+	power := make(map[*upEntry]bool, len(q))
 	for _, x := range q {
 		score[x] = e.scoreLocked(x, now)
+		power[x] = e.powerSharedLocked(x.file)
 	}
 	sort.SliceStable(q, func(i, j int) bool {
+		if power[q[i]] != power[q[j]] {
+			return power[q[i]]
+		}
 		if score[q[i]] != score[q[j]] {
 			return score[q[i]] > score[q[j]]
 		}
@@ -290,6 +300,8 @@ func (p *peer) uploadLoop() {
 			p.credit(int64(n), 0)
 			if req.file.shared != nil {
 				req.file.shared.Uploaded += int64(n)
+				e.sharePrefLocked(req.hash).Uploaded += int64(n)
+				e.prefsDirty = true
 			}
 			e.mu.Unlock()
 		}

@@ -252,6 +252,11 @@ type SharedInfo struct {
 	Uploaded int64  `json:"uploaded"`
 	Requests int    `json:"requests"`
 	Link     string `json:"link"`
+	// What the owner set for the file, and whether PowerShare applies now.
+	Priority   string  `json:"priority"`
+	PowerShare string  `json:"powershare"` // off, on, until
+	Times      float64 `json:"times"`
+	Powered    bool    `json:"powered"`
 }
 
 // Shared returns the folder diagnosis and the shared files.
@@ -260,8 +265,19 @@ func (e *Engine) Shared() ([]FolderStatus, []SharedInfo) {
 	defer e.mu.Unlock()
 	files := make([]SharedInfo, 0, len(e.shared))
 	for _, f := range e.shared {
-		files = append(files, SharedInfo{f.Hash.String(), f.Name, f.Path, f.Size, f.Uploaded, f.Requests,
-			ed2k.Link{Name: f.Name, Size: f.Size, Hash: f.Hash, AICH: f.aichRoot()}.String()})
+		info := SharedInfo{Hash: f.Hash.String(), Name: f.Name, Path: f.Path, Size: f.Size, Uploaded: f.Uploaded, Requests: f.Requests,
+			Link: ed2k.Link{Name: f.Name, Size: f.Size, Hash: f.Hash, AICH: f.aichRoot()}.String(), Priority: "normal", PowerShare: "off"}
+		if p := e.sharePrefs[f.Hash]; p != nil {
+			info.Uploaded = p.Uploaded // over all time, not only since the start
+			if p.Priority != "" {
+				info.Priority = p.Priority
+			}
+			if p.PowerShare != "" {
+				info.PowerShare, info.Times = p.PowerShare, p.Times
+			}
+			info.Powered = e.powerSharedLocked(f.Hash)
+		}
+		files = append(files, info)
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return append([]FolderStatus(nil), e.folders...), files

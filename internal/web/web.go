@@ -138,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 		folders, files := s.eng.Shared()
 		reply(w, map[string]any{"folders": folders, "files": files})
 	})
+	a("POST /api/shared/bulk", s.sharedBulk)
 	a("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.GetSettings()) })
 	a("PUT /api/settings", s.putSettings)
 	a("POST /api/search", s.search)
@@ -406,6 +407,31 @@ func (s *Server) addDownloads(w http.ResponseWriter, r *http.Request) {
 
 // downloadBulk applies one action to many downloads in a single request,
 // so that a selection of hundreds does not become hundreds of requests.
+// sharedBulk sets the priority or PowerShare of shared files.
+func (s *Server) sharedBulk(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Hashes     []string
+		Priority   string
+		PowerShare string
+		Times      float64
+	}
+	if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in) != nil || len(in.Hashes) == 0 {
+		fail(w, 400, "bad request")
+		return
+	}
+	var hashes []ed2k.Hash
+	for _, text := range in.Hashes {
+		if h, err := ed2k.ParseHash(text); err == nil {
+			hashes = append(hashes, h)
+		}
+	}
+	if err := s.eng.SetSharePref(hashes, in.Priority, in.PowerShare, in.Times); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	reply(w, nil)
+}
+
 func (s *Server) downloadBulk(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Hashes []string

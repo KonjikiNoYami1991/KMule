@@ -621,13 +621,21 @@ const VIEWS = {
       h("button", { class: "btn primary", onclick: () => { const p = (val("share-path", "") || "").trim(); if (p) saveShares(set.shares.concat([{ path: p, recursive: val("share-rec", true) }])); } }, t("add_folder"))));
     const copy = (f) => guard(async () => { await navigator.clipboard.writeText(f.link); toast(t("copied")); });
     const so = sorter("shared", "name", 1);
-    const files = so.apply(data.files), makeFile = (f) => h("tr", { class: "vrow" }, h("td", {}, h("div", { class: "name", title: f.name }, f.name), h("div", { class: "why", title: f.path }, f.path)),
-      h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests),
+    const setPref = (f, body) => guard(async () => { await api("POST", "shared/bulk", Object.assign({ hashes: [f.hash] }, body)); state.data.shared = null; refresh(); })();
+    const prioSel = (f) => { const el = h("select", { "aria-label": t("priority"), onchange: () => setPref(f, { priority: el.value }) }, ["release", "high", "normal", "low", "verylow"].map((p) => h("option", { value: p }, t("prio_" + p)))); el.value = f.priority; return el; };
+    const psSel = (f) => {
+      const steps = [1, 2, 3, 5, 10]; if (f.powershare === "until" && !steps.includes(f.times)) steps.push(f.times);
+      const el = h("select", { "aria-label": "PowerShare", onchange: () => { const v = el.value; setPref(f, v.startsWith("u") ? { powershare: "until", times: Number(v.slice(1)) } : { powershare: v }); } },
+        h("option", { value: "off" }, t("ps_off")), h("option", { value: "on" }, t("ps_on")), steps.map((n) => h("option", { value: "u" + n }, t("ps_until", n))));
+      el.value = f.powershare === "until" ? "u" + f.times : f.powershare; return el;
+    };
+    const files = so.apply(data.files), makeFile = (f) => h("tr", { class: "vrow" }, h("td", {}, h("div", { class: "name", title: f.name }, f.name, f.powered ? h("span", { class: "tag" }, "PowerShare") : null), h("div", { class: "why", title: f.path }, f.path)),
+      h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests), h("td", {}, prioSel(f)), h("td", {}, psSel(f)),
       h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
     return h("div", {},
       h("div", { class: "panel" }, h("header", {}, t("shared_folders"), state.ov && state.ov.scanning ? h("span", { class: "tag" }, t("scanning")) : null), h("table", {}, h("tbody", {}, folders)), addForm),
-      h("div", { class: "panel" }, h("header", {}, t("shared_files"), h("span", { class: "tag" }, data.files.length)), files.length
-        ? h("table", { class: "vt" }, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num"), so.th("uploaded", t("uploaded"), "num hide-s"), so.th("requests", t("requests"), "num hide-s"), h("th", {}))), vrows("shared", files, 48, makeFile))
+      h("div", { class: "panel" }, h("header", {}, t("shared_files"), h("span", { class: "tag" }, data.files.length)), files.length ? h("div", { class: "body hint" }, t("ps_hint")) : null, files.length
+        ? h("table", { class: "vt" }, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num"), so.th("uploaded", t("uploaded"), "num hide-s"), so.th("requests", t("requests"), "num hide-s"), so.th("priority", t("priority")), so.th("powershare", "PowerShare"), h("th", {}))), vrows("shared", files, 48, makeFile))
         : h("div", { class: "empty" }, t("no_shared"))));
   },
 

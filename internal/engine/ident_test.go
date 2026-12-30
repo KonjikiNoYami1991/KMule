@@ -104,3 +104,26 @@ func TestQueueOrder(t *testing.T) {
 		t.Fatalf("wrong order: %v %v %v", got[0].userHash[0], got[1].userHash[0], got[2].userHash[0])
 	}
 }
+
+// PowerShare goes before everything; a file's priority weighs the score.
+func TestQueueOrderFiles(t *testing.T) {
+	e := &Engine{shared: map[ed2k.Hash]*SharedFile{}, sharePrefs: map[ed2k.Hash]*sharePref{}}
+	e.credits.m = map[ed2k.Hash]*creditRec{}
+	plain, power, release, spent := ed2k.Hash{1}, ed2k.Hash{2}, ed2k.Hash{3}, ed2k.Hash{4}
+	for _, h := range []ed2k.Hash{plain, power, release, spent} {
+		e.shared[h] = &SharedFile{Hash: h, Size: 1000}
+	}
+	e.sharePrefs[power] = &sharePref{PowerShare: "until", Times: 2, Uploaded: 1999}
+	e.sharePrefs[spent] = &sharePref{PowerShare: "until", Times: 2, Uploaded: 2000} // uploaded twice: back to normal
+	e.sharePrefs[release] = &sharePref{Priority: "release"}
+	now := time.Now()
+	a := &upEntry{file: plain, since: now.Add(-100 * time.Second)}  // 100 × 0.7
+	b := &upEntry{file: release, since: now.Add(-50 * time.Second)} // 50 × 1.8
+	c := &upEntry{file: power, since: now.Add(-time.Second)}
+	d := &upEntry{file: spent, since: now.Add(-90 * time.Second)} // 90 × 0.7
+	e.upQueue = []*upEntry{a, d, b, c}
+	got := e.sortedQueueLocked()
+	if got[0] != c || got[1] != b || got[2] != a || got[3] != d {
+		t.Fatalf("wrong order: %v %v %v %v", got[0].file[0], got[1].file[0], got[2].file[0], got[3].file[0])
+	}
+}

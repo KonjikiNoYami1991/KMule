@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"net"
 
 	"kmule/internal/ed2k"
 )
@@ -17,6 +18,7 @@ import (
 const (
 	protoKad       = 0xE4
 	protoKadPacked = 0xE5
+	protoClient    = 0xC5 // the emule protocol, for packets between clients
 
 	opBootstrapReq  = 0x01
 	opBootstrapRes  = 0x09
@@ -260,4 +262,48 @@ func unpack(b []byte) (opcode byte, data []byte, err error) {
 		return b[1], out, err
 	}
 	return 0, nil, errors.New("not a Kad packet")
+}
+
+// Packets between clients (not Kad ones) share the socket. Obfuscated, they
+// are keyed by the receiver's user hash and the sender's public address.
+const magicClientUDP = 91
+
+func clientKey(userHash ed2k.Hash, senderIP net.IP, random []byte) []byte {
+	key := append([]byte{}, userHash[:]...)
+	key = append(key, senderIP.To4()...)
+	key = append(key, magicClientUDP)
+	return append(key, random...)
+}
+
+// decryptClient undoes the obfuscation of a packet a client sent to us.
+func decryptClient(b []byte, own ed2k.Hash, senderIP net.IP) ([]byte, bool) {
+	if len(b) < 3+4+1+2 || senderIP.To4() == nil {
+		return nil, false
+	}
+	out := make([]byte, len(b)-3)
+	udpCipher(clientKey(own, senderIP, b[1:3])).XORKeyStream(out, b[3:])
+	if binary.LittleEndian.Uint32(out) != magicUDP {
+		return nil, false
+	}
+	pad := int(out[4])
+	if len(out) < 5+pad+2 {
+		return nil, false
+	}
+	return out[5+pad:], true
+}
+
+// encryptClient obfuscates a packet for the client with the given user
+// hash. ownIP is our public address, as that client sees it.
+func encryptClient(packet []byte, peer ed2k.Hash, ownIP net.IP) []byte {
+	var head [3]byte
+	rand.Read(head[:])
+	head[0] |= 0x01 // marker bit: a client packet, not a Kad one
+	for isPlainMarker(head[0]) {
+		head[0] += 2 // keeps the marker bit
+	}
+	body := binary.LittleEndian.AppendUint32(nil, magicUDP)
+	body = append(body, 0) // no padding
+	body = append(body, packet...)
+	udpCipher(clientKey(peer, ownIP, head[1:3])).XORKeyStream(body, body)
+	return append(head[:], body...)
 }

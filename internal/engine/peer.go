@@ -16,7 +16,6 @@ import (
 const (
 	maxPeers         = 300
 	maxPeersPerFile  = 60
-	reaskInterval    = 29 * time.Minute // asking a queue more often gets a client banned
 	retryInterval    = 20 * time.Minute
 	minReask         = 11 * time.Minute // sources refuse a second request for a file within 10
 	connectTimeout   = 15 * time.Second
@@ -50,6 +49,9 @@ type source struct {
 	crypt    byte      // crypt options, as the server or the client itself reported them
 	plain    bool      // an obfuscated attempt failed: use a plain connection next
 	buddy    *kadBuddy // set for a firewalled Kad source: where to ask for a callback
+	udpPort  uint16    // its UDP port and version, from the hello: for reasks without a connection
+	udpVer   byte
+	udpTries int // reasks over UDP left unanswered
 	nextTry  time.Time
 	busy     bool
 	fails    int
@@ -85,6 +87,8 @@ type peer struct {
 	sx1        byte // source exchange 1 version the peer announced
 	sx2        bool // the peer does source exchange 2
 	sxServed   bool // we answered its source request on this connection
+	udpPort    uint16
+	udpVer     byte
 	obfuscated bool
 	buddy      bool   // a Kad buddy link, in either role: kept open, quiet for long
 	buddyUDP   uint16 // set on a connection we open to a node that agreed to be our buddy
@@ -163,8 +167,12 @@ func (e *Engine) hello(answer bool) []byte {
 	w.U32(tags)
 	w.TagStr(ed2k.TagName, nick)
 	w.TagU32(ed2k.TagVersion, 0x3C)
-	w.TagU32(ed2k.TagMiscOpts1, 1<<28|4<<12|1<<2)           // unicode; source exchange 1 version 4; shared files are not browsable
-	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer) // source exchange 2; large files; crypt layer supported, requested, required; Kad version
+	udpVer := uint32(0)
+	if udp != 0 {
+		udpVer = udpVersion
+	}
+	w.TagU32(ed2k.TagMiscOpts1, 1<<28|udpVer<<24|4<<12|1<<2) // unicode; UDP version; source exchange 1 version 4; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<10|1<<4|crypt<<7|kadVer)  // source exchange 2; large files; crypt layer supported, requested, required; Kad version
 	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
 	if udp != 0 {
 		// Kad port and client UDP port, the same socket here. A firewalled
@@ -216,6 +224,17 @@ func (p *peer) run() {
 			p.debugf("closing after opcode %02x: %v", pkt.Opcode, err)
 			return
 		}
+	}
+}
+
+// reaskInterval is how often we show up in a queue we wait in. Asking more
+// often gets a client banned. KMULE_TEST_REASK_SECONDS shortens it for lab
+// tests between KMule nodes.
+var reaskInterval = 29 * time.Minute
+
+func init() {
+	if v, err := strconv.Atoi(os.Getenv("KMULE_TEST_REASK_SECONDS")); err == nil && v >= 30 {
+		reaskInterval = time.Duration(v) * time.Second
 	}
 }
 
@@ -297,8 +316,11 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 				if t.IsStr && t.Str != "" {
 					mod = ed2k.SafeName(t.Str)
 				}
+			case 0xF9: // UDP ports: Kad in the high half, client in the low half
+				p.udpPort = uint16(t.Int)
 			case ed2k.TagMiscOpts1:
 				p.sx1 = byte(t.Int>>12) & 0x0f
+				p.udpVer = byte(t.Int>>24) & 0x0f
 			case ed2k.TagMiscOpts2:
 				p.crypt = byte(t.Int>>7) & 0x07
 				p.sx2 = t.Int>>10&1 == 1
@@ -545,6 +567,7 @@ func (p *peer) requestFile() error {
 	p.dl.mu.Lock()
 	p.src.userHash, p.src.crypt = p.userHash, p.crypt
 	p.src.name, p.src.software, p.src.obf = p.name, p.software, p.obfuscated
+	p.src.udpPort, p.src.udpVer, p.src.udpTries = p.udpPort, p.udpVer, 0
 	p.dl.mu.Unlock()
 	p.setState(srcAsking)
 	if err := p.sendHash(ed2k.OpRequestFilename, p.dl.Hash); err != nil {
@@ -795,6 +818,8 @@ func (e *Engine) connectSources(d *Download) {
 	highID, connected := e.srvState.HighID, e.srvState.Connected
 	e.mu.Unlock()
 	callable := e.canBeCalled()
+	kadOn := e.kadNode() != nil
+	var reask []*source
 	d.mu.Lock()
 	if d.Paused || d.finished {
 		d.mu.Unlock()
@@ -840,6 +865,14 @@ func (e *Engine) connectSources(d *Download) {
 			go e.requestCallback(d, s.lowID)
 			continue
 		}
+		// Still in its queue? One UDP packet asks, when the source takes them.
+		// Without an answer the next turn tries again, then TCP takes over.
+		if s.state == srcQueued && s.udpPort != 0 && s.udpVer > 0 && s.udpTries < udpReaskTries && kadOn {
+			s.udpTries++
+			s.nextTry = now.Add(udpReaskTimeout)
+			reask = append(reask, s)
+			continue
+		}
 		// One connection per peer: a peer that is a source of several of our
 		// files serves them one after the other.
 		e.mu.Lock()
@@ -858,6 +891,9 @@ func (e *Engine) connectSources(d *Download) {
 		due = append(due, s)
 	}
 	d.mu.Unlock()
+	for _, s := range reask {
+		go e.udpReask(d, s)
+	}
 	for _, s := range due {
 		go e.dialSource(d, s)
 	}

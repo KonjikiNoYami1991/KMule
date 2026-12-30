@@ -85,6 +85,7 @@ type Engine struct {
 	srv      *serverConn
 	kad      *kad.Node
 	buddies  buddyState
+	reasks   map[string]*pendingReask // UDP reasks sent, by the address asked
 	srvState ServerState
 	srvList  []string // the servers known, as the server loop last saw them
 	sudp     srvUDP

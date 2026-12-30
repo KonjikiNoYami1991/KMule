@@ -45,7 +45,11 @@ type Config struct {
 	BuddyFound  func(ip string, tcp, udp uint16, userHash ed2k.Hash, crypt byte) // a node agreed to be our buddy
 	BuddyWanted func(ip string, tcp uint16, userHash ed2k.Hash, buddyID ID) bool // a firewalled node asks us to be its buddy
 	Relay       func(buddyID ID, payload []byte)                                 // a callback request for the node we serve
-	StateDir    string
+
+	// ClientUDP gets the packets that clients, not Kad nodes, send to the
+	// socket: the two share the port.
+	ClientUDP func(addr *net.UDPAddr, opcode byte, data []byte)
+	StateDir  string
 }
 
 type contact struct {
@@ -548,4 +552,22 @@ func (n *Node) fwAck() {
 		n.fwOpen = true
 	}
 	n.mu.Unlock()
+}
+
+// SendClient sends a client packet (emule protocol) from the Kad socket.
+// It is obfuscated when the peer's user hash is given and our public
+// address is known, which the key needs.
+func (n *Node) SendClient(addr *net.UDPAddr, opcode byte, data []byte, peer ed2k.Hash) {
+	if n.cfg.Allowed != nil && !n.cfg.Allowed() {
+		return
+	}
+	packet := append([]byte{protoClient, opcode}, data...)
+	n.mu.Lock()
+	own := n.extIP
+	n.mu.Unlock()
+	if peer != (ed2k.Hash{}) && own != nil {
+		packet = encryptClient(packet, peer, own)
+	}
+	n.debugf("send client opcode %02x to %s (%d bytes)", opcode, addr, len(data))
+	n.conn.WriteToUDP(packet, addr)
 }

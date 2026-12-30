@@ -28,6 +28,8 @@ type upEntry struct {
 	lastSeen time.Time
 	p        *peer // the live connection, if any
 	crypt    byte
+	udpPort  uint16 // where its UDP reasks come from
+	udpVer   byte
 	dialing  bool
 	name     string
 	software string
@@ -115,6 +117,7 @@ func (e *Engine) requestUpload(p *peer) error {
 	}
 	entry.ip, entry.port, entry.file, entry.lastSeen, entry.p = p.ip, p.port, p.upHash, now, p
 	entry.crypt = p.crypt
+	entry.udpPort, entry.udpVer = p.udpPort, p.udpVer
 	entry.name, entry.software = p.name, p.software
 	free := len(e.upActive) < e.set.UploadSlots
 	first := e.sortedQueueLocked()[0] == entry

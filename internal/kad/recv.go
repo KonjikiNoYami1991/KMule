@@ -36,8 +36,19 @@ func (n *Node) readLoop() {
 		if tooMany {
 			continue
 		}
-		packet, receiverKey, senderKey, ok := decrypt(append([]byte{}, buf[:size]...), n.id, n.verifyKey(ip))
+		raw := append([]byte{}, buf[:size]...)
+		packet, receiverKey, senderKey, ok := decrypt(raw, n.id, n.verifyKey(ip))
 		if !ok {
+			// Not a Kad packet: maybe one from a client, keyed by our user hash.
+			if packet, ok = decryptClient(raw, n.cfg.UserHash, ip); !ok {
+				continue
+			}
+		}
+		if len(packet) >= 2 && packet[0] == protoClient {
+			if n.cfg.ClientUDP != nil {
+				n.debugf("received client opcode %02x from %s (%d bytes)", packet[1], addr, len(packet)-2)
+				n.cfg.ClientUDP(addr, packet[1], packet[2:])
+			}
 			continue
 		}
 		opcode, data, err := unpack(packet)

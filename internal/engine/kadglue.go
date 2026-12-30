@@ -34,6 +34,7 @@ func (e *Engine) startKad() {
 		Blocked: e.ipf.Blocked, Allowed: e.online,
 		NoBuddy:    func() bool { return e.obfMode() == obfRequired }, // callbacks cannot ask for obfuscation
 		BuddyFound: e.buddyFound, BuddyWanted: e.buddyWanted, Relay: e.relayCallback,
+		ClientUDP: e.onClientUDP,
 		Probe: func(addr string) bool {
 			if !e.online() {
 				return false

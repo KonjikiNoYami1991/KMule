@@ -38,17 +38,36 @@ func (n *Node) DirectCallback() bool {
 	return !n.fwOpen && n.udpOpen
 }
 
-// testUDP asks up to two nodes for a UDP firewall test.
+// testUDP asks up to two nodes for a UDP firewall test. The nodes must be
+// strangers: one that has exchanged UDP packets with us answers that its
+// test proves nothing, because a firewall lets through the packets of an
+// address we wrote to. So a walk toward a random ID collects nodes that
+// others told us about and that we never wrote to. On a network too small
+// to have strangers, the nodes we know are asked, for what it is worth.
 func (n *Node) testUDP() {
 	if n.cfg.UDPCheck == nil {
 		return
 	}
 	var random ID
 	rand.Read(random[:])
-	asked := 0
-	for _, c := range n.closest(random, 8, true, nil) {
-		if c.Version < 6 || c.TCP == 0 || asked == 2 {
+	_, heard := n.walk(random, findNode, nil)
+	var strangers, known []*contact
+	n.mu.Lock()
+	for ip, cd := range heard {
+		if cd.c.Version < 6 || cd.c.TCP == 0 || !n.goodIP(cd.c.IP) || cd.c.IP.Equal(n.extIP) {
 			continue
+		}
+		if cd.sent.IsZero() && n.byIP[ip] == nil {
+			strangers = append(strangers, cd.c)
+		} else {
+			known = append(known, cd.c)
+		}
+	}
+	n.mu.Unlock()
+	asked := 0
+	for _, c := range append(strangers, known...) {
+		if asked == 2 {
+			break
 		}
 		asked++
 		var w ed2k.Writer

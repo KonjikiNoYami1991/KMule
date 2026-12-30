@@ -523,7 +523,7 @@ func (n *Node) maintain() {
 			go n.findBuddy()
 		}
 		if testUDP {
-			n.testUDP()
+			go n.testUDP() // it walks the network first
 		}
 		body := n.details()
 		for _, c := range hello {

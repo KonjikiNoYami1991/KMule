@@ -130,6 +130,11 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   file (checked by SHA-256). The other way round too: aMule behind a closed
   port took a KMule as its buddy, and another KMule downloaded aMule's file
   through it (checked by SHA-256);
+- direct UDP callback on Kad: a KMule with a closed TCP port had its UDP port
+  tested (aMule and another KMule answered the test), published itself as a
+  source that needs no buddy, and connected back when asked with one UDP
+  packet: another KMule and aMule each downloaded its file that way (checked by
+  SHA-256 and `cmp`);
 - sources and search on all servers: with two test servers, a KMule logged in
   to the first found by search, and then downloaded, a file that only a client
   of the second server had (checked by SHA-256), with Kad switched off;
@@ -207,12 +212,18 @@ Known limits, which matter on the real network:
   one (eMule's rule). The hash is not yet taken from search results or from Kad.
   Files shared before this version are hashed once more, in the background, to
   build their tree.
-- Kad reaches sources with an open port and firewalled sources that have a
-  buddy. It does not do the direct UDP callback (source type 6) and has no UDP
-  firewall test of its own, so a firewalled KMule always goes through a buddy.
-  A buddy serves one client at a time, as in eMule, and none is looked for when
-  obfuscation is set to required, because a callback cannot ask for it. What
-  Kad stores for the network is lost on restart.
+- Kad reaches sources with an open port, firewalled sources that have a buddy
+  and firewalled sources that take a direct UDP callback (source type 6). A
+  firewalled KMule tests its own UDP port, and with it open it is reached
+  directly and looks for no buddy. Not confirmed: KMule downloading from a
+  firewalled aMule that way, because aMule runs its UDP test only through nodes
+  it has never talked to, which a lab of four nodes does not have; the same
+  holds for KMule's test on the real network, where it picks such strangers
+  from a walk through Kad. The test does not track a UDP port changed by a
+  router: behind such a router KMule goes through a buddy. A buddy serves one
+  client at a time, as in eMule, and with obfuscation set to required neither a
+  buddy nor the UDP test is used, because they cannot ask for it. What Kad
+  stores for the network is lost on restart.
 - The requests to the other servers over UDP (sources and "global" search) were
   only tried against KMule's own test server, written from the formats in
   aMule's source code: real servers may differ in details. Low ID sources that
@@ -387,8 +398,10 @@ VPN switched off. Not tested: a commercial provider, a real Proxmox host, the
 systemd unit.
 
 What to expect: most providers do not forward ports, so behind them KMule has a
-Low ID and a firewalled Kad. On Kad it then looks for a buddy, an open node
-that passes connection requests on, and the status bar says so when it has one.
+Low ID and a firewalled Kad. On Kad it then tests its UDP port: with it open,
+other clients reach it with one UDP packet and the status bar says "reachable
+over UDP". Otherwise it looks for a buddy, an open node that passes connection
+requests on, and the status bar says so when it has one.
 Two nodes that are both firewalled still cannot reach each other. Every change of tunnel changes the public address
 and interrupts the transfers, which then resume. The password of a profile is
 kept in a file readable only by KMule's user and root, not encrypted.
@@ -541,6 +554,11 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   Anche al contrario: aMule con la porta chiusa ha preso un KMule come buddy, e
   un altro KMule ha scaricato il file di aMule passando da lui (controllato con
   SHA-256);
+- callback diretta via UDP su Kad: un KMule con la porta TCP chiusa ha fatto
+  provare la sua porta UDP (aMule e un altro KMule hanno risposto alla prova),
+  si è pubblicato come fonte che non ha bisogno di buddy e si è collegato a chi
+  glielo chiedeva con un solo pacchetto UDP: un altro KMule e aMule hanno
+  scaricato così il suo file (controllato con SHA-256 e `cmp`);
 - fonti e ricerca su tutti i server: con due server di prova, un KMule
   collegato al primo ha trovato con la ricerca, e poi scaricato, un file che
   aveva solo un client del secondo server (controllato con SHA-256), con Kad
@@ -623,12 +641,19 @@ Limiti noti, che sulla rete vera contano:
   lo stesso (la regola di eMule). L'hash non viene ancora preso dai risultati di
   ricerca né da Kad. I file condivisi prima di questa versione vengono passati
   un'altra volta, in sottofondo, per costruire il loro albero.
-- Kad raggiunge le fonti con la porta aperta e quelle dietro firewall che hanno
-  un buddy. Non fa la callback diretta via UDP (fonti di tipo 6) e non ha una
-  sua prova del firewall UDP, quindi un KMule dietro firewall passa sempre da un
-  buddy. Un buddy serve un client alla volta, come in eMule, e non viene cercato
-  quando l'offuscamento è impostato su obbligatorio, perché una callback non
-  può chiederlo. Quello che Kad conserva per la rete si perde al riavvio.
+- Kad raggiunge le fonti con la porta aperta, quelle dietro firewall che hanno
+  un buddy e quelle dietro firewall che accettano la callback diretta via UDP
+  (fonti di tipo 6). Un KMule dietro firewall prova la propria porta UDP, e se è
+  aperta viene raggiunto direttamente e non cerca un buddy. Non confermato:
+  KMule che scarica così da un aMule dietro firewall, perché aMule fa la sua
+  prova UDP solo tramite nodi con cui non ha mai parlato, che un laboratorio di
+  quattro nodi non ha; lo stesso vale per la prova di KMule sulla rete vera,
+  dove sceglie questi sconosciuti da una ricerca dentro Kad. La prova non segue
+  una porta UDP cambiata dal router: dietro un router così KMule passa da un
+  buddy. Un buddy serve un client alla volta, come in eMule, e con
+  l'offuscamento impostato su obbligatorio non si usano né il buddy né la prova
+  UDP, perché non possono chiederlo. Quello che Kad conserva per la rete si
+  perde al riavvio.
 - Le richieste agli altri server via UDP (fonti e ricerca "globale") sono state
   provate solo con il server di prova di KMule, scritto a partire dai formati
   del sorgente di aMule: i server veri possono differire nei dettagli. Le fonti
@@ -808,7 +833,9 @@ dopo una ricaduta, tutti i server giù, assistente fermato, VPN spenta. Non
 provato: un provider commerciale, un host Proxmox vero, l'unità systemd.
 
 Cosa aspettarsi: la maggior parte dei provider non inoltra porte, quindi dietro
-di loro KMule ha ID basso e Kad dietro firewall. Su Kad cerca allora un buddy,
+di loro KMule ha ID basso e Kad dietro firewall. Su Kad prova allora la sua
+porta UDP: se è aperta, gli altri client lo raggiungono con un solo pacchetto
+UDP e la barra di stato dice "raggiungibile via UDP". Altrimenti cerca un buddy,
 un nodo aperto che gli inoltra le richieste di connessione, e la barra di stato
 lo indica quando ne ha uno. Due nodi entrambi dietro firewall continuano a non
 potersi raggiungere. Ogni cambio di tunnel cambia

@@ -37,13 +37,20 @@ type candidate struct {
 // for up to maxActs nodes that answered and are close enough to the target
 // to be responsible for it. It returns how many nodes act ran for.
 func (n *Node) lookup(target ID, kind byte, act func(c *contact)) int {
+	acted, _ := n.walk(target, kind, act)
+	return acted
+}
+
+// walk is lookup, and also returns every node the walk heard of, asked or
+// not.
+func (n *Node) walk(target ID, kind byte, act func(c *contact)) (int, map[string]*candidate) {
 	const maxActs = 10
 	cands := map[string]*candidate{}
 	for _, c := range n.closest(target, 50, false, nil) {
 		cands[c.IP.String()] = &candidate{c: c}
 	}
 	if len(cands) == 0 {
-		return 0
+		return 0, cands
 	}
 	l := &lookup{target: target, answers: make(chan answer, 64)}
 	n.mu.Lock()
@@ -107,7 +114,7 @@ func (n *Node) lookup(target ID, kind byte, act func(c *contact)) int {
 		}
 		select {
 		case <-n.stop:
-			return acted
+			return acted, cands
 		case <-time.After(500 * time.Millisecond):
 		case a := <-l.answers:
 			cd := cands[a.from.String()]
@@ -131,7 +138,7 @@ func (n *Node) lookup(target ID, kind byte, act func(c *contact)) int {
 			}
 		}
 	}
-	return acted
+	return acted, cands
 }
 
 // mayStore2 says whether a node is responsible for a target.

@@ -12,8 +12,7 @@ import (
 )
 
 const (
-	queuePurgeAfter = time.Hour     // a queued peer that stops asking is dropped
-	sessionMaxBytes = ed2k.PartSize // then the slot goes to the next peer, if one waits
+	queuePurgeAfter = time.Hour // a queued peer that stops asking is dropped
 	maxQueue        = 5000
 	maxBlockRequest = 3 * ed2k.BlockSize
 )
@@ -121,7 +120,7 @@ func (e *Engine) requestUpload(p *peer) error {
 	entry.udpPort, entry.udpVer = p.udpPort, p.udpVer
 	entry.name, entry.software = p.name, p.software
 	entry.credits = p.creditsCount()
-	free := len(e.upActive) < e.set.UploadSlots
+	free := len(e.upActive) < e.slotsLocked() && !e.addressFullLocked(p.ip)
 	first := e.sortedQueueLocked()[0] == entry
 	rank := e.rankLocked(entry)
 	e.mu.Unlock()
@@ -177,7 +176,7 @@ func (e *Engine) grantSlot(p *peer, entry *upEntry) error {
 			break
 		}
 	}
-	if f == nil || len(e.upActive) >= e.set.UploadSlots {
+	if f == nil || len(e.upActive) >= e.slotsLocked() {
 		e.mu.Unlock()
 		return errProtocol
 	}
@@ -297,7 +296,7 @@ func (p *peer) uploadLoop() {
 		// After a full part, let the next peer in line have the slot.
 		e.mu.Lock()
 		sess := e.upActive[p]
-		rotate := sess != nil && sess.sent >= sessionMaxBytes && len(e.upQueue) > 0
+		rotate := sess != nil && len(e.upQueue) > 0 && (sess.sent >= e.set.sessionBytes() || time.Since(sess.start) >= sessionMaxTime)
 		e.mu.Unlock()
 		if rotate {
 			p.send(ed2k.ProtoEdonkey, ed2k.OpOutOfPartReqs, nil)
@@ -331,13 +330,18 @@ func (e *Engine) endUpload(p *peer, requeue bool) {
 // open connection, or by connecting back to them.
 func (e *Engine) fillSlots() {
 	e.mu.Lock()
-	free := e.set.UploadSlots - len(e.upActive)
+	free := e.slotsLocked() - len(e.upActive)
 	var live []*upEntry
 	var dial []*upEntry
+	given := map[string]int{} // slots handed out in this round, by address
 	for _, q := range e.sortedQueueLocked() {
 		if free <= 0 {
 			break
 		}
+		if given[q.ip] > 0 || e.addressFullLocked(q.ip) {
+			continue // one address does not fill the slots
+		}
+		given[q.ip]++
 		switch {
 		case q.dialing:
 			free--

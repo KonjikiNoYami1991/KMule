@@ -295,7 +295,7 @@ func (e *Engine) Transfers() Transfers {
 	var pending []srcRef
 	e.mu.Lock()
 	now := time.Now()
-	out := Transfers{Uploads: []UploadInfo{}, Queue: []UploadInfo{}, Clients: []ClientInfo{}, Slots: e.set.UploadSlots}
+	out := Transfers{Uploads: []UploadInfo{}, Queue: []UploadInfo{}, Clients: []ClientInfo{}, Slots: e.slotsLocked()}
 	for p, s := range e.upActive {
 		out.Uploads = append(out.Uploads, UploadInfo{Address: net.JoinHostPort(p.ip, strconv.Itoa(p.port)), Name: p.name, Software: p.software,
 			File: e.fileNameLocked(p.upHash), Sent: s.sent, Speed: s.speed, Seconds: int64(now.Sub(s.start).Seconds()), Online: true,

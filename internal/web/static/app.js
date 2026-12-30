@@ -697,7 +697,7 @@ const VIEWS = {
     const save = guard(async () => {
       const g = (id, fb) => val("set-" + id, fb);
       const out = Object.assign({}, s, {
-        nick: g("nick", s.nick), tcp_port: Number(g("port", s.tcp_port)), upload_slots: Number(g("slots", s.upload_slots)),
+        nick: g("nick", s.nick), tcp_port: Number(g("port", s.tcp_port)), upload_slots: Number(g("slots", s.upload_slots)), slot_speed_kb: Number(g("slotspeed", s.slot_speed_kb || 0)), session_mb: Number(g("session", s.session_mb || 0)),
         upload_limit_kb: Number(g("limit", s.upload_limit_kb)), temp_dir: g("temp", s.temp_dir), incoming_dir: g("incoming", s.incoming_dir),
         server_met_url: g("met", s.server_met_url), allow_lan: g("lan", s.allow_lan), obfuscation: g("obf", s.obfuscation),
         udp_port: Number(g("udp", s.udp_port)), kad_disabled: !g("kad", !s.kad_disabled), nodes_dat_url: g("nodes", s.nodes_dat_url),
@@ -719,7 +719,9 @@ const VIEWS = {
       panel(t("s_network"), h("div", { class: "form2" }, f("nick", t("nick"), "text", s.nick), f("port", t("tcp_port"), "number", s.tcp_port, { min: 1, max: 65535 })),
         h("div", { class: "form2" }, h("div", {}, h("label", { for: "set-obf" }, t("obfuscation")), choice("set-obf", s.obfuscation, [["on", t("obf_on")], ["required", t("obf_required")], ["off", t("obf_off")]]), h("div", { class: "hint" }, t("obf_hint")))),
         h("label", { class: "check" }, field("set-lan", "checkbox", s.allow_lan), t("allow_lan"))),
-      panel(t("s_upload"), h("div", { class: "form2" }, f("slots", t("slots"), "number", s.upload_slots, { min: 1, max: 100 }), f("limit", t("limit"), "number", s.upload_limit_kb, { min: 0 }))),
+      panel(t("s_upload"), h("div", { class: "form2" }, f("slots", t("slots"), "number", s.upload_slots, { min: 0, max: 100 }), f("limit", t("limit"), "number", s.upload_limit_kb, { min: 0 })),
+        h("div", { class: "form2" }, f("slotspeed", t("slot_speed"), "number", s.slot_speed_kb || 0, { min: 0 }), f("session", t("session_mb"), "number", s.session_mb || 0, { min: 0, max: 4096 })),
+        h("div", { class: "hint" }, t("slots_hint"))),
       panel(t("s_folders"), h("div", { class: "form2" }, f("temp", t("temp_dir"), "text", s.temp_dir), f("incoming", t("incoming_dir"), "text", s.incoming_dir))),
       panel(t("s_servers"), f("met", t("server_met"), "text", s.server_met_url), f("servers", t("servers_extra"), "textarea", (s.servers || []).join("\n"))),
       panel("Kad", h("label", { class: "check" }, field("set-kad", "checkbox", !s.kad_disabled), t("kad_enabled")),

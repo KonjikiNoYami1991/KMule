@@ -37,7 +37,9 @@ type Share struct {
 type Settings struct {
 	Nick          string    `json:"nick"`
 	TCPPort       int       `json:"tcp_port"`
-	UploadSlots   int       `json:"upload_slots"`
+	UploadSlots   int       `json:"upload_slots"`    // 0 = as many as the upload limit and the slot speed give
+	SlotSpeedKB   int       `json:"slot_speed_kb"`   // speed aimed at per slot when the number is automatic; 0 = 50
+	SessionMB     int       `json:"session_mb"`      // data a client gets per turn in a slot; 0 = 10
 	UploadLimitKB int       `json:"upload_limit_kb"` // 0 = no limit
 	TempDir       string    `json:"temp_dir"`
 	IncomingDir   string    `json:"incoming_dir"`
@@ -72,15 +74,16 @@ type Engine struct {
 	scanning  bool
 	rescan    chan struct{}
 
-	peers     map[*peer]struct{}
-	upQueue   []*upEntry
-	upActive  map[*peer]*upSession
-	upSpeed   int64
-	upBytes   int64
-	upLast    int64
-	limiter   *limiter
-	callbacks map[uint32]ed2k.Hash
-	busyAddrs map[string]bool
+	peers                         map[*peer]struct{}
+	upQueue                       []*upEntry
+	upActive                      map[*peer]*upSession
+	upSpeed                       int64
+	upBytes                       int64
+	upLast                        int64
+	extraSlots, underUse, fullUse int // slots added because the others are slow, and the seconds counted toward a change
+	limiter                       *limiter
+	callbacks                     map[uint32]ed2k.Hash
+	busyAddrs                     map[string]bool
 
 	srv      *serverConn
 	kad      *kad.Node
@@ -132,7 +135,7 @@ func Open(dataDir string) (*Engine, error) {
 	set := e.vpn.Load()
 	e.netOK.Store(!set.Enabled) // with the VPN enabled, wait for the helper's word
 	e.set = Settings{
-		Nick: "KMule", TCPPort: 4662, UploadSlots: 8,
+		Nick: "KMule", TCPPort: 4662,
 		TempDir: filepath.Join(dataDir, "temp"), IncomingDir: filepath.Join(dataDir, "incoming"),
 		ServerMetURL: "https://upd.emule-security.org/server.met",
 		UDPPort:      4672, NodesURL: "https://upd.emule-security.org/nodes.dat",
@@ -493,6 +496,7 @@ func (e *Engine) tickLoop() {
 		e.mu.Lock()
 		e.upSpeed = (e.upSpeed + (e.upBytes - e.upLast)) / 2
 		e.upLast = e.upBytes
+		moreSlots := e.slotTickLocked()
 		for _, s := range e.upActive {
 			s.speed = (s.speed + (s.sent - s.last)) / 2
 			s.last = s.sent
@@ -523,6 +527,8 @@ func (e *Engine) tickLoop() {
 		}
 		if n%10 == 0 {
 			e.purgeQueue()
+		}
+		if n%10 == 0 || moreSlots {
 			e.fillSlots()
 		}
 		if n%1200 == 0 { // every 20 minutes
@@ -654,7 +660,7 @@ func (e *Engine) Overview() Overview {
 	e.mu.Lock()
 	o := Overview{Version: Version, Server: e.srvState, TCPPort: e.set.TCPPort, UploadSpeed: e.upSpeed,
 		Uploaded: e.upBytes, Downloads: len(e.downloads), SharedFiles: len(e.shared), Peers: len(e.peers),
-		UploadSlots: e.set.UploadSlots, UploadActive: len(e.upActive), UploadQueue: len(e.upQueue), Scanning: e.scanning}
+		UploadSlots: e.slotsLocked(), UploadActive: len(e.upActive), UploadQueue: len(e.upQueue), Scanning: e.scanning}
 	for _, d := range e.downloads {
 		d.mu.Lock()
 		o.DownloadSpeed += d.speed
@@ -706,7 +712,8 @@ func (e *Engine) UpdateSettings(change func(*Settings)) error {
 		e.mu.Unlock()
 		return errors.New("the DNS server must be an IP address, or empty for the system's")
 	}
-	if e.set.TCPPort < 1 || e.set.TCPPort > 65535 || e.set.UDPPort < 1 || e.set.UDPPort > 65535 || e.set.UploadSlots < 1 || e.set.UploadSlots > 100 || e.set.UploadLimitKB < 0 {
+	if e.set.TCPPort < 1 || e.set.TCPPort > 65535 || e.set.UDPPort < 1 || e.set.UDPPort > 65535 || e.set.UploadSlots < 0 || e.set.UploadSlots > maxSlots || e.set.UploadLimitKB < 0 ||
+		e.set.SlotSpeedKB < 0 || e.set.SlotSpeedKB > 100000 || e.set.SessionMB < 0 || e.set.SessionMB > 4096 {
 		e.set = old
 		e.mu.Unlock()
 		return errors.New("port must be 1-65535, upload slots 1-100, upload limit 0 or more")

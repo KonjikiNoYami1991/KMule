@@ -94,7 +94,7 @@ changed. Go, standard library only.
 |---|---|---|
 | 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
 | 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), UDP re-ask (**done**), compressed blocks (**done**), obfuscation toward the server (**done**), AICH repair of damaged parts (**done**) | done, with the limits listed below |
-| 3 | Credits with secure identification (**done**), slot control, PowerShare, protection based on behaviour (the MorphXT ideas, brought up to date) | in progress |
+| 3 | Credits with secure identification (**done**), slot control (**done**), PowerShare, protection based on behaviour (the MorphXT ideas, brought up to date) | in progress |
 
 Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
 
@@ -166,6 +166,15 @@ Known limits, which matter on the real network:
   protocol's 384-bit RSA, kept in `identity.json` in the data folder: keep that
   file with the rest of the data, or the credits earned with other clients are
   lost. A file's priority does not yet weigh in the queue.
+- Upload slots are automatic for new installations: the upload limit divided by
+  the speed aimed at per slot (50 KB/s unless changed), from 2 to 100; with no
+  limit, 20 or more as the upload grows. When all slots are busy and together
+  stay under 85% of the limit for ten seconds, with clients waiting, one more
+  slot is opened, up to twice the usual number. A turn in a slot ends after
+  10 MB or one hour when someone waits; one address holds two slots at most.
+  An installation made before this version keeps its fixed number of slots
+  until it is set to 0 in the settings. These rules are covered by unit tests;
+  they have not been watched under a real queue.
 - AICH repairs a part only when the file's AICH hash is trusted: it came with
   the link (`h=` field), or ten sources at different addresses reported the same
   one (eMule's rule). The hash is not yet taken from search results or from Kad.
@@ -462,7 +471,7 @@ standard.
 |---|---|---|
 | 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
 | 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), richiesta UDP alle code (**fatto**), blocchi compressi (**fatto**), offuscamento verso il server (**fatto**), riparazione AICH delle parti danneggiate (**fatta**) | fatta, con i limiti elencati sotto |
-| 3 | Crediti con identificazione sicura (**fatti**), controllo degli slot, PowerShare, protezione basata sul comportamento (le idee di MorphXT, aggiornate) | in corso |
+| 3 | Crediti con identificazione sicura (**fatti**), controllo degli slot (**fatto**), PowerShare, protezione basata sul comportamento (le idee di MorphXT, aggiornate) | in corso |
 
 Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
 
@@ -541,6 +550,16 @@ Limiti noti, che sulla rete vera contano:
   `identity.json` nella cartella dei dati: conserva quel file con il resto dei
   dati, altrimenti i crediti guadagnati presso gli altri client vanno persi. La
   priorità di un file non pesa ancora nella coda.
+- Gli slot di upload sono automatici per le nuove installazioni: il limite di
+  upload diviso per la velocità cercata per slot (50 KB/s se non la cambi), da
+  2 a 100; senza limite, 20 o più al crescere dell'upload. Quando tutti gli slot
+  sono occupati e insieme restano sotto l'85% del limite per dieci secondi, con
+  client in attesa, se ne apre uno in più, fino al doppio del numero normale. Un
+  turno in uno slot finisce dopo 10 MB o un'ora quando qualcuno aspetta; un
+  indirizzo tiene al massimo due slot. Un'installazione fatta prima di questa
+  versione conserva il suo numero fisso di slot finché non lo porti a 0 nelle
+  impostazioni. Queste regole sono coperte da test unitari; non sono state
+  osservate con una coda vera.
 - AICH ripara una parte solo quando l'hash AICH del file è fidato: è arrivato
   con il link (campo `h=`), oppure dieci fonti a indirizzi diversi hanno riferito
   lo stesso (la regola di eMule). L'hash non viene ancora preso dai risultati di

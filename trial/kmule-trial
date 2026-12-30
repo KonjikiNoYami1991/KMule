@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""KMule engine trial: drive aMule and MyMule together and compare them.
+
+  kmule-trial status            are both engines connected, with a High ID?
+  kmule-trial add FILE|LINK...  add the same ed2k links to both engines
+  kmule-trial report            compare what each engine did with each file
+  kmule-trial watch             record a sample every minute (run as a service)
+"""
+import csv
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+STATE = os.environ.get("KMULE_STATE", "/var/lib/kmule-trial")
+FILE_COLS = ["time", "engine", "hash", "name", "size", "done", "speed", "sources",
+             "transferring", "queued", "best_rank", "state"]
+NET_COLS = ["time", "engine", "server", "high_id", "kad", "kad_open", "shared"]
+
+
+def load_env():
+    env = {}
+    for name in ("trial.env", "endpoints.env"):
+        path = os.path.join(STATE, name)
+        try:
+            with open(path) as fh:
+                for line in fh:
+                    if "=" in line and not line.startswith("#"):
+                        key, value = line.strip().split("=", 1)
+                        env[key] = value
+        except PermissionError:
+            sys.exit(f"cannot read {path}: run this as root")
+        except FileNotFoundError:
+            sys.exit(f"{path} not found: run trial/install.sh first")
+    env.update({k: v for k, v in os.environ.items() if k.startswith("KMULE_")})
+    return env
+
+
+def call(url, method="GET", body=None, headers=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+    if data:
+        req.add_header("Content-Type", "application/json")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=20) as resp:
+        raw = resp.read()
+    return json.loads(raw) if raw else {}
+
+
+class AMule:
+    name = "amule"
+
+    def __init__(self, env):
+        self.base = env["KMULE_AMULE_URL"] + "/api/v1"
+        self.secret = env["KMULE_SECRET"]
+        self.token = None
+
+    def _call(self, path, method="GET", body=None):
+        for attempt in (1, 2):
+            if not self.token:
+                reply = call(self.base + "/auth/login?include_token=true", "POST",
+                             {"password": self.secret})
+                self.token = reply["token"]
+            try:
+                return call(self.base + path, method, body,
+                            {"Authorization": "Bearer " + self.token})
+            except urllib.error.HTTPError as err:
+                if err.code == 401 and attempt == 1:
+                    self.token = None
+                    continue
+                raise
+
+    def network(self):
+        st = self._call("/status")
+        ed2k, kad = st.get("ed2k", {}), st.get("kad", {})
+        firewalled = kad.get("firewalled_tcp")
+        try:
+            shared = self._call("/shared?limit=1").get("total", "?")
+        except Exception:
+            shared = "?"
+        return {"shared": shared, "server": ed2k.get("state") == "connected",
+                "high_id": bool(ed2k.get("high_id")),
+                "kad": kad.get("state") == "connected",
+                "kad_open": None if firewalled is None else not firewalled}
+
+    def downloads(self):
+        rows = []
+        for d in self._call("/downloads?status=all&limit=500").get("downloads", []):
+            src = d.get("sources") or {}
+            queued, best = "", ""
+            try:
+                clients = self._call("/downloads/%s/clients" % d["hash"])
+                clients = clients.get("clients", clients if isinstance(clients, list) else [])
+                ranks = [c["remote_queue_position"] for c in clients
+                         if c.get("remote_queue_position")]
+                queued, best = len(ranks), (min(ranks) if ranks else "")
+            except Exception:
+                pass  # detail only; the totals above are what matters
+            rows.append({"hash": d["hash"].lower(), "name": d.get("name", ""),
+                         "size": d.get("size_bytes", 0), "done": d.get("completed_bytes", 0),
+                         "speed": d.get("speed_bytes_per_second", 0),
+                         "sources": src.get("total", 0),
+                         "transferring": src.get("transferring", 0),
+                         "queued": queued, "best_rank": best, "state": d.get("status", "")})
+        return rows
+
+    def add(self, links):
+        reply = self._call("/downloads", "POST", {"links": links})
+        bad = [r for r in reply.get("results", []) if not r.get("ok", True)]
+        return len(links) - len(bad), [json.dumps(r.get("error", r)) for r in bad]
+
+
+class MyMule:
+    name = "mymule"
+
+    def __init__(self, env):
+        self.base = env["KMULE_MYMULE_URL"] + "/api/v1"
+        self.headers = {"X-Api-Key": env["KMULE_SECRET"]}
+
+    def network(self):
+        st = call(self.base + "/status", headers=self.headers)
+        server, kad = st.get("server", {}), st.get("kad", {})
+        return {"shared": st.get("shared", {}).get("files", "?"),
+                "server": bool(server.get("connected")), "high_id": bool(server.get("high_id")),
+                "kad": bool(kad.get("connected")),
+                "kad_open": (not kad.get("firewalled")) if kad.get("connected") else None}
+
+    def downloads(self):
+        reply = call(self.base + "/downloads", headers=self.headers)
+        return [{"hash": d["hash"].lower(), "name": d.get("name", ""),
+                 "size": d.get("size", 0), "done": d.get("done", 0),
+                 "speed": d.get("speed", 0), "sources": d.get("sources", 0),
+                 "transferring": d.get("downloading_from", 0),
+                 "queued": d.get("queued_at", ""), "best_rank": d.get("best_queue_rank", "") or "",
+                 "state": d.get("state", "")} for d in reply.get("downloads", [])]
+
+    def add(self, links):
+        reply = call(self.base + "/downloads", "POST", {"links": links}, self.headers)
+        errors = [str(e) for e in reply.get("errors") or []]
+        return len(reply.get("added") or []), errors
+
+
+def engines(env):
+    return [AMule(env), MyMule(env)]
+
+
+def yes(value):
+    return "?" if value is None else ("yes" if value else "NO")
+
+
+def cmd_status(env):
+    ok = True
+    print(f"{'engine':8} {'server':7} {'High ID':8} {'Kad':5} {'Kad open':9} {'downloads':10} shared files")
+    for eng in engines(env):
+        try:
+            net, files = eng.network(), eng.downloads()
+            print(f"{eng.name:8} {yes(net['server']):7} {yes(net['high_id']):8} "
+                  f"{yes(net['kad']):5} {yes(net['kad_open']):9} {len(files):<10} {net['shared']}")
+            ok = ok and net["server"] and net["high_id"]
+        except Exception as err:
+            ok = False
+            print(f"{eng.name:8} not reachable: {err}")
+    if not ok:
+        print("\nAn engine without a server or a High ID is not ready: wait two minutes, "
+              "then check that its ports are forwarded to this machine.")
+    return 0 if ok else 1
+
+
+def read_links(args):
+    links = []
+    for arg in args:
+        if arg.startswith(("ed2k://", "magnet:")):
+            links.append(arg)
+        else:
+            with open(arg) as fh:
+                links += [ln.strip() for ln in fh if ln.strip().startswith(("ed2k://", "magnet:"))]
+    return list(dict.fromkeys(links))
+
+
+def cmd_add(env, args):
+    links = read_links(args)
+    if not links:
+        sys.exit("no ed2k links given")
+    failed = False
+    for eng in engines(env):
+        try:
+            added, errors = eng.add(links)
+            print(f"{eng.name}: {added} of {len(links)} links accepted")
+            for err in errors:
+                failed = True
+                print(f"  refused: {err}")
+        except Exception as err:
+            failed = True
+            print(f"{eng.name}: could not add: {err}")
+    return 1 if failed else 0
+
+
+def append(path, cols, rows):
+    new = not os.path.exists(path)
+    with open(path, "a", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=cols)
+        if new:
+            writer.writeheader()
+        writer.writerows(rows)
+
+
+def cmd_watch(env):
+    samples = env["KMULE_SAMPLES"]
+    network = os.path.join(os.path.dirname(samples), "network.csv")
+    engs = engines(env)
+    while True:
+        now = int(time.time())
+        for eng in engs:
+            try:
+                net = dict(eng.network(), time=now, engine=eng.name)
+                append(network, NET_COLS, [net])
+                append(samples, FILE_COLS,
+                       [dict(row, time=now, engine=eng.name) for row in eng.downloads()])
+            except Exception as err:
+                print(f"{eng.name}: sample failed: {err}", flush=True)
+        time.sleep(60)
+
+
+def human(n):
+    n = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+def span(seconds):
+    if seconds is None:
+        return "never"
+    minutes = int(seconds // 60)
+    return f"{minutes} min" if minutes < 120 else f"{minutes / 60:.1f} h"
+
+
+def cmd_report(env):
+    samples = env["KMULE_SAMPLES"]
+    if not os.path.exists(samples):
+        sys.exit("no measurements yet: add links and wait a few minutes")
+    files = {}
+    with open(samples, newline="") as fh:
+        for row in csv.DictReader(fh):
+            files.setdefault(row["hash"], {}).setdefault(row["engine"], []).append(row)
+    for by_engine in files.values():
+        name = next(iter(by_engine.values()))[-1]["name"]
+        size = int(next(iter(by_engine.values()))[-1]["size"] or 0)
+        print(f"\n{name}  ({human(size)})")
+        print(f"  {'engine':8} {'watched':9} {'first data':11} {'done':>6} {'avg speed':>11} "
+              f"{'sources':>8} {'sending':>8} {'best queue':>11}  state")
+        for engine, rows in sorted(by_engine.items()):
+            start, end = int(rows[0]["time"]), int(rows[-1]["time"])
+            base = int(rows[0]["done"] or 0)
+            first = next((int(r["time"]) - start for r in rows if int(r["done"] or 0) > base), None)
+            if base > 0:
+                first = 0
+            done = int(rows[-1]["done"] or 0)
+            speed = (done - base) / (end - start) if end > start else 0
+            ranks = [int(r["best_rank"]) for r in rows if r["best_rank"] not in ("", "0")]
+            percent = 100 * done / size if size else 0
+            print(f"  {engine:8} {span(end - start):9} {span(first):11} {percent:5.1f}% "
+                  f"{human(speed) + '/s':>11} {max(int(r['sources'] or 0) for r in rows):>8} "
+                  f"{max(int(r['transferring'] or 0) for r in rows):>8} "
+                  f"{(min(ranks) if ranks else '-'):>11}  {rows[-1]['state']}")
+    print("\nsources = most seen at once; sending = most that sent data at once; "
+          "best queue = best position reached in a remote queue.")
+    return 0
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    env = load_env()
+    if args[0] == "status":
+        return cmd_status(env)
+    if args[0] == "add":
+        return cmd_add(env, args[1:])
+    if args[0] == "watch":
+        return cmd_watch(env)
+    if args[0] == "report":
+        return cmd_report(env)
+    sys.exit(f"unknown command: {args[0]}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

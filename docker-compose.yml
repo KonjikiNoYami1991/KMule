@@ -1,0 +1,26 @@
+# KMule engine trial in Docker (Synology Container Manager, any Docker host).
+#   docker compose up -d --build
+#   docker compose exec trial kmule-trial status
+services:
+  trial:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: kmule-trial
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      # Peer ports: forward the same numbers on the router to this host.
+      - "4662:4662/tcp"   # aMule
+      - "4665:4665/udp"   # aMule, servers
+      - "4672:4672/udp"   # aMule, Kad
+      - "4762:4762/tcp"   # MyMule
+      - "4772:4772/udp"   # MyMule, Kad
+      # Web UIs: keep them on the local network.
+      - "4711:4711/tcp"   # aMule
+      - "4721:4721/tcp"   # MyMule
+    volumes:
+      - ./data/state:/var/lib/kmule-trial
+      - ./data/downloads:/srv/kmule-trial
+      # Folder to share, subfolders included. Point the left side at your own.
+      - ./data/shared:/srv/kmule-trial/shared:ro

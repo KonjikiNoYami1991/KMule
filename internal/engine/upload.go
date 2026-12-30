@@ -1,0 +1,335 @@
+package engine
+
+import (
+	"net"
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+
+	"kmule/internal/ed2k"
+)
+
+const (
+	queuePurgeAfter = time.Hour     // a queued peer that stops asking is dropped
+	sessionMaxBytes = ed2k.PartSize // then the slot goes to the next peer, if one waits
+	maxQueue        = 5000
+	maxBlockRequest = 3 * ed2k.BlockSize
+)
+
+// upEntry is a peer waiting for an upload slot.
+type upEntry struct {
+	userHash ed2k.Hash
+	ip       string
+	port     int
+	file     ed2k.Hash
+	since    time.Time
+	lastSeen time.Time
+	p        *peer // the live connection, if any
+	dialing  bool
+}
+
+type upSession struct {
+	sent  int64
+	start time.Time
+}
+
+// limiter is a simple token bucket for the global upload limit.
+type limiter struct {
+	mu     sync.Mutex
+	rate   float64 // bytes per second, 0 = unlimited
+	tokens float64
+	last   time.Time
+}
+
+func (l *limiter) set(kb int) {
+	l.mu.Lock()
+	l.rate, l.tokens, l.last = float64(kb)*1024, 0, time.Now()
+	l.mu.Unlock()
+}
+
+func (l *limiter) wait(n int) {
+	for {
+		l.mu.Lock()
+		if l.rate == 0 {
+			l.mu.Unlock()
+			return
+		}
+		now := time.Now()
+		l.tokens = min(l.tokens+now.Sub(l.last).Seconds()*l.rate, l.rate)
+		l.last = now
+		if l.tokens >= float64(n) || l.tokens >= l.rate {
+			l.tokens -= float64(n)
+			l.mu.Unlock()
+			return
+		}
+		need := (float64(n) - l.tokens) / l.rate
+		l.mu.Unlock()
+		time.Sleep(time.Duration(need*float64(time.Second)) + time.Millisecond)
+	}
+}
+
+func (e *Engine) countRequest(f *offered) {
+	if f.shared != nil {
+		e.mu.Lock()
+		f.shared.Requests++
+		e.mu.Unlock()
+	}
+}
+
+// requestUpload handles OP_STARTUPLOADREQ: give a slot if one is free,
+// otherwise queue the peer and tell it its position.
+func (e *Engine) requestUpload(p *peer) error {
+	f := e.lookupOffered(p.upHash)
+	if f == nil {
+		return p.sendHash(ed2k.OpFileReqAnsNoFile, p.upHash)
+	}
+	e.mu.Lock()
+	if _, active := e.upActive[p]; active {
+		e.mu.Unlock()
+		p.upFile = f // the peer may go on with another file in the same session
+		return p.send(ed2k.ProtoEdonkey, ed2k.OpAcceptUploadReq, nil)
+	}
+	var entry *upEntry
+	for _, q := range e.upQueue {
+		if q.userHash == p.userHash {
+			entry = q
+			break
+		}
+	}
+	now := time.Now()
+	if entry == nil {
+		if len(e.upQueue) >= maxQueue {
+			e.mu.Unlock()
+			return p.send(ed2k.ProtoEmule, ed2k.OpQueueRanking, make([]byte, 12)) // rank 0: queue full
+		}
+		entry = &upEntry{userHash: p.userHash, since: now}
+		e.upQueue = append(e.upQueue, entry)
+	}
+	entry.ip, entry.port, entry.file, entry.lastSeen, entry.p = p.ip, p.port, p.upHash, now, p
+	free := len(e.upActive) < e.set.UploadSlots
+	first := e.sortedQueueLocked()[0] == entry
+	rank := e.rankLocked(entry)
+	e.mu.Unlock()
+	if free && first {
+		return e.grantSlot(p, entry)
+	}
+	var w ed2k.Writer
+	w.U16(uint16(min(rank, 65535)))
+	w.Write(make([]byte, 10))
+	return p.send(ed2k.ProtoEmule, ed2k.OpQueueRanking, w.Bytes())
+}
+
+// sortedQueueLocked orders the queue by waiting time. Credits, PowerShare
+// and the other score rules of stage 3 will plug in here.
+func (e *Engine) sortedQueueLocked() []*upEntry {
+	q := append([]*upEntry(nil), e.upQueue...)
+	sort.SliceStable(q, func(i, j int) bool { return q[i].since.Before(q[j].since) })
+	return q
+}
+
+func (e *Engine) rankLocked(entry *upEntry) int {
+	for i, q := range e.sortedQueueLocked() {
+		if q == entry {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// grantSlot starts an upload session on p.
+func (e *Engine) grantSlot(p *peer, entry *upEntry) error {
+	f := e.lookupOffered(entry.file)
+	e.mu.Lock()
+	for i, q := range e.upQueue {
+		if q == entry {
+			e.upQueue = append(e.upQueue[:i], e.upQueue[i+1:]...)
+			break
+		}
+	}
+	if f == nil || len(e.upActive) >= e.set.UploadSlots {
+		e.mu.Unlock()
+		return errProtocol
+	}
+	e.upActive[p] = &upSession{start: time.Now()}
+	e.mu.Unlock()
+	p.upFile, p.upHash = f, entry.file
+	p.upOnce.Do(func() { go p.uploadLoop() })
+	return p.send(ed2k.ProtoEdonkey, ed2k.OpAcceptUploadReq, nil)
+}
+
+// onRequestBlock queues a block the peer asked for, if it has a slot and the
+// request is sane.
+func (p *peer) onRequestBlock(h ed2k.Hash, start, end int64) {
+	if p.upFile == nil || h != p.upHash || end <= start || end > p.upFile.size || end-start > maxBlockRequest {
+		return
+	}
+	if p.upFile.parts != nil { // partial file: only verified parts may be sent
+		for part := int(start / ed2k.PartSize); part <= int((end-1)/ed2k.PartSize); part++ {
+			if !p.upFile.parts[part] {
+				return
+			}
+		}
+	}
+	select {
+	case p.upReqs <- upReq{p.upFile, p.upHash, span{start, end}}:
+	default: // the peer asks faster than it reads; ignore the excess
+	}
+}
+
+// upReq is one block to send. It carries its file, because a peer can move
+// on to another file while earlier blocks are still being sent.
+type upReq struct {
+	file *offered
+	hash ed2k.Hash
+	rng  span
+}
+
+// uploadLoop sends the requested blocks. One runs per connection, for as
+// long as the connection lives; blocks asked without a slot are dropped.
+func (p *peer) uploadLoop() {
+	e := p.e
+	buf := make([]byte, uploadPacketSize)
+	for {
+		var req upReq
+		select {
+		case <-p.closed:
+			return
+		case req = <-p.upReqs:
+		}
+		large := req.file.size > 0xFFFFFFFF
+		for off := req.rng.start; off < req.rng.end; {
+			e.mu.Lock()
+			sess := e.upActive[p]
+			e.mu.Unlock()
+			if sess == nil {
+				break
+			}
+			n := int(min(int64(len(buf)), req.rng.end-off))
+			if err := req.file.read(buf[:n], off); err != nil {
+				e.Logf("cannot read %s for upload: %v", req.file.name, err)
+				p.close()
+				return
+			}
+			e.limiter.wait(n)
+			var w ed2k.Writer
+			w.Hash(req.hash)
+			var err error
+			if large {
+				w.U64(uint64(off))
+				w.U64(uint64(off) + uint64(n))
+				w.Write(buf[:n])
+				err = p.send(ed2k.ProtoEmule, ed2k.OpSendingPart64, w.Bytes())
+			} else {
+				w.U32(uint32(off))
+				w.U32(uint32(off) + uint32(n))
+				w.Write(buf[:n])
+				err = p.send(ed2k.ProtoEdonkey, ed2k.OpSendingPart, w.Bytes())
+			}
+			if err != nil {
+				p.close()
+				return
+			}
+			off += int64(n)
+			e.mu.Lock()
+			e.upBytes += int64(n)
+			sess.sent += int64(n)
+			if req.file.shared != nil {
+				req.file.shared.Uploaded += int64(n)
+			}
+			e.mu.Unlock()
+		}
+		// After a full part, let the next peer in line have the slot.
+		e.mu.Lock()
+		sess := e.upActive[p]
+		rotate := sess != nil && sess.sent >= sessionMaxBytes && len(e.upQueue) > 0
+		e.mu.Unlock()
+		if rotate {
+			p.send(ed2k.ProtoEdonkey, ed2k.OpOutOfPartReqs, nil)
+			e.endUpload(p, true)
+		}
+	}
+}
+
+// endUpload frees p's slot. With requeue the peer goes to the back of the
+// queue, as after a completed session.
+func (e *Engine) endUpload(p *peer, requeue bool) {
+	e.mu.Lock()
+	_, was := e.upActive[p]
+	delete(e.upActive, p)
+	for _, q := range e.upQueue {
+		if q.p == p && !requeue {
+			q.p = nil
+		}
+	}
+	if was && requeue {
+		now := time.Now()
+		e.upQueue = append(e.upQueue, &upEntry{userHash: p.userHash, ip: p.ip, port: p.port, file: p.upHash, since: now, lastSeen: now, p: p})
+	}
+	e.mu.Unlock()
+	if was {
+		e.fillSlots()
+	}
+}
+
+// fillSlots gives free slots to the peers that waited longest: on their
+// open connection, or by connecting back to them.
+func (e *Engine) fillSlots() {
+	e.mu.Lock()
+	free := e.set.UploadSlots - len(e.upActive)
+	var live []*upEntry
+	var dial []*upEntry
+	for _, q := range e.sortedQueueLocked() {
+		if free <= 0 {
+			break
+		}
+		switch {
+		case q.dialing:
+			free--
+		case q.p != nil:
+			live = append(live, q)
+			free--
+		case q.port > 0:
+			q.dialing = true
+			dial = append(dial, q)
+			free--
+		}
+	}
+	e.mu.Unlock()
+	for _, q := range live {
+		if e.grantSlot(q.p, q) != nil {
+			q.p.close()
+		}
+	}
+	for _, q := range dial {
+		go e.callBack(q)
+	}
+}
+
+func (e *Engine) callBack(q *upEntry) {
+	c, err := net.DialTimeout("tcp", net.JoinHostPort(q.ip, strconv.Itoa(q.port)), connectTimeout)
+	if err != nil {
+		e.mu.Lock()
+		q.dialing, q.port = false, 0 // unreachable: it keeps its place and is served when it asks again
+		e.mu.Unlock()
+		return
+	}
+	p := e.newPeer(c, true)
+	p.grant = q
+	p.run()
+	e.mu.Lock()
+	q.dialing = false
+	e.mu.Unlock()
+}
+
+func (e *Engine) purgeQueue() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	keep := e.upQueue[:0]
+	for _, q := range e.upQueue {
+		if time.Since(q.lastSeen) < queuePurgeAfter {
+			keep = append(keep, q)
+		}
+	}
+	e.upQueue = keep
+}

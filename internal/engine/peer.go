@@ -1,0 +1,745 @@
+package engine
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"sync"
+	"time"
+
+	"kmule/internal/ed2k"
+)
+
+const (
+	maxPeers         = 300
+	maxPeersPerFile  = 60
+	reaskInterval    = 29 * time.Minute // asking a queue more often gets a client banned
+	retryInterval    = 20 * time.Minute
+	connectTimeout   = 15 * time.Second
+	idleTimeout      = 90 * time.Second
+	uploadPacketSize = 10240
+)
+
+// Source states, also used as keys in the interface.
+const (
+	srcNew          = "new"
+	srcConnecting   = "connecting"
+	srcAsking       = "asking"
+	srcQueued       = "queued"
+	srcQueueFull    = "queue_full"
+	srcTransferring = "transferring"
+	srcNoParts      = "no_needed_parts"
+	srcLowID        = "low_id"
+	srcOtherFile    = "other_file" // the peer is busy sending us another file
+	srcFailed       = "failed"
+)
+
+// source is a peer known to have a file we are downloading.
+type source struct {
+	addr     string // ip:port, or "low:<id>" for Low ID sources
+	lowID    uint32
+	origin   string
+	state    string
+	rank     int
+	userHash ed2k.Hash
+	nextTry  time.Time
+	busy     bool
+	fails    int
+}
+
+// peer is one TCP connection to another client. The same connection can
+// carry a download from the peer and an upload to it.
+type peer struct {
+	e        *Engine
+	c        net.Conn
+	r        *bufio.Reader
+	wmu      sync.Mutex
+	outgoing bool
+	ip       string
+	port     int
+	userHash ed2k.Hash
+	name     string
+	clientID uint32
+	gotHello bool
+
+	// download side
+	dl      *Download
+	src     *source
+	parts   []bool
+	pending []*pendingBlock
+	active  bool
+
+	// upload side
+	upFile   *offered
+	upHash   ed2k.Hash
+	upReqs   chan upReq
+	upOnce   sync.Once
+	grant    *upEntry // set on a connection opened to give a queued peer its slot
+	closed   chan struct{}
+	closeOne sync.Once
+}
+
+type pendingBlock struct {
+	ref blockRef
+	rng span
+	got int64
+}
+
+func (e *Engine) newPeer(c net.Conn, outgoing bool) *peer {
+	host, portStr, _ := net.SplitHostPort(c.RemoteAddr().String())
+	port, _ := strconv.Atoi(portStr)
+	p := &peer{e: e, c: c, r: bufio.NewReaderSize(c, 64*1024), outgoing: outgoing, ip: host, port: port, closed: make(chan struct{}), upReqs: make(chan upReq, 16)}
+	e.mu.Lock()
+	e.peers[p] = struct{}{}
+	e.mu.Unlock()
+	return p
+}
+
+func (p *peer) send(proto, opcode byte, data []byte) error {
+	p.wmu.Lock()
+	defer p.wmu.Unlock()
+	p.c.SetWriteDeadline(time.Now().Add(60 * time.Second))
+	_, err := p.c.Write(ed2k.Packet{Proto: proto, Opcode: opcode, Data: data}.Bytes())
+	return err
+}
+
+func (p *peer) sendHash(opcode byte, h ed2k.Hash) error {
+	return p.send(ed2k.ProtoEdonkey, opcode, h[:])
+}
+
+func (p *peer) close() { p.closeOne.Do(func() { close(p.closed); p.c.Close() }) }
+
+// hello builds the OP_HELLO / OP_HELLOANSWER payload.
+func (e *Engine) hello(answer bool) []byte {
+	e.mu.Lock()
+	id, nick, port := e.srvState.ClientID, e.set.Nick, e.set.TCPPort
+	hash, srvIP, srvPort := e.set.UserHash, e.srvState.ip, e.srvState.port
+	e.mu.Unlock()
+	var w ed2k.Writer
+	if !answer {
+		w.U8(16)
+	}
+	w.Hash(hash)
+	w.U32(id)
+	w.U16(uint16(port))
+	w.U32(5)
+	w.TagStr(ed2k.TagName, nick)
+	w.TagU32(ed2k.TagVersion, 0x3C)
+	w.TagU32(ed2k.TagMiscOpts1, 1<<28|1<<2) // unicode; shared files are not browsable
+	w.TagU32(ed2k.TagMiscOpts2, 1<<4)       // large files
+	w.TagU32(ed2k.TagEmuleVer, compatClient<<24|0<<17|1<<10|0<<7)
+	w.U32(srvIP)
+	w.U16(srvPort)
+	return w.Bytes()
+}
+
+// compatClient identifies the software in the hello. KMule announces itself
+// honestly with its own number instead of pretending to be another client.
+const compatClient = 0x4B
+
+func (p *peer) run() {
+	e := p.e
+	defer func() {
+		p.close()
+		p.endDownload()
+		e.endUpload(p, false)
+		e.mu.Lock()
+		delete(e.peers, p)
+		e.mu.Unlock()
+	}()
+	if p.outgoing {
+		if p.send(ed2k.ProtoEdonkey, ed2k.OpHello, e.hello(false)) != nil {
+			return
+		}
+	}
+	for {
+		p.c.SetReadDeadline(time.Now().Add(idleTimeout))
+		pkt, err := ed2k.ReadPacket(p.r)
+		if err != nil {
+			p.debugf("connection ended: %v", err)
+			return
+		}
+		if pkt.Proto == ed2k.ProtoPacked {
+			pkt.Proto = ed2k.ProtoEmule
+		}
+		p.debugf("received proto %02x opcode %02x (%d bytes)", pkt.Proto, pkt.Opcode, len(pkt.Data))
+		if err := p.handle(pkt); err != nil {
+			p.debugf("closing after opcode %02x: %v", pkt.Opcode, err)
+			return
+		}
+	}
+}
+
+var errProtocol = errors.New("protocol error")
+
+// debugPeers, set with KMULE_DEBUG=1, prints every packet exchanged with peers.
+var debugPeers = os.Getenv("KMULE_DEBUG") != ""
+
+func (p *peer) debugf(format string, args ...any) {
+	if debugPeers {
+		fmt.Printf("peer %s:%d: "+format+"\n", append([]any{p.ip, p.port}, args...)...)
+	}
+}
+
+func (p *peer) handle(pkt ed2k.Packet) error {
+	r := ed2k.NewReader(pkt.Data)
+	if !p.gotHello && !(pkt.Proto == ed2k.ProtoEdonkey && (pkt.Opcode == ed2k.OpHello || pkt.Opcode == ed2k.OpHelloAnswer)) {
+		return errProtocol
+	}
+	if pkt.Proto == ed2k.ProtoEmule {
+		switch pkt.Opcode {
+		case ed2k.OpQueueRanking:
+			p.setQueued(int(r.U16()))
+		case ed2k.OpSendingPart64:
+			h := r.Hash()
+			start, end := r.U64(), r.U64()
+			return p.onData(h, int64(start), int64(end), r.Rest())
+		case ed2k.OpRequestParts64:
+			h := r.Hash()
+			var s, en [3]uint64
+			for i := range s {
+				s[i] = r.U64()
+			}
+			for i := range en {
+				en[i] = r.U64()
+			}
+			if r.Err != nil {
+				return r.Err
+			}
+			for i := range s {
+				p.onRequestBlock(h, int64(s[i]), int64(en[i]))
+			}
+		}
+		return nil
+	}
+	switch pkt.Opcode {
+	case ed2k.OpHello, ed2k.OpHelloAnswer:
+		if pkt.Opcode == ed2k.OpHello {
+			r.U8()
+		}
+		p.userHash = r.Hash()
+		p.clientID = r.U32()
+		listenPort := int(r.U16())
+		for _, t := range r.Tags() {
+			if t.ID == ed2k.TagName {
+				p.name = t.Str
+			}
+		}
+		if r.Err != nil {
+			return r.Err
+		}
+		first := !p.gotHello
+		p.gotHello = true
+		if !p.outgoing {
+			p.port = listenPort
+		}
+		if pkt.Opcode == ed2k.OpHello {
+			if err := p.send(ed2k.ProtoEdonkey, ed2k.OpHelloAnswer, p.e.hello(true)); err != nil {
+				return err
+			}
+		}
+		if first {
+			return p.afterHello()
+		}
+
+	// --- we are downloading from the peer ---
+	case ed2k.OpReqFilenameAns:
+		if p.dl != nil && r.Hash() == p.dl.Hash && ed2k.PartCount(p.dl.Size) <= 1 {
+			return p.askForSlot()
+		}
+	case ed2k.OpFileStatus:
+		if p.dl == nil || r.Hash() != p.dl.Hash {
+			return nil
+		}
+		n := int(r.U16())
+		p.parts = nil
+		if n > 0 {
+			if n != ed2k.PartCount(p.dl.Size) {
+				return errProtocol
+			}
+			bits := r.Bytes((n + 7) / 8)
+			p.parts = make([]bool, n)
+			for i := range p.parts {
+				p.parts[i] = bits[i/8]>>(i%8)&1 == 1
+			}
+		}
+		if r.Err != nil {
+			return r.Err
+		}
+		if p.dl.needsHashset() {
+			return p.sendHash(ed2k.OpHashsetRequest, p.dl.Hash)
+		}
+		return p.askForSlot()
+	case ed2k.OpHashsetAnswer:
+		if p.dl == nil || r.Hash() != p.dl.Hash {
+			return nil
+		}
+		n := int(r.U16())
+		if n > ed2k.HashsetCount(p.dl.Size) {
+			return errProtocol
+		}
+		set := make([]ed2k.Hash, n)
+		for i := range set {
+			set[i] = r.Hash()
+		}
+		if r.Err != nil {
+			return r.Err
+		}
+		if p.dl.needsHashset() {
+			if err := p.dl.setHashset(set); err != nil {
+				return err
+			}
+		}
+		return p.askForSlot()
+	case ed2k.OpFileReqAnsNoFile:
+		p.setState(srcFailed)
+		return errProtocol
+	case ed2k.OpAcceptUploadReq:
+		if p.dl == nil {
+			p.attachByUserHash()
+		}
+		if p.dl == nil {
+			return p.send(ed2k.ProtoEdonkey, ed2k.OpCancelTransfer, nil)
+		}
+		p.active = true
+		p.setState(srcTransferring)
+		return p.requestMore()
+	case ed2k.OpQueueRank:
+		p.setQueued(int(r.U32()))
+	case ed2k.OpSendingPart:
+		h := r.Hash()
+		start, end := r.U32(), r.U32()
+		return p.onData(h, int64(start), int64(end), r.Rest())
+	case ed2k.OpOutOfPartReqs, ed2k.OpCancelTransfer:
+		if pkt.Opcode == ed2k.OpCancelTransfer {
+			p.e.endUpload(p, false) // the peer has what it wanted from us
+		}
+		if p.active {
+			p.active = false
+			p.releasePending()
+			return p.askForSlot() // back into the peer's queue
+		}
+
+	// --- the peer is downloading from us ---
+	case ed2k.OpRequestFilename:
+		h := r.Hash()
+		if r.Err != nil {
+			return r.Err
+		}
+		f := p.e.lookupOffered(h)
+		if f == nil {
+			return p.sendHash(ed2k.OpFileReqAnsNoFile, h)
+		}
+		p.e.countRequest(f)
+		var w ed2k.Writer
+		w.Hash(h)
+		w.Str(f.name)
+		return p.send(ed2k.ProtoEdonkey, ed2k.OpReqFilenameAns, w.Bytes())
+	case ed2k.OpSetReqFileID:
+		h := r.Hash()
+		if r.Err != nil {
+			return r.Err
+		}
+		f := p.e.lookupOffered(h)
+		if f == nil {
+			return p.sendHash(ed2k.OpFileReqAnsNoFile, h)
+		}
+		var w ed2k.Writer
+		w.Hash(h)
+		if f.parts == nil {
+			w.U16(0)
+		} else {
+			w.U16(uint16(len(f.parts)))
+			bits := make([]byte, (len(f.parts)+7)/8)
+			for i, ok := range f.parts {
+				if ok {
+					bits[i/8] |= 1 << (i % 8)
+				}
+			}
+			w.Write(bits)
+		}
+		return p.send(ed2k.ProtoEdonkey, ed2k.OpFileStatus, w.Bytes())
+	case ed2k.OpHashsetRequest:
+		h := r.Hash()
+		f := p.e.lookupOffered(h)
+		if r.Err != nil || f == nil {
+			return nil
+		}
+		var w ed2k.Writer
+		w.Hash(h)
+		w.U16(uint16(len(f.hashset)))
+		for _, ph := range f.hashset {
+			w.Hash(ph)
+		}
+		return p.send(ed2k.ProtoEdonkey, ed2k.OpHashsetAnswer, w.Bytes())
+	case ed2k.OpStartUploadReq:
+		if r.Len() >= 16 {
+			p.upHash = r.Hash()
+		}
+		return p.e.requestUpload(p)
+	case ed2k.OpRequestParts:
+		h := r.Hash()
+		var s, en [3]uint32
+		for i := range s {
+			s[i] = r.U32()
+		}
+		for i := range en {
+			en[i] = r.U32()
+		}
+		if r.Err != nil {
+			return r.Err
+		}
+		for i := range s {
+			p.onRequestBlock(h, int64(s[i]), int64(en[i]))
+		}
+	case ed2k.OpEndOfDownload:
+		p.e.endUpload(p, false)
+	}
+	return nil
+}
+
+// afterHello runs once both sides know each other.
+func (p *peer) afterHello() error {
+	e := p.e
+	if p.grant != nil { // we called back a queued peer to give it its slot
+		return e.grantSlot(p, p.grant)
+	}
+	if !p.outgoing {
+		// A Low ID source that we asked the server to send to us.
+		e.mu.Lock()
+		h, ok := e.callbacks[p.clientID]
+		if ok {
+			delete(e.callbacks, p.clientID)
+		}
+		d := e.downloads[h]
+		e.mu.Unlock()
+		if ok && d != nil {
+			d.mu.Lock()
+			src := d.sources["low:"+strconv.FormatUint(uint64(p.clientID), 10)]
+			if src != nil && !src.busy {
+				src.busy = true
+				p.dl, p.src = d, src
+			}
+			d.mu.Unlock()
+		}
+	}
+	if p.dl != nil {
+		return p.requestFile()
+	}
+	return nil
+}
+
+func (p *peer) requestFile() error {
+	p.src.userHash = p.userHash
+	p.setState(srcAsking)
+	if err := p.sendHash(ed2k.OpRequestFilename, p.dl.Hash); err != nil {
+		return err
+	}
+	if ed2k.PartCount(p.dl.Size) > 1 {
+		return p.sendHash(ed2k.OpSetReqFileID, p.dl.Hash)
+	}
+	return nil
+}
+
+// attachByUserHash finds which download an incoming peer is a source of:
+// a peer whose queue we waited in connects back when our turn comes.
+func (p *peer) attachByUserHash() {
+	e := p.e
+	e.mu.Lock()
+	list := make([]*Download, 0, len(e.downloads))
+	for _, d := range e.downloads {
+		list = append(list, d)
+	}
+	e.mu.Unlock()
+	for _, d := range list {
+		d.mu.Lock()
+		for _, s := range d.sources {
+			if s.userHash == p.userHash && !s.busy && !d.Paused && !d.finished {
+				s.busy = true
+				p.dl, p.src = d, s
+				break
+			}
+		}
+		d.mu.Unlock()
+		if p.dl != nil {
+			return
+		}
+	}
+}
+
+func (p *peer) askForSlot() error {
+	if p.dl == nil {
+		return nil
+	}
+	if p.parts != nil {
+		need := false
+		done := p.dl.partBits()
+		for i, has := range p.parts {
+			if has && !done[i] {
+				need = true
+				break
+			}
+		}
+		if !need {
+			p.setState(srcNoParts)
+			return errProtocol // nothing to get from this peer now
+		}
+	}
+	return p.sendHash(ed2k.OpStartUploadReq, p.dl.Hash)
+}
+
+func (p *peer) setState(state string) {
+	if p.src == nil {
+		return
+	}
+	p.dl.mu.Lock()
+	p.src.state = state
+	if state != srcQueued {
+		p.src.rank = 0
+	}
+	p.dl.mu.Unlock()
+}
+
+func (p *peer) setQueued(rank int) {
+	if p.src == nil {
+		return
+	}
+	p.dl.mu.Lock()
+	if rank == 0 {
+		p.src.state = srcQueueFull
+	} else {
+		p.src.state, p.src.rank = srcQueued, rank
+	}
+	p.dl.mu.Unlock()
+}
+
+// requestMore keeps up to three blocks requested, as eMule does.
+func (p *peer) requestMore() error {
+	if !p.active {
+		return nil
+	}
+	if len(p.pending) > 1 {
+		return nil
+	}
+	refs := p.dl.reserve(p.parts, 3-len(p.pending))
+	for _, ref := range refs {
+		p.pending = append(p.pending, &pendingBlock{ref: ref, rng: blockRange(p.dl.Size, ref.part, ref.block)})
+	}
+	if len(p.pending) == 0 {
+		p.active = false
+		p.send(ed2k.ProtoEdonkey, ed2k.OpCancelTransfer, nil)
+		if p.dl.allDone() {
+			return nil
+		}
+		p.setState(srcNoParts)
+		return errProtocol
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	var w ed2k.Writer
+	w.Hash(p.dl.Hash)
+	large := p.dl.Size > 0xFFFFFFFF
+	put := func(v int64) {
+		if large {
+			w.U64(uint64(v))
+		} else {
+			w.U32(uint32(v))
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if i < len(p.pending) {
+			put(p.pending[i].rng.start)
+		} else {
+			put(0)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if i < len(p.pending) {
+			put(p.pending[i].rng.end)
+		} else {
+			put(0)
+		}
+	}
+	if large {
+		return p.send(ed2k.ProtoEmule, ed2k.OpRequestParts64, w.Bytes())
+	}
+	return p.send(ed2k.ProtoEdonkey, ed2k.OpRequestParts, w.Bytes())
+}
+
+func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
+	if p.dl == nil || !p.active || h != p.dl.Hash || end-start != int64(len(data)) || len(data) == 0 {
+		return errProtocol
+	}
+	for i, pb := range p.pending {
+		if start != pb.rng.start+pb.got || end > pb.rng.end {
+			continue
+		}
+		if err := p.dl.write(start, data); err != nil {
+			p.e.Logf("cannot write %s: %v", p.dl.Name, err)
+			return err
+		}
+		pb.got += int64(len(data))
+		if pb.got == pb.rng.len() {
+			p.pending = append(p.pending[:i], p.pending[i+1:]...)
+			verified, err := p.dl.blockArrived(pb.ref)
+			if err != nil {
+				p.e.Logf("%s: %v", p.dl.Name, err)
+			}
+			if verified && p.dl.allDone() {
+				p.active = false
+				p.send(ed2k.ProtoEdonkey, ed2k.OpCancelTransfer, nil)
+				go p.e.completeDownload(p.dl)
+				return nil
+			}
+		}
+		return p.requestMore()
+	}
+	return errProtocol // data we did not ask for
+}
+
+func (p *peer) releasePending() {
+	if p.dl == nil {
+		return
+	}
+	refs := make([]blockRef, len(p.pending))
+	for i, pb := range p.pending {
+		refs[i] = pb.ref
+	}
+	p.pending = nil
+	p.dl.release(refs)
+}
+
+// endDownload runs when the connection ends: the source stays known and is
+// asked again later, unless it failed for good.
+func (p *peer) endDownload() {
+	if p.dl == nil {
+		return
+	}
+	p.releasePending()
+	d, s := p.dl, p.src
+	d.mu.Lock()
+	s.busy = false
+	switch s.state {
+	case srcQueued, srcQueueFull:
+		s.nextTry = time.Now().Add(reaskInterval)
+	case srcTransferring:
+		s.state, s.nextTry = srcNew, time.Now().Add(30*time.Second)
+	case srcNoParts:
+		s.nextTry = time.Now().Add(reaskInterval)
+	default:
+		s.fails++
+		s.state, s.nextTry = srcFailed, time.Now().Add(retryInterval)
+		if s.fails >= 3 && s.origin != "link" {
+			delete(d.sources, s.addr)
+		}
+	}
+	d.mu.Unlock()
+}
+
+// addSource records a peer as a source of d.
+func (e *Engine) addSource(d *Download, addr string, lowID uint32, origin string) {
+	if lowID == 0 {
+		host, _, err := net.SplitHostPort(addr)
+		ip := net.ParseIP(host)
+		if err != nil || ip == nil {
+			return
+		}
+		if !e.set.AllowLAN && (ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast()) {
+			return
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, ok := d.sources[addr]; !ok && len(d.sources) < 500 {
+		d.sources[addr] = &source{addr: addr, lowID: lowID, origin: origin, state: srcNew}
+	}
+}
+
+// connectSources opens connections to sources that are due.
+func (e *Engine) connectSources(d *Download) {
+	e.mu.Lock()
+	total := len(e.peers)
+	highID, connected := e.srvState.HighID, e.srvState.Connected
+	e.mu.Unlock()
+	d.mu.Lock()
+	if d.Paused || d.finished {
+		d.mu.Unlock()
+		return
+	}
+	busy := 0
+	for _, s := range d.sources {
+		if s.busy {
+			busy++
+		}
+	}
+	var due []*source
+	now := time.Now()
+	for _, s := range d.sources {
+		if busy+len(due) >= maxPeersPerFile || total+len(due) >= maxPeers || len(due) >= 10 {
+			break
+		}
+		if s.busy || now.Before(s.nextTry) {
+			continue
+		}
+		if s.lowID != 0 {
+			// A Low ID source can only connect to us, and only if we have a High ID.
+			if !connected || !highID {
+				s.state = srcLowID
+				continue
+			}
+			s.state, s.nextTry = srcConnecting, now.Add(retryInterval)
+			go e.requestCallback(d, s.lowID)
+			continue
+		}
+		// One connection per peer: a peer that is a source of several of our
+		// files serves them one after the other.
+		e.mu.Lock()
+		taken := e.busyAddrs[s.addr]
+		if !taken {
+			e.busyAddrs[s.addr] = true
+		}
+		e.mu.Unlock()
+		if taken {
+			if s.state == srcNew || s.state == srcFailed {
+				s.state = srcOtherFile
+			}
+			continue
+		}
+		s.busy, s.state = true, srcConnecting
+		due = append(due, s)
+	}
+	d.mu.Unlock()
+	for _, s := range due {
+		go e.dialSource(d, s)
+	}
+}
+
+func (e *Engine) dialSource(d *Download, s *source) {
+	defer func() {
+		e.mu.Lock()
+		delete(e.busyAddrs, s.addr)
+		e.mu.Unlock()
+	}()
+	c, err := net.DialTimeout("tcp", s.addr, connectTimeout)
+	if err != nil {
+		d.mu.Lock()
+		s.busy, s.state, s.nextTry = false, srcFailed, time.Now().Add(retryInterval)
+		s.fails++
+		if s.fails >= 3 && s.origin != "link" {
+			delete(d.sources, s.addr)
+		}
+		d.mu.Unlock()
+		return
+	}
+	p := e.newPeer(c, true)
+	p.dl, p.src = d, s
+	p.run()
+}
+
+func ipFromID(id uint32) string {
+	return fmt.Sprintf("%d.%d.%d.%d", byte(id), byte(id>>8), byte(id>>16), byte(id>>24))
+}

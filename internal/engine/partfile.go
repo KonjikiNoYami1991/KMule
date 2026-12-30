@@ -1,0 +1,268 @@
+package engine
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"kmule/internal/ed2k"
+)
+
+// Block states inside a part that is being downloaded.
+const (
+	blockFree = iota
+	blockRequested
+	blockDone
+)
+
+// Download is a file being downloaded. The data lives in a sparse file in the
+// temp folder; only verified parts are remembered across restarts.
+type Download struct {
+	Hash    ed2k.Hash   `json:"hash"`
+	Name    string      `json:"name"`
+	Size    int64       `json:"size"`
+	Hashset []ed2k.Hash `json:"hashset,omitempty"`
+	Done    []bool      `json:"done"`
+	Paused  bool        `json:"paused"`
+	Added   time.Time   `json:"added"`
+
+	mu       sync.Mutex
+	file     *os.File
+	metaPath string
+	blocks   map[int][]uint8 // part -> block states, for parts in progress
+	sources  map[string]*source
+	received int64 // bytes received this session, for the speed figure
+	lastRecv int64
+	speed    int64
+	corrupt  int // parts that failed verification
+	finished bool
+}
+
+func partLen(size int64, part int) int64 {
+	start := int64(part) * ed2k.PartSize
+	return min(ed2k.PartSize, size-start)
+}
+
+func blockCount(size int64, part int) int {
+	return int((partLen(size, part) + ed2k.BlockSize - 1) / ed2k.BlockSize)
+}
+
+// openDownload creates or reopens the part file.
+func openDownload(tempDir string, d *Download) error {
+	d.metaPath = filepath.Join(tempDir, d.Hash.String()+".part.json")
+	f, err := os.OpenFile(filepath.Join(tempDir, d.Hash.String()+".part"), os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	if err := f.Truncate(d.Size); err != nil {
+		f.Close()
+		return err
+	}
+	d.file = f
+	if len(d.Done) != ed2k.PartCount(d.Size) {
+		d.Done = make([]bool, ed2k.PartCount(d.Size))
+	}
+	d.blocks = map[int][]uint8{}
+	if d.sources == nil {
+		d.sources = map[string]*source{}
+	}
+	return d.save()
+}
+
+func (d *Download) save() error {
+	b, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	tmp := d.metaPath + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, d.metaPath)
+}
+
+// completed is the number of verified bytes.
+func (d *Download) completed() int64 {
+	var n int64
+	for i, ok := range d.Done {
+		if ok {
+			n += partLen(d.Size, i)
+		}
+	}
+	return n
+}
+
+// progress also counts blocks received in parts not verified yet.
+func (d *Download) progress() int64 {
+	n := d.completed()
+	for part, states := range d.blocks {
+		for i, s := range states {
+			if s == blockDone {
+				n += blockRange(d.Size, part, i).len()
+			}
+		}
+	}
+	return n
+}
+
+func (d *Download) needsHashset() bool {
+	return d.Size >= ed2k.PartSize && len(d.Hashset) == 0
+}
+
+// setHashset accepts a hashset only if it produces the file's hash.
+func (d *Download) setHashset(set []ed2k.Hash) error {
+	if len(set) != ed2k.HashsetCount(d.Size) || ed2k.FileHash(set) != d.Hash {
+		return errors.New("hashset does not match the file hash")
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.Hashset = set
+	return d.save()
+}
+
+type span struct{ start, end int64 }
+
+func (s span) len() int64 { return s.end - s.start }
+
+func blockRange(size int64, part, block int) span {
+	start := int64(part)*ed2k.PartSize + int64(block)*ed2k.BlockSize
+	end := min(start+ed2k.BlockSize, int64(part)*ed2k.PartSize+partLen(size, part))
+	return span{start, end}
+}
+
+type blockRef struct{ part, block int }
+
+// reserve hands out up to n free blocks from parts the peer has. Parts
+// already in progress come first, so that parts get finished and verified.
+func (d *Download) reserve(peerParts []bool, n int) []blockRef {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.needsHashset() || d.Paused || d.finished {
+		return nil
+	}
+	var out []blockRef
+	take := func(part int) {
+		states := d.blocks[part]
+		if states == nil {
+			states = make([]uint8, blockCount(d.Size, part))
+			d.blocks[part] = states
+		}
+		for i, s := range states {
+			if len(out) == n {
+				return
+			}
+			if s == blockFree {
+				states[i] = blockRequested
+				out = append(out, blockRef{part, i})
+			}
+		}
+	}
+	has := func(part int) bool { return len(peerParts) == 0 || (part < len(peerParts) && peerParts[part]) }
+	for part := range d.Done {
+		if !d.Done[part] && d.blocks[part] != nil && has(part) {
+			take(part)
+		}
+	}
+	for part := range d.Done {
+		if len(out) < n && !d.Done[part] && d.blocks[part] == nil && has(part) {
+			take(part)
+		}
+	}
+	return out
+}
+
+// release gives back blocks that were requested but did not arrive.
+func (d *Download) release(refs []blockRef) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, r := range refs {
+		if s := d.blocks[r.part]; s != nil && s[r.block] == blockRequested {
+			s[r.block] = blockFree
+		}
+	}
+}
+
+// write stores data and, when it completes a block, marks it. It returns
+// whether the block's part is now complete and needs verifying.
+func (d *Download) write(off int64, data []byte) error {
+	if off < 0 || off+int64(len(data)) > d.Size {
+		return errors.New("data outside the file")
+	}
+	_, err := d.file.WriteAt(data, off)
+	d.mu.Lock()
+	d.received += int64(len(data))
+	d.mu.Unlock()
+	return err
+}
+
+// blockArrived marks a block as received; when its part is full the part is
+// verified against the hashset. A part that fails is downloaded again.
+func (d *Download) blockArrived(r blockRef) (partVerified bool, err error) {
+	d.mu.Lock()
+	states := d.blocks[r.part]
+	if states == nil {
+		d.mu.Unlock()
+		return false, nil
+	}
+	states[r.block] = blockDone
+	for _, s := range states {
+		if s != blockDone {
+			d.mu.Unlock()
+			return false, nil
+		}
+	}
+	d.mu.Unlock()
+
+	buf := make([]byte, partLen(d.Size, r.part))
+	if _, err := d.file.ReadAt(buf, int64(r.part)*ed2k.PartSize); err != nil {
+		return false, err
+	}
+	want := d.Hash
+	if d.Size >= ed2k.PartSize {
+		want = d.Hashset[r.part]
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.blocks, r.part)
+	if ed2k.HashPart(buf) != want {
+		d.corrupt++
+		return false, fmt.Errorf("part %d failed verification and will be downloaded again", r.part)
+	}
+	d.Done[r.part] = true
+	return true, d.save()
+}
+
+func (d *Download) allDone() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, ok := range d.Done {
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// partBits is what we can offer of this file to other peers.
+func (d *Download) partBits() []bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]bool(nil), d.Done...)
+}
+
+func (d *Download) close(remove bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.file != nil {
+		d.file.Close()
+		d.file = nil
+	}
+	if remove {
+		os.Remove(d.metaPath)
+		os.Remove(d.metaPath[:len(d.metaPath)-len(".json")])
+	}
+}

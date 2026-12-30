@@ -2,74 +2,135 @@
 
 **English** · [Italiano](#italiano)
 
-An eDonkey/Kad client designed for servers: Proxmox LXC, VMs, Docker. There are no
-releases: it is installed with the commands below, straight from this repository.
+An eDonkey (eD2K) client written from scratch for servers: Proxmox LXC, VMs, Docker.
+One static binary with its own engine and a built-in web interface. The reference
+for features is classic eMule and the MorphXT mod, brought up to date with what
+current eMule releases and mods do. Desktop clients for all platforms come later.
 
-Status: **phase 1, engine trial**. Before building KMule's own interface and
-management layer, this kit installs two existing engines side by side and measures,
-on the same files, which one really downloads and shares:
+There are no releases: KMule is built and installed with the commands below,
+straight from this repository.
 
-| Engine | Version | Web interface | Ports to forward |
-|---|---|---|---|
-| aMule (amuled + amuleapi) | 3.2.0 | `:4711` | TCP 4662, UDP 4672, UDP 4665 |
-| MyMule | 1.4.1 | `:4721` | TCP 4762, UDP 4772 |
+## Status: stage 1 of 3
 
-The archives are downloaded from the official releases and checked with SHA-256.
-Obfuscation is on but not required, upload is unlimited and UPnP is off on both,
-so the comparison is like for like.
+| Stage | Content | State |
+|---|---|---|
+| 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
+| 2 | Kad, protocol obfuscation, source exchange, AICH, UDP re-ask, compression | not started |
+| 3 | PowerShare, slot control, credit systems, anti-leech (the MorphXT ideas) | not started |
+
+Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
+
+- eD2K hashes equal to aMule's; files of one and several parts, and of an exact
+  multiple of the part size, downloaded from aMule and checked by SHA-256;
+- a 30 MB file in several parts and a small one uploaded to aMule and checked;
+- server login with High ID, file offer, source requests and keyword search;
+- installation in a Debian 13 container and the Docker image.
+
+Not tested yet: real eD2K servers and real sources (the development environment
+cannot reach the network), Low ID callbacks, files over 4 GB, the systemd service
+and the Proxmox script on a real host.
+
+Known limits of stage 1, which matter on the real network:
+
+- **No obfuscation yet.** Sources that accept only obfuscated connections will not
+  answer, so fewer sources are usable than in eMule.
+- **No Kad.** Sources come from the eD2K server only.
+- No credits yet: the upload queue is ordered by waiting time.
+- Changing the TCP port or the download folders takes effect after a restart.
 
 ## Installation
 
-**Proxmox LXC** (on the Proxmox host, from a clone of this repository):
+**Proxmox LXC** (on the Proxmox host, as root, from a clone of this repository):
 
 ```bash
-./proxmox/create-lxc.sh
-# with host folders:
-DOWNLOADS=/mnt/data/kmule SHARE=/mnt/data/shared ./proxmox/create-lxc.sh
+./proxmox/create-kmule-lxc.sh
+# with host folders for the downloads and for the files to share:
+DOWNLOADS=/mnt/data/kmule SHARE=/mnt/data/media ./proxmox/create-kmule-lxc.sh
+# update an existing container after `git pull`:
+./proxmox/create-kmule-lxc.sh --update <CTID>
 ```
+
+The script creates an unprivileged Debian 13 container, builds KMule inside it and
+starts the `kmule` service. Other settings (`CTID`, `STORAGE`, `BRIDGE`, `DISK`,
+`MEMORY`, `CORES`) are listed at the top of the script.
 
 **Debian/Ubuntu VM or server** (also inside an existing LXC), as root:
 
 ```bash
-./trial/install.sh
-# optional: KMULE_DATA=/path/to/downloads KMULE_SHARE=/path/to/shared ./trial/install.sh
+./install.sh
+# optional, on the first install:
+KMULE_DOWNLOADS=/path/to/downloads KMULE_SHARE=/path/to/share ./install.sh
 ```
 
-**Docker** (Synology Container Manager and similar):
+Running it again rebuilds and restarts KMule and keeps settings and data. It needs
+Go 1.24 or newer: it uses the distribution's package when that is new enough
+(Debian 13), otherwise it downloads the current Go from go.dev and checks its
+SHA-256.
+
+**Docker** (Synology Container Manager and similar), from the root of the repository:
 
 ```bash
-docker compose up -d --build
+mkdir -p data/kmule/state data/kmule/downloads data/kmule/shared
+docker compose -f docker/kmule/compose.yaml up -d --build
+docker compose -f docker/kmule/compose.yaml logs kmule   # shows the setup code
 ```
 
-In `docker-compose.yml` the folder to share is the volume mounted on
-`/srv/kmule-trial/shared`. The password and key of the web interfaces are printed
-at the end of the installation (in Docker: `docker compose logs trial`).
+The container runs as user `1000:1000` unless `KMULE_UID` and `KMULE_GID` say
+otherwise; the three folders must belong to that user. The folder to share is the
+volume mounted on `/shared` in `docker/kmule/compose.yaml`.
 
-## Usage
+## First start
+
+1. Open `http://<address>:4711`. The interface is in English and Italian.
+2. Enter the **setup code** printed at the end of the installation (also in
+   `journalctl -u kmule`, or in the Docker logs) and choose a password.
+3. Forward **TCP 4662** on the router to the machine to get a High ID. The top bar
+   shows the server and whether the ID is high or low.
+4. In **Sharing**, add the folders to share. Each folder shows what KMule really
+   sees: how many files are shared, or why none are (missing folder, no read
+   permission, files that cannot be read).
+5. In **Downloads**, paste `ed2k://` links, or use **Search**. Each download says
+   why it is not moving: no sources, queued (with the best queue position), remote
+   queue full, sources with Low ID, unreachable sources.
+
+The server list is fetched from `https://upd.emule-security.org/server.met`; the
+address and your own servers can be changed in **Settings**. Keep the web
+interface on the local network: it speaks plain HTTP, so put a reverse proxy with
+TLS in front of it before exposing it.
+
+### Folder permissions
+
+KMule runs as the `kmule` user. In an unprivileged LXC, a host folder mounted into
+the container must be readable (and, for the downloads, writable) by that user as
+the host sees it: the container's uid plus 100000 with the default mapping. The
+installer prints the uid at the end. For example, for uid 999:
 
 ```bash
-kmule-trial status          # server, High ID, Kad and number of shared files
-kmule-trial add links.txt   # the same ed2k links on both engines
-kmule-trial report          # comparison, file by file
+chown -R 100999:100999 /mnt/data/kmule      # on the Proxmox host
 ```
 
-In Docker: `docker compose exec trial kmule-trial status`, and so on.
+A share that KMule cannot read is reported in the **Sharing** page instead of
+being silently empty.
 
-Measurements are recorded every minute in `/var/lib/kmule-trial/samples.csv`.
-A meaningful comparison needs at least 24 hours and files of different kinds: a
-very common one, a rare one, a large one.
+## Development
 
-The shared folder includes all its subfolders. When new subfolders are added,
-MyMule sees them after its service restarts (`kmule-mymule`).
+```bash
+go test ./...
+go build -o kmule ./cmd/kmule && ./kmule -data ./data/dev -listen 127.0.0.1:4711
+```
 
-## What has been tested
+Standard library only, no external modules. `cmd/ed2k-testserver` is a minimal
+eD2K server for lab tests. Setting `KMULE_DEBUG=1` logs every packet exchanged
+with other clients.
 
-- Tested in Debian 13 containers: installation, start of both engines, API,
-  adding links, measurements, report, sharing from a read-only folder with
-  subfolders, restart.
-- **Not tested yet**: `proxmox/create-lxc.sh` and the systemd services on a real
-  machine, and any transfer on the eDonkey network (the development environment
-  cannot reach it).
+The earlier engine trial (aMule 3.2.0 against MyMule 1.4.1) is still available and
+optional: see [trial/README.md](trial/README.md).
+
+## Licence
+
+GNU General Public License, version 2 or later: see [LICENSE](LICENSE). KMule's
+code is written from scratch; eMule and MorphXT, whose behaviour it follows, are
+under the same licence.
 
 ---
 
@@ -79,71 +140,135 @@ MyMule sees them after its service restarts (`kmule-mymule`).
 
 [English](#kmule) · **Italiano**
 
-Client eDonkey/Kad pensato per i server: Proxmox LXC, VM, Docker. Niente release:
-si installa con i comandi qui sotto, direttamente da questo repository.
+Un client eDonkey (eD2K) scritto da zero per i server: Proxmox LXC, VM, Docker.
+Un solo eseguibile statico con motore proprio e interfaccia web integrata. Il
+riferimento per le funzioni è eMule classico e la mod MorphXT, aggiornati a quello
+che fanno le versioni e le mod di eMule di oggi. I client desktop per tutte le
+piattaforme arriveranno dopo.
 
-Stato: **fase 1, prova dei motori**. Prima di costruire l'interfaccia e la gestione
-di KMule, questo kit installa due motori esistenti fianco a fianco e misura, sugli
-stessi file, quale scarica e condivide davvero:
+Niente release: KMule si compila e si installa con i comandi qui sotto,
+direttamente da questo repository.
 
-| Motore | Versione | Interfaccia web | Porte da inoltrare |
-|---|---|---|---|
-| aMule (amuled + amuleapi) | 3.2.0 | `:4711` | TCP 4662, UDP 4672, UDP 4665 |
-| MyMule | 1.4.1 | `:4721` | TCP 4762, UDP 4772 |
+## Stato: tappa 1 di 3
 
-Gli archivi vengono scaricati dai rilasci ufficiali e controllati con SHA-256.
-Offuscamento attivo ma non obbligatorio, upload senza limite e UPnP spento su
-entrambi, così il confronto è alla pari.
+| Tappa | Contenuto | Stato |
+|---|---|---|
+| 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
+| 2 | Kad, offuscamento del protocollo, scambio fonti, AICH, richiesta UDP, compressione | non iniziata |
+| 3 | PowerShare, controllo degli slot, sistemi di crediti, anti-leech (le idee di MorphXT) | non iniziata |
+
+Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
+
+- hash eD2K uguali a quelli di aMule; file di una e di più parti, e di dimensione
+  multipla esatta della parte, scaricati da aMule e verificati con SHA-256;
+- un file da 30 MB in più parti e uno piccolo inviati ad aMule e verificati;
+- accesso al server con ID alto, offerta dei file, richiesta di fonti e ricerca
+  per parole chiave;
+- installazione in un container Debian 13 e immagine Docker.
+
+Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
+raggiunge la rete), callback con ID basso, file oltre i 4 GB, il servizio systemd
+e lo script Proxmox su un host vero.
+
+Limiti noti della tappa 1, che sulla rete vera contano:
+
+- **Niente offuscamento, per ora.** Le fonti che accettano solo connessioni
+  offuscate non rispondono, quindi le fonti utilizzabili sono meno che in eMule.
+- **Niente Kad.** Le fonti arrivano solo dal server eD2K.
+- Niente crediti, per ora: la coda di upload è ordinata per tempo di attesa.
+- Il cambio della porta TCP o delle cartelle di download vale dopo un riavvio.
 
 ## Installazione
 
-**Proxmox LXC** (sull'host Proxmox, da un clone del repository):
+**Proxmox LXC** (sull'host Proxmox, come root, da un clone di questo repository):
 
 ```bash
-./proxmox/create-lxc.sh
-# con cartelle dell'host:
-DOWNLOADS=/mnt/dati/kmule SHARE=/mnt/dati/condivisi ./proxmox/create-lxc.sh
+./proxmox/create-kmule-lxc.sh
+# con cartelle dell'host per i download e per i file da condividere:
+DOWNLOADS=/mnt/data/kmule SHARE=/mnt/data/media ./proxmox/create-kmule-lxc.sh
+# aggiornare un container esistente dopo `git pull`:
+./proxmox/create-kmule-lxc.sh --update <CTID>
 ```
 
-**VM o server Debian/Ubuntu** (anche dentro un LXC già esistente), come root:
+Lo script crea un container Debian 13 non privilegiato, ci compila KMule dentro e
+avvia il servizio `kmule`. Le altre impostazioni (`CTID`, `STORAGE`, `BRIDGE`,
+`DISK`, `MEMORY`, `CORES`) sono elencate in testa allo script.
+
+**VM o server Debian/Ubuntu** (anche dentro un LXC esistente), come root:
 
 ```bash
-./trial/install.sh
-# opzionale: KMULE_DATA=/percorso/download KMULE_SHARE=/percorso/condivisi ./trial/install.sh
+./install.sh
+# facoltativo, alla prima installazione:
+KMULE_DOWNLOADS=/percorso/download KMULE_SHARE=/percorso/condivisa ./install.sh
 ```
 
-**Docker** (Synology Container Manager e simili):
+Rilanciandolo ricompila e riavvia KMule, e conserva impostazioni e dati. Serve Go
+1.24 o successivo: usa il pacchetto della distribuzione quando è abbastanza
+recente (Debian 13), altrimenti scarica il Go attuale da go.dev e ne controlla lo
+SHA-256.
+
+**Docker** (Synology Container Manager e simili), dalla radice del repository:
 
 ```bash
-docker compose up -d --build
+mkdir -p data/kmule/state data/kmule/downloads data/kmule/shared
+docker compose -f docker/kmule/compose.yaml up -d --build
+docker compose -f docker/kmule/compose.yaml logs kmule   # mostra il codice di configurazione
 ```
 
-Nel `docker-compose.yml` la cartella da condividere è il volume montato su
-`/srv/kmule-trial/shared`. Password e chiave delle interfacce web sono stampate a
-fine installazione (in Docker: `docker compose logs trial`).
+Il container gira come utente `1000:1000`, salvo indicazione diversa in
+`KMULE_UID` e `KMULE_GID`; le tre cartelle devono appartenere a quell'utente. La
+cartella da condividere è il volume montato su `/shared` in
+`docker/kmule/compose.yaml`.
 
-## Uso
+## Primo avvio
+
+1. Apri `http://<indirizzo>:4711`. L'interfaccia è in inglese e in italiano.
+2. Inserisci il **codice di configurazione** stampato alla fine dell'installazione
+   (anche in `journalctl -u kmule`, o nei log di Docker) e scegli una password.
+3. Inoltra la **TCP 4662** sul router verso la macchina per avere l'ID alto. La
+   barra in alto mostra il server e se l'ID è alto o basso.
+4. In **Condivisione** aggiungi le cartelle da condividere. Ogni cartella mostra
+   quello che KMule vede davvero: quanti file sono condivisi, oppure perché non ce
+   ne sono (cartella mancante, permesso di lettura assente, file illeggibili).
+5. In **Download** incolla i link `ed2k://`, oppure usa **Ricerca**. Ogni download
+   dice perché non si muove: nessuna fonte, in coda (con la posizione migliore),
+   coda remota piena, fonti con ID basso, fonti irraggiungibili.
+
+La lista dei server viene presa da `https://upd.emule-security.org/server.met`;
+l'indirizzo e i tuoi server si cambiano in **Impostazioni**. Tieni l'interfaccia
+web sulla rete locale: parla HTTP in chiaro, quindi prima di esporla mettile
+davanti un reverse proxy con TLS.
+
+### Permessi delle cartelle
+
+KMule gira come utente `kmule`. In un LXC non privilegiato, una cartella dell'host
+montata nel container deve essere leggibile (e, per i download, scrivibile) da
+quell'utente così come lo vede l'host: l'uid del container più 100000 con la
+mappatura predefinita. L'installer stampa l'uid alla fine. Per esempio, con uid 999:
 
 ```bash
-kmule-trial status          # server, ID alto, Kad e numero di file condivisi
-kmule-trial add links.txt   # gli stessi link ed2k su entrambi i motori
-kmule-trial report          # confronto file per file
+chown -R 100999:100999 /mnt/data/kmule      # sull'host Proxmox
 ```
 
-In Docker: `docker compose exec trial kmule-trial status`, e così via.
+Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
+**Condivisione**, invece di restare vuota in silenzio.
 
-Le misure vengono registrate ogni minuto in `/var/lib/kmule-trial/samples.csv`.
-Per un confronto sensato servono almeno 24 ore e file di tipo diverso: uno molto
-diffuso, uno raro, uno grande.
+## Sviluppo
 
-La cartella condivisa vale con tutte le sottocartelle. Aggiungendo nuove
-sottocartelle, MyMule le vede al riavvio del servizio (`kmule-mymule`).
+```bash
+go test ./...
+go build -o kmule ./cmd/kmule && ./kmule -data ./data/dev -listen 127.0.0.1:4711
+```
 
-## Cosa è stato collaudato
+Solo libreria standard, nessun modulo esterno. `cmd/ed2k-testserver` è un server
+eD2K minimo per le prove di laboratorio. Con `KMULE_DEBUG=1` viene registrato ogni
+pacchetto scambiato con gli altri client.
 
-- Collaudato in container Debian 13: installazione, avvio dei due motori, API,
-  aggiunta dei link, misure, rapporto, condivisione da una cartella in sola
-  lettura con sottocartelle, riavvio.
-- **Non ancora collaudato**: `proxmox/create-lxc.sh` e i servizi systemd su una
-  macchina vera, e qualunque trasferimento sulla rete eDonkey (l'ambiente di
-  sviluppo non può raggiungerla).
+La precedente prova dei motori (aMule 3.2.0 contro MyMule 1.4.1) resta
+disponibile e facoltativa: vedi [trial/README.md](trial/README.md).
+
+## Licenza
+
+GNU General Public License, versione 2 o successiva: vedi [LICENSE](LICENSE). Il
+codice di KMule è scritto da zero; eMule e MorphXT, di cui segue il comportamento,
+hanno la stessa licenza.

@@ -1,0 +1,276 @@
+package engine
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"kmule/internal/ed2k"
+)
+
+// SharedFile is a complete file offered to the network.
+type SharedFile struct {
+	Hash     ed2k.Hash
+	Name     string
+	Path     string
+	Size     int64
+	Hashset  []ed2k.Hash
+	Uploaded int64
+	Requests int
+}
+
+// knownFile caches a file's hash so that it is hashed only once.
+type knownFile struct {
+	Size    int64       `json:"size"`
+	ModTime int64       `json:"mtime"`
+	Hash    ed2k.Hash   `json:"hash"`
+	Hashset []ed2k.Hash `json:"hashset,omitempty"`
+}
+
+// FolderStatus says, for one shared folder, what was found and what went
+// wrong, so that "nothing is shared" always comes with a cause.
+type FolderStatus struct {
+	Path         string `json:"path"`
+	Recursive    bool   `json:"recursive"`
+	Builtin      bool   `json:"builtin"` // the incoming folder, always shared
+	Problem      string `json:"problem"` // "", missing, not_a_folder, not_readable
+	Detail       string `json:"detail"`
+	Files        int    `json:"files"`      // files found
+	Shared       int    `json:"shared"`     // files hashed and offered
+	Unreadable   int    `json:"unreadable"` // files or subfolders that could not be read
+	UnreadableEx string `json:"unreadable_example"`
+	Skipped      int    `json:"skipped"` // hidden or empty files
+	Pending      int    `json:"pending"` // waiting to be hashed
+}
+
+func (e *Engine) shareLoop() {
+	t := time.NewTicker(10 * time.Minute)
+	defer t.Stop()
+	for {
+		e.scanShares()
+		select {
+		case <-e.stop:
+			return
+		case <-t.C:
+		case <-e.rescan:
+		}
+	}
+}
+
+type foundFile struct {
+	path   string
+	size   int64
+	mtime  int64
+	folder int
+}
+
+// scanShares walks the shared folders, hashes new files and replaces the
+// list of shared files.
+func (e *Engine) scanShares() {
+	e.mu.Lock()
+	e.scanning = true
+	shares := append([]Share{{Path: e.set.IncomingDir, Recursive: false}}, e.set.Shares...)
+	e.mu.Unlock()
+
+	status := make([]FolderStatus, len(shares))
+	var found []foundFile
+	seen := map[string]bool{}
+	for i, sh := range shares {
+		st := &status[i]
+		st.Path, st.Recursive, st.Builtin = sh.Path, sh.Recursive, i == 0
+		info, err := os.Stat(sh.Path)
+		switch {
+		case os.IsNotExist(err):
+			st.Problem = "missing"
+			continue
+		case err != nil:
+			st.Problem, st.Detail = "not_readable", err.Error()
+			continue
+		case !info.IsDir():
+			st.Problem = "not_a_folder"
+			continue
+		}
+		if _, err := os.ReadDir(sh.Path); err != nil {
+			st.Problem, st.Detail = "not_readable", err.Error()
+			continue
+		}
+		filepath.WalkDir(sh.Path, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				st.Unreadable++
+				if st.UnreadableEx == "" {
+					st.UnreadableEx = path
+				}
+				if d != nil && d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if d.IsDir() {
+				if path != sh.Path && (!sh.Recursive || strings.HasPrefix(d.Name(), ".")) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			fi, err := os.Stat(path) // follows symlinks
+			if err != nil || !fi.Mode().IsRegular() {
+				return nil
+			}
+			if strings.HasPrefix(d.Name(), ".") || fi.Size() == 0 || strings.HasSuffix(d.Name(), ".kmule-tmp") {
+				st.Skipped++
+				return nil
+			}
+			if seen[path] {
+				return nil
+			}
+			seen[path] = true
+			f, err := os.Open(path)
+			if err != nil {
+				st.Unreadable++
+				if st.UnreadableEx == "" {
+					st.UnreadableEx = path
+				}
+				return nil
+			}
+			f.Close()
+			st.Files++
+			found = append(found, foundFile{path, fi.Size(), fi.ModTime().UnixNano(), i})
+			return nil
+		})
+	}
+
+	// Files already known are shared at once; the rest are hashed one by one,
+	// with the interface showing how many are still waiting.
+	shared := map[ed2k.Hash]*SharedFile{}
+	var todo []foundFile
+	e.mu.Lock()
+	old := e.shared
+	for _, f := range found {
+		if k, ok := e.known[f.path]; ok && k.Size == f.size && k.ModTime == f.mtime {
+			sf := &SharedFile{Hash: k.Hash, Name: filepath.Base(f.path), Path: f.path, Size: f.size, Hashset: k.Hashset}
+			if o := old[k.Hash]; o != nil {
+				sf.Uploaded, sf.Requests = o.Uploaded, o.Requests
+			}
+			shared[k.Hash] = sf
+			status[f.folder].Shared++
+		} else {
+			todo = append(todo, f)
+			status[f.folder].Pending++
+		}
+	}
+	e.shared, e.folders = shared, status
+	e.mu.Unlock()
+	if len(todo) > 0 {
+		e.Logf("hashing %d new shared files", len(todo))
+	}
+	for _, f := range todo {
+		select {
+		case <-e.stop:
+			return
+		default:
+		}
+		file, err := os.Open(f.path)
+		if err != nil {
+			continue
+		}
+		hash, set, n, err := ed2k.HashReader(file, nil)
+		file.Close()
+		e.mu.Lock()
+		e.folders[f.folder].Pending--
+		if err != nil || n != f.size {
+			e.folders[f.folder].Unreadable++
+			e.folders[f.folder].UnreadableEx = f.path
+			e.mu.Unlock()
+			continue
+		}
+		e.known[f.path] = knownFile{Size: f.size, ModTime: f.mtime, Hash: hash, Hashset: set}
+		e.shared[hash] = &SharedFile{Hash: hash, Name: filepath.Base(f.path), Path: f.path, Size: f.size, Hashset: set}
+		e.folders[f.folder].Shared++
+		e.mu.Unlock()
+	}
+	e.mu.Lock()
+	for path := range e.known { // forget files that are gone
+		if !seen[path] {
+			delete(e.known, path)
+		}
+	}
+	b, _ := json.Marshal(e.known)
+	e.scanning = false
+	e.mu.Unlock()
+	writeFileAtomic(e.path("known.json"), b, 0o600)
+	if len(todo) > 0 {
+		e.mu.Lock()
+		n := len(e.shared)
+		e.mu.Unlock()
+		e.Logf("shared files ready: %d", n)
+	}
+	e.offerFiles()
+}
+
+// SharedInfo is one shared file as the interface shows it.
+type SharedInfo struct {
+	Hash     string `json:"hash"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	Uploaded int64  `json:"uploaded"`
+	Requests int    `json:"requests"`
+	Link     string `json:"link"`
+}
+
+// Shared returns the folder diagnosis and the shared files.
+func (e *Engine) Shared() ([]FolderStatus, []SharedInfo) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	files := make([]SharedInfo, 0, len(e.shared))
+	for _, f := range e.shared {
+		files = append(files, SharedInfo{f.Hash.String(), f.Name, f.Path, f.Size, f.Uploaded, f.Requests,
+			ed2k.Link{Name: f.Name, Size: f.Size, Hash: f.Hash}.String()})
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	return append([]FolderStatus(nil), e.folders...), files
+}
+
+// offered describes a file a peer may ask for: a shared file, or the
+// verified parts of a download in progress.
+type offered struct {
+	name    string
+	size    int64
+	hashset []ed2k.Hash
+	parts   []bool // nil = complete
+	read    func(buf []byte, off int64) error
+	shared  *SharedFile
+}
+
+func (e *Engine) lookupOffered(h ed2k.Hash) *offered {
+	e.mu.Lock()
+	sf, d := e.shared[h], e.downloads[h]
+	e.mu.Unlock()
+	if sf != nil {
+		return &offered{name: sf.Name, size: sf.Size, hashset: sf.Hashset, shared: sf, read: func(buf []byte, off int64) error {
+			f, err := os.Open(sf.Path)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			_, err = f.ReadAt(buf, off)
+			return err
+		}}
+	}
+	if d != nil && !d.needsHashset() {
+		return &offered{name: d.Name, size: d.Size, hashset: d.Hashset, parts: d.partBits(), read: func(buf []byte, off int64) error {
+			d.mu.Lock()
+			f := d.file
+			d.mu.Unlock()
+			if f == nil {
+				return os.ErrClosed
+			}
+			_, err := f.ReadAt(buf, off)
+			return err
+		}}
+	}
+	return nil
+}

@@ -1,0 +1,595 @@
+// Package engine is KMule's own eD2K engine: downloads, uploads, shared
+// files and the server connection.
+package engine
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"kmule/internal/ed2k"
+)
+
+// Version is shown in the UI and sent to peers.
+const Version = "0.1.0"
+
+// Share is a folder whose files are offered to the network.
+type Share struct {
+	Path      string `json:"path"`
+	Recursive bool   `json:"recursive"`
+}
+
+// Settings are everything the user can change. They are stored in
+// engine.json inside the data folder.
+type Settings struct {
+	Nick          string    `json:"nick"`
+	TCPPort       int       `json:"tcp_port"`
+	UploadSlots   int       `json:"upload_slots"`
+	UploadLimitKB int       `json:"upload_limit_kb"` // 0 = no limit
+	TempDir       string    `json:"temp_dir"`
+	IncomingDir   string    `json:"incoming_dir"`
+	Shares        []Share   `json:"shares"`
+	ServerMetURL  string    `json:"server_met_url"`
+	Servers       []string  `json:"servers"` // "host:port", tried in order
+	AllowLAN      bool      `json:"allow_lan"`
+	UserHash      ed2k.Hash `json:"user_hash"`
+}
+
+// Engine holds all running state. mu guards the maps and the queue; network
+// reads and writes happen outside it.
+type Engine struct {
+	mu      sync.Mutex
+	dataDir string
+	set     Settings
+
+	downloads map[ed2k.Hash]*Download
+	shared    map[ed2k.Hash]*SharedFile
+	known     map[string]knownFile
+	folders   []FolderStatus
+	scanning  bool
+	rescan    chan struct{}
+
+	peers     map[*peer]struct{}
+	upQueue   []*upEntry
+	upActive  map[*peer]*upSession
+	upSpeed   int64
+	upBytes   int64
+	upLast    int64
+	limiter   *limiter
+	callbacks map[uint32]ed2k.Hash
+	busyAddrs map[string]bool
+
+	srv        *serverConn
+	srvState   ServerState
+	search     *Search
+	ln         net.Listener
+	logLines   []string
+	started    time.Time
+	stop       chan struct{}
+	changedSrv chan struct{}
+}
+
+// Open loads the settings and state from dataDir, filling in defaults.
+func Open(dataDir string) (*Engine, error) {
+	e := &Engine{
+		dataDir: dataDir, downloads: map[ed2k.Hash]*Download{}, shared: map[ed2k.Hash]*SharedFile{},
+		known: map[string]knownFile{}, peers: map[*peer]struct{}{}, upActive: map[*peer]*upSession{},
+		callbacks: map[uint32]ed2k.Hash{}, busyAddrs: map[string]bool{}, rescan: make(chan struct{}, 1), stop: make(chan struct{}),
+		changedSrv: make(chan struct{}, 1), started: time.Now(), limiter: &limiter{},
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, err
+	}
+	e.set = Settings{
+		Nick: "KMule", TCPPort: 4662, UploadSlots: 8,
+		TempDir: filepath.Join(dataDir, "temp"), IncomingDir: filepath.Join(dataDir, "incoming"),
+		ServerMetURL: "https://upd.emule-security.org/server.met",
+	}
+	if b, err := os.ReadFile(e.path("engine.json")); err == nil {
+		if err := json.Unmarshal(b, &e.set); err != nil {
+			return nil, fmt.Errorf("engine.json: %w", err)
+		}
+	} else {
+		e.firstStartFromEnv()
+	}
+	if e.set.UserHash == (ed2k.Hash{}) {
+		rand.Read(e.set.UserHash[:])
+		e.set.UserHash[5], e.set.UserHash[14] = 14, 111 // marks an eMule-compatible client
+	}
+	if b, err := os.ReadFile(e.path("known.json")); err == nil {
+		json.Unmarshal(b, &e.known)
+	}
+	e.limiter.set(e.set.UploadLimitKB)
+	return e, e.saveSettings()
+}
+
+// firstStartFromEnv lets a container set the folders before the first
+// start. Once engine.json exists, only the web interface changes settings.
+func (e *Engine) firstStartFromEnv() {
+	if v := os.Getenv("KMULE_TEMP_DIR"); v != "" {
+		e.set.TempDir = v
+	}
+	if v := os.Getenv("KMULE_INCOMING_DIR"); v != "" {
+		e.set.IncomingDir = v
+	}
+	if v := os.Getenv("KMULE_SHARE"); v != "" {
+		e.set.Shares = []Share{{Path: v, Recursive: true}}
+	}
+	if n, err := strconv.Atoi(os.Getenv("KMULE_TCP_PORT")); err == nil && n > 0 && n < 65536 {
+		e.set.TCPPort = n
+	}
+}
+
+func (e *Engine) path(name string) string { return filepath.Join(e.dataDir, name) }
+
+func (e *Engine) saveSettings() error {
+	b, _ := json.MarshalIndent(e.set, "", "  ")
+	return writeFileAtomic(e.path("engine.json"), b, 0o600)
+}
+
+func writeFileAtomic(path string, b []byte, mode os.FileMode) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Logf records a line for the UI log and prints it.
+func (e *Engine) Logf(format string, args ...any) {
+	line := time.Now().Format("2006-01-02 15:04:05 ") + fmt.Sprintf(format, args...)
+	fmt.Println(line)
+	e.mu.Lock()
+	e.logLines = append(e.logLines, line)
+	if len(e.logLines) > 500 {
+		e.logLines = e.logLines[len(e.logLines)-500:]
+	}
+	e.mu.Unlock()
+}
+
+// Log returns the most recent log lines.
+func (e *Engine) Log() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.logLines...)
+}
+
+// Start opens the listening port and starts the background work.
+func (e *Engine) Start() error {
+	for _, dir := range []string{e.set.TempDir, e.set.IncomingDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			e.Logf("cannot create %s: %v", dir, err)
+		}
+	}
+	e.loadDownloads()
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", e.set.TCPPort))
+	if err != nil {
+		return fmt.Errorf("cannot listen on TCP port %d: %w", e.set.TCPPort, err)
+	}
+	e.ln = ln
+	e.Logf("KMule %s listening for peers on TCP port %d", Version, e.set.TCPPort)
+	go e.acceptLoop()
+	go e.shareLoop()
+	go e.serverLoop()
+	go e.tickLoop()
+	return nil
+}
+
+// Stop closes everything and saves the state.
+func (e *Engine) Stop() {
+	close(e.stop)
+	if e.ln != nil {
+		e.ln.Close()
+	}
+	e.mu.Lock()
+	for p := range e.peers {
+		p.c.Close()
+	}
+	for _, d := range e.downloads {
+		d.save()
+	}
+	e.mu.Unlock()
+}
+
+func (e *Engine) acceptLoop() {
+	for {
+		c, err := e.ln.Accept()
+		if err != nil {
+			return
+		}
+		e.mu.Lock()
+		tooMany := len(e.peers) >= maxPeers
+		e.mu.Unlock()
+		if tooMany {
+			c.Close()
+			continue
+		}
+		go e.newPeer(c, false).run()
+	}
+}
+
+func (e *Engine) loadDownloads() {
+	matches, _ := filepath.Glob(filepath.Join(e.set.TempDir, "*.part.json"))
+	for _, m := range matches {
+		b, err := os.ReadFile(m)
+		if err != nil {
+			continue
+		}
+		d := &Download{}
+		if json.Unmarshal(b, d) != nil || d.Size <= 0 {
+			e.Logf("skipping unreadable download state %s", m)
+			continue
+		}
+		if err := openDownload(e.set.TempDir, d); err != nil {
+			e.Logf("cannot reopen %s: %v", d.Name, err)
+			continue
+		}
+		e.downloads[d.Hash] = d
+	}
+	if n := len(e.downloads); n > 0 {
+		e.Logf("resumed %d downloads", n)
+	}
+}
+
+// AddLink starts a download from an ed2k link.
+func (e *Engine) AddLink(s string) error {
+	l, err := ed2k.ParseLink(s)
+	if err != nil {
+		return err
+	}
+	return e.addDownload(l)
+}
+
+func (e *Engine) addDownload(l ed2k.Link) error {
+	e.mu.Lock()
+	if _, ok := e.shared[l.Hash]; ok {
+		e.mu.Unlock()
+		return errors.New("you already have this file")
+	}
+	d, exists := e.downloads[l.Hash]
+	if !exists {
+		d = &Download{Hash: l.Hash, Name: l.Name, Size: l.Size, Added: time.Now()}
+		if err := openDownload(e.set.TempDir, d); err != nil {
+			e.mu.Unlock()
+			return fmt.Errorf("cannot create the part file in %s: %w", e.set.TempDir, err)
+		}
+		e.downloads[l.Hash] = d
+	}
+	e.mu.Unlock()
+	for _, src := range l.Sources {
+		e.addSource(d, src, 0, "link")
+	}
+	if !exists {
+		e.Logf("download added: %s (%d bytes)", l.Name, l.Size)
+		e.askServerForSources(d)
+	}
+	return nil
+}
+
+// SetPaused pauses or resumes a download.
+func (e *Engine) SetPaused(h ed2k.Hash, paused bool) error {
+	e.mu.Lock()
+	d := e.downloads[h]
+	e.mu.Unlock()
+	if d == nil {
+		return errors.New("no such download")
+	}
+	d.mu.Lock()
+	d.Paused = paused
+	d.save()
+	d.mu.Unlock()
+	if paused {
+		e.dropPeersOf(d)
+	}
+	return nil
+}
+
+// Remove cancels a download and deletes its data.
+func (e *Engine) Remove(h ed2k.Hash) error {
+	e.mu.Lock()
+	d := e.downloads[h]
+	delete(e.downloads, h)
+	e.mu.Unlock()
+	if d == nil {
+		return errors.New("no such download")
+	}
+	d.mu.Lock()
+	d.finished = true
+	d.mu.Unlock()
+	e.dropPeersOf(d)
+	d.close(true)
+	e.Logf("download removed: %s", d.Name)
+	return nil
+}
+
+func (e *Engine) dropPeersOf(d *Download) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for p := range e.peers {
+		if p.dl == d {
+			p.c.Close()
+		}
+	}
+}
+
+// completeDownload moves a fully verified file to the incoming folder and
+// starts sharing it.
+func (e *Engine) completeDownload(d *Download) {
+	d.mu.Lock()
+	if d.finished {
+		d.mu.Unlock()
+		return
+	}
+	d.finished = true
+	d.mu.Unlock()
+	e.dropPeersOf(d)
+	src := filepath.Join(e.set.TempDir, d.Hash.String()+".part")
+	dst := uniquePath(filepath.Join(e.set.IncomingDir, d.Name))
+	d.close(false)
+	if err := moveFile(src, dst); err != nil {
+		e.Logf("download complete, but %s could not be moved to %s: %v", d.Name, e.set.IncomingDir, err)
+		return
+	}
+	os.Remove(d.metaPath)
+	e.mu.Lock()
+	delete(e.downloads, d.Hash)
+	e.shared[d.Hash] = &SharedFile{Hash: d.Hash, Name: filepath.Base(dst), Path: dst, Size: d.Size, Hashset: d.Hashset}
+	if st, err := os.Stat(dst); err == nil {
+		e.known[dst] = knownFile{Size: d.Size, ModTime: st.ModTime().UnixNano(), Hash: d.Hash, Hashset: d.Hashset}
+	}
+	e.mu.Unlock()
+	e.Logf("download complete: %s", dst)
+	e.offerFiles()
+}
+
+func uniquePath(path string) string {
+	if _, err := os.Stat(path); err != nil {
+		return path
+	}
+	ext := filepath.Ext(path)
+	base := strings.TrimSuffix(path, ext)
+	for i := 1; ; i++ {
+		p := fmt.Sprintf("%s (%d)%s", base, i, ext)
+		if _, err := os.Stat(p); err != nil {
+			return p
+		}
+	}
+}
+
+// moveFile renames, or copies when the folders are on different file systems.
+func moveFile(src, dst string) error {
+	if err := os.Rename(src, dst); err == nil {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst+".kmule-tmp", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := out.ReadFrom(in); err != nil {
+		out.Close()
+		os.Remove(dst + ".kmule-tmp")
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(dst+".kmule-tmp", dst); err != nil {
+		return err
+	}
+	return os.Remove(src)
+}
+
+// tickLoop computes speeds once a second and starts source connections.
+func (e *Engine) tickLoop() {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	n := 0
+	for {
+		select {
+		case <-e.stop:
+			return
+		case <-t.C:
+		}
+		n++
+		e.mu.Lock()
+		e.upSpeed = (e.upSpeed + (e.upBytes - e.upLast)) / 2
+		e.upLast = e.upBytes
+		list := make([]*Download, 0, len(e.downloads))
+		for _, d := range e.downloads {
+			list = append(list, d)
+		}
+		e.mu.Unlock()
+		for _, d := range list {
+			d.mu.Lock()
+			d.speed = (d.speed + (d.received - d.lastRecv)) / 2
+			d.lastRecv = d.received
+			d.mu.Unlock()
+			e.connectSources(d)
+		}
+		if n%10 == 0 {
+			e.purgeQueue()
+			e.fillSlots()
+		}
+		if n%1200 == 0 { // every 20 minutes
+			for _, d := range list {
+				e.askServerForSources(d)
+			}
+		}
+	}
+}
+
+// --- snapshots for the interface ---
+
+// DownloadInfo is what the interface shows for one download.
+type DownloadInfo struct {
+	Hash         string         `json:"hash"`
+	Name         string         `json:"name"`
+	Size         int64          `json:"size"`
+	Done         int64          `json:"done"`
+	Speed        int64          `json:"speed"`
+	Paused       bool           `json:"paused"`
+	Sources      int            `json:"sources"`
+	Transferring int            `json:"transferring"`
+	Queued       int            `json:"queued"`
+	BestRank     int            `json:"best_rank"`
+	Reason       string         `json:"reason"`
+	States       map[string]int `json:"states"`
+	Link         string         `json:"link"`
+}
+
+// Downloads lists all downloads with the reason each one is in its state.
+func (e *Engine) Downloads() []DownloadInfo {
+	e.mu.Lock()
+	list := make([]*Download, 0, len(e.downloads))
+	for _, d := range e.downloads {
+		list = append(list, d)
+	}
+	online := e.srvState.Connected
+	e.mu.Unlock()
+	sort.Slice(list, func(i, j int) bool { return list[i].Added.Before(list[j].Added) })
+	out := make([]DownloadInfo, 0, len(list))
+	for _, d := range list {
+		d.mu.Lock()
+		info := DownloadInfo{Hash: d.Hash.String(), Name: d.Name, Size: d.Size, Done: d.progress(), Speed: d.speed,
+			Paused: d.Paused, Sources: len(d.sources), States: map[string]int{},
+			Link: ed2k.Link{Name: d.Name, Size: d.Size, Hash: d.Hash}.String()}
+		for _, s := range d.sources {
+			info.States[s.state]++
+			switch s.state {
+			case srcTransferring:
+				info.Transferring++
+			case srcQueued:
+				info.Queued++
+				if s.rank > 0 && (info.BestRank == 0 || s.rank < info.BestRank) {
+					info.BestRank = s.rank
+				}
+			}
+		}
+		info.Reason = reason(info, online)
+		d.mu.Unlock()
+		out = append(out, info)
+	}
+	return out
+}
+
+// reason names, in one code, why a download is or is not receiving data.
+func reason(i DownloadInfo, online bool) string {
+	s := i.States
+	switch {
+	case i.Paused:
+		return "paused"
+	case i.Transferring > 0:
+		return "transferring"
+	case i.Sources == 0 && !online:
+		return "offline"
+	case i.Sources == 0:
+		return "no_sources"
+	case i.Queued > 0:
+		return "queued"
+	case s[srcConnecting]+s[srcAsking]+s[srcNew]+s[srcOtherFile] > 0:
+		return "connecting"
+	case s[srcQueueFull] > 0:
+		return "queue_full"
+	case s[srcNoParts] > 0 && s[srcFailed] == 0:
+		return "no_needed_parts"
+	case s[srcLowID] > 0 && s[srcFailed] == 0:
+		return "low_id_sources"
+	default:
+		return "unreachable"
+	}
+}
+
+// Overview is the status summary.
+type Overview struct {
+	Version       string      `json:"version"`
+	Server        ServerState `json:"server"`
+	TCPPort       int         `json:"tcp_port"`
+	DownloadSpeed int64       `json:"download_speed"`
+	UploadSpeed   int64       `json:"upload_speed"`
+	Uploaded      int64       `json:"uploaded"`
+	Downloads     int         `json:"downloads"`
+	SharedFiles   int         `json:"shared_files"`
+	Peers         int         `json:"peers"`
+	UploadSlots   int         `json:"upload_slots"`
+	UploadActive  int         `json:"upload_active"`
+	UploadQueue   int         `json:"upload_queue"`
+	Scanning      bool        `json:"scanning"`
+	TempFree      int64       `json:"temp_free"`
+	IncomingFree  int64       `json:"incoming_free"`
+	TempOK        bool        `json:"temp_ok"`
+	IncomingOK    bool        `json:"incoming_ok"`
+}
+
+// Overview returns the status summary.
+func (e *Engine) Overview() Overview {
+	e.mu.Lock()
+	o := Overview{Version: Version, Server: e.srvState, TCPPort: e.set.TCPPort, UploadSpeed: e.upSpeed,
+		Uploaded: e.upBytes, Downloads: len(e.downloads), SharedFiles: len(e.shared), Peers: len(e.peers),
+		UploadSlots: e.set.UploadSlots, UploadActive: len(e.upActive), UploadQueue: len(e.upQueue), Scanning: e.scanning}
+	for _, d := range e.downloads {
+		d.mu.Lock()
+		o.DownloadSpeed += d.speed
+		d.mu.Unlock()
+	}
+	temp, incoming := e.set.TempDir, e.set.IncomingDir
+	e.mu.Unlock()
+	o.TempFree, o.TempOK = freeSpace(temp), writable(temp)
+	o.IncomingFree, o.IncomingOK = freeSpace(incoming), writable(incoming)
+	return o
+}
+
+func writable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".kmule-write-test-*")
+	if err != nil {
+		return false
+	}
+	f.Close()
+	os.Remove(f.Name())
+	return true
+}
+
+// GetSettings returns a copy of the settings.
+func (e *Engine) GetSettings() Settings {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s := e.set
+	s.Shares = append([]Share(nil), s.Shares...)
+	s.Servers = append([]string(nil), s.Servers...)
+	return s
+}
+
+// UpdateSettings applies changes. A changed port or folder takes effect at
+// the next start; the caller tells the user.
+func (e *Engine) UpdateSettings(change func(*Settings)) error {
+	e.mu.Lock()
+	old := e.set
+	change(&e.set)
+	e.set.UserHash = old.UserHash
+	if e.set.TCPPort < 1 || e.set.TCPPort > 65535 || e.set.UploadSlots < 1 || e.set.UploadSlots > 100 || e.set.UploadLimitKB < 0 {
+		e.set = old
+		e.mu.Unlock()
+		return errors.New("port must be 1-65535, upload slots 1-100, upload limit 0 or more")
+	}
+	e.limiter.set(e.set.UploadLimitKB)
+	err := e.saveSettings()
+	e.mu.Unlock()
+	select {
+	case e.rescan <- struct{}{}:
+	default:
+	}
+	return err
+}

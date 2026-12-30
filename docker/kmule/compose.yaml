@@ -1,0 +1,28 @@
+# KMule in Docker (Synology Container Manager, any Docker host).
+# From the root of the repository:
+#   docker compose -f docker/kmule/compose.yaml up -d --build
+#   docker compose -f docker/kmule/compose.yaml logs kmule     (shows the setup code)
+services:
+  kmule:
+    build:
+      context: ../..
+      dockerfile: docker/kmule/Dockerfile
+    container_name: kmule
+    restart: unless-stopped
+    stop_grace_period: 60s
+    # The user that owns the folders below, as "uid:gid". The files KMule
+    # writes belong to it. Create the folders with that owner before starting.
+    user: "${KMULE_UID:-1000}:${KMULE_GID:-1000}"
+    environment:
+      # Fixed paths inside the container; change the left side of the volumes instead.
+      KMULE_TEMP_DIR: /downloads/temp
+      KMULE_INCOMING_DIR: /downloads/incoming
+      KMULE_SHARE: /shared
+    ports:
+      - "4662:4662/tcp"   # other clients: forward this port on the router for a High ID
+      - "4711:4711/tcp"   # web interface: keep it on the local network
+    volumes:
+      - ../../data/kmule/state:/data
+      - ../../data/kmule/downloads:/downloads
+      # Folder to share, subfolders included. Point the left side at your own.
+      - ../../data/kmule/shared:/shared:ro

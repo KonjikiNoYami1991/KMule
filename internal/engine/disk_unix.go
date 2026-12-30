@@ -1,0 +1,14 @@
+//go:build !windows
+
+package engine
+
+import "syscall"
+
+// freeSpace returns the bytes available in dir, or -1 if unknown.
+func freeSpace(dir string) int64 {
+	var st syscall.Statfs_t
+	if syscall.Statfs(dir, &st) != nil {
+		return -1
+	}
+	return int64(st.Bavail) * int64(st.Bsize)
+}

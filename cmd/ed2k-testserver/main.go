@@ -1,0 +1,195 @@
+// ed2k-testserver is a minimal eD2K server for testing clients without the
+// public network: it logs clients in, remembers the files they offer, and
+// answers source requests and keyword searches from that list. It gives
+// every client a High ID and does no checks, so it is not for real use.
+package main
+
+import (
+	"bufio"
+	"flag"
+	"log"
+	"net"
+	"strings"
+	"sync"
+
+	"kmule/internal/ed2k"
+)
+
+type client struct {
+	id   uint32
+	port uint16
+}
+
+type file struct {
+	name    string
+	size    uint64
+	sources map[client]bool
+}
+
+var (
+	mu    sync.Mutex
+	files = map[ed2k.Hash]*file{}
+)
+
+func main() {
+	listen := flag.String("listen", ":4661", "address to listen on")
+	flag.Parse()
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("test server listening on %s", *listen)
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			log.Fatal(err)
+		}
+		go serve(c)
+	}
+}
+
+func send(c net.Conn, opcode byte, data []byte) {
+	c.Write(ed2k.Packet{Proto: ed2k.ProtoEdonkey, Opcode: opcode, Data: data}.Bytes())
+}
+
+func serve(c net.Conn) {
+	defer c.Close()
+	host, _, _ := net.SplitHostPort(c.RemoteAddr().String())
+	ip := net.ParseIP(host).To4()
+	if ip == nil {
+		return
+	}
+	me := client{id: uint32(ip[0]) | uint32(ip[1])<<8 | uint32(ip[2])<<16 | uint32(ip[3])<<24}
+	defer func() {
+		mu.Lock()
+		for _, f := range files {
+			delete(f.sources, me)
+		}
+		mu.Unlock()
+	}()
+	rd := bufio.NewReader(c)
+	for {
+		pkt, err := ed2k.ReadPacket(rd)
+		if err != nil {
+			return
+		}
+		r := ed2k.NewReader(pkt.Data)
+		switch pkt.Opcode {
+		case ed2k.OpLoginRequest:
+			r.Hash()
+			r.U32()
+			me.port = r.U16()
+			log.Printf("login from %s, client port %d", host, me.port)
+			var w ed2k.Writer
+			w.Str("KMule test server")
+			send(c, ed2k.OpServerMessage, w.Bytes())
+			w.Reset()
+			w.U32(me.id)
+			w.U32(0x0001 | 0x0008 | 0x0010 | 0x0100)
+			send(c, ed2k.OpIDChange, w.Bytes())
+			w.Reset()
+			mu.Lock()
+			n := len(files)
+			mu.Unlock()
+			w.U32(2)
+			w.U32(uint32(n))
+			send(c, ed2k.OpServerStatus, w.Bytes())
+		case ed2k.OpOfferFiles:
+			n := r.U32()
+			for i := uint32(0); i < n && r.Err == nil; i++ {
+				h := r.Hash()
+				r.U32()
+				r.U16()
+				f := &file{sources: map[client]bool{}}
+				for _, t := range r.Tags() {
+					switch t.ID {
+					case ed2k.TagName:
+						f.name = t.Str
+					case ed2k.TagSize:
+						f.size |= t.Int
+					case ed2k.TagSizeHi:
+						f.size |= t.Int << 32
+					}
+				}
+				if r.Err != nil {
+					break
+				}
+				mu.Lock()
+				if old := files[h]; old != nil {
+					f = old
+				} else {
+					files[h] = f
+				}
+				f.sources[me] = true
+				mu.Unlock()
+			}
+			log.Printf("%s offers %d files", host, n)
+		case ed2k.OpGetSources:
+			h := r.Hash()
+			var w ed2k.Writer
+			w.Hash(h)
+			mu.Lock()
+			var list []client
+			if f := files[h]; f != nil {
+				for s := range f.sources {
+					if s != me {
+						list = append(list, s)
+					}
+				}
+			}
+			mu.Unlock()
+			w.U8(uint8(min(len(list), 255)))
+			for _, s := range list[:min(len(list), 255)] {
+				w.U32(s.id)
+				w.U16(s.port)
+			}
+			log.Printf("%s asks sources for %s: %d", host, h, len(list))
+			send(c, ed2k.OpFoundSources, w.Bytes())
+		case ed2k.OpSearchRequest:
+			words := searchWords(pkt.Data)
+			var w ed2k.Writer
+			var body ed2k.Writer
+			count := uint32(0)
+			mu.Lock()
+			for h, f := range files {
+				ok := len(words) > 0
+				for _, word := range words {
+					ok = ok && strings.Contains(strings.ToLower(f.name), word)
+				}
+				if !ok {
+					continue
+				}
+				count++
+				body.Hash(h)
+				body.U32(0)
+				body.U16(0)
+				body.U32(3)
+				body.TagStr(ed2k.TagName, f.name)
+				body.TagU32(ed2k.TagSize, uint32(f.size))
+				body.TagU32(ed2k.TagSources, uint32(len(f.sources)))
+			}
+			mu.Unlock()
+			w.U32(count)
+			w.Write(body.Bytes())
+			log.Printf("%s searches %v: %d results", host, words, count)
+			send(c, ed2k.OpSearchResult, w.Bytes())
+		}
+	}
+}
+
+// searchWords pulls the plain keywords out of a search tree.
+func searchWords(b []byte) []string {
+	var words []string
+	r := ed2k.NewReader(b)
+	for r.Len() > 0 && r.Err == nil {
+		switch r.U8() {
+		case 0x00:
+			r.U8()
+		case 0x01:
+			words = append(words, strings.ToLower(r.Str()))
+		default:
+			return words // typed terms are not needed for tests
+		}
+	}
+	return words
+}

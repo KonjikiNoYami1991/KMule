@@ -236,19 +236,21 @@ Known limits, which matter on the real network:
 **The command builder.** [`docs/index.html`](docs/index.html) is a page that
 writes the commands below for you: where KMule goes (Proxmox LXC, Docker, VM or
 server), new installation or update, the options, and the folders and drives to
-use. Open the file in a browser: it works from your disk, sends nothing anywhere
-and is not published.
+use. Its commands download the repository by themselves (the one-command form
+below); a tick switches to a clone that is on the machine already. Open the file
+in a browser: it works from your disk, sends nothing anywhere and is not
+published.
 
 **One command on a machine without a browser.** While the repository is private
 there is no anonymous link, so the command asks for a GitHub token at a hidden
 prompt, downloads the repository into `/root/kmule` and starts the installer.
 Create a fine-grained token limited to this repository with "Contents:
 read-only". The token is in no command line, not in the shell history and never
-reaches the container. Replace `OWNER`, and add after the script the same
-arguments as below (`--mount ...`, or `--update <CTID>` to update):
+reaches the container. Nothing has to be copied to the machine first. Add
+after the script the same arguments as below (`--mount ...`, or `--update <CTID>` to update):
 
 ```bash
-bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule OWNER/KMule \
+bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
   ./proxmox/create-kmule-lxc.sh
 ```
 
@@ -742,20 +744,22 @@ Limiti noti, che sulla rete vera contano:
 **Il costruttore di comandi.** [`docs/index.html`](docs/index.html) è una pagina
 che scrive per te i comandi qui sotto: dove va KMule (Proxmox LXC, Docker, VM o
 server), nuova installazione o aggiornamento, le opzioni, le cartelle e i dischi
-da usare. Apri il file in un browser: funziona dal tuo disco, non manda nulla da
-nessuna parte e non è pubblicata.
+da usare. I suoi comandi scaricano il repository da soli (la forma a un solo
+comando qui sotto); una spunta passa a un clone già presente sulla macchina.
+Apri il file in un browser: funziona dal tuo disco, non manda nulla da nessuna
+parte e non è pubblicata.
 
 **Un solo comando su una macchina senza browser.** Finché il repository è
 privato non esiste un link anonimo, quindi il comando chiede un token GitHub con
 un prompt nascosto, scarica il repository in `/root/kmule` e avvia
 l'installazione. Crea un token fine-grained limitato a questo repository con
 "Contents: read-only". Il token non sta in nessuna riga di comando, non finisce
-nella cronologia della shell e non arriva mai nel container. Sostituisci
-`OWNER`, e aggiungi dopo lo script gli stessi argomenti di sotto (`--mount ...`,
+nella cronologia della shell e non arriva mai nel container. Non devi copiare
+nulla sulla macchina prima. Aggiungi dopo lo script gli stessi argomenti di sotto (`--mount ...`,
 oppure `--update <CTID>` per aggiornare):
 
 ```bash
-bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule OWNER/KMule \
+bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
   ./proxmox/create-kmule-lxc.sh
 ```
 

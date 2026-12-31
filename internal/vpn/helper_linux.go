@@ -208,12 +208,12 @@ table inet %[1]s {
 `, nftTable, uid, mainDev, webPort, dns)
 }
 
-func (h *helper) killSwitch(on bool) error {
+func (h *helper) killSwitch(on bool, why string) error {
 	if !on {
 		if h.killOn {
 			exec.Command("nft", "delete", "table", "inet", nftTable).Run()
 			h.killOn, h.killRule = false, ""
-			h.event("kill switch removed: the VPN is switched off")
+			h.event("kill switch removed: %s", why)
 		}
 		return nil
 	}
@@ -406,7 +406,7 @@ func (h *helper) step() {
 			h.dropCurrent("")
 			h.event("VPN switched off: tunnel closed")
 		}
-		h.killSwitch(false)
+		h.killSwitch(false, "the VPN is switched off")
 		h.st.State, h.st.KillSwitch = "off", false
 		h.problem("")
 		h.returnSeen = set.ReturnNow
@@ -419,15 +419,20 @@ func (h *helper) step() {
 			return
 		}
 	}
-	if err := h.killSwitch(true); err != nil {
-		h.st.State, h.st.KillSwitch = "unavailable", false
-		h.problem("the kill switch could not be set: " + err.Error())
-		if h.cur != nil {
-			h.dropCurrent("")
+	if set.NoKillSwitch {
+		h.killSwitch(false, "switched off in the settings; without a tunnel KMule uses the plain connection")
+		h.st.KillSwitch = false
+	} else {
+		if err := h.killSwitch(true, ""); err != nil {
+			h.st.State, h.st.KillSwitch = "unavailable", false
+			h.problem("the kill switch could not be set: " + err.Error())
+			if h.cur != nil {
+				h.dropCurrent("")
+			}
+			return
 		}
-		return
+		h.st.KillSwitch = true
 	}
-	h.st.KillSwitch = true
 	if len(list) == 0 {
 		if h.cur != nil {
 			h.dropCurrent("")

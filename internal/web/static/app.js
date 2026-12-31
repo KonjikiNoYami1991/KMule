@@ -156,6 +156,7 @@ async function refresh() {
     if (tab === "sharing" || tab === "overview") state.data.shared = await api("GET", "shared");
     if (tab === "log") state.data.log = await api("GET", "log");
     if ((tab === "settings" || tab === "sharing") && !state.data.settings) state.data.settings = await api("GET", "settings");
+    if (tab === "settings" && !state.data.srvlists) state.data.srvlists = await api("GET", "serverlists");
   } catch (e) { /* shown on the next successful refresh */ }
   render();
 }
@@ -671,7 +672,7 @@ const VIEWS = {
     const list = order.map((id) => v.profiles.find((p) => p.id === id));
     const save = guard(async () => {
       const on = {}; for (const p of v.profiles) on[p.id] = val("vpn-on-" + p.id, p.enabled);
-      await api("PUT", "vpn", { enabled: val("vpn-enabled", v.enabled), stable_minutes: Number(val("vpn-stable", v.stable_minutes)), min_stay_minutes: Number(val("vpn-stay", v.min_stay_minutes)),
+      await api("PUT", "vpn", { enabled: val("vpn-enabled", v.enabled), kill_switch: val("vpn-kill", !v.no_kill_switch), stable_minutes: Number(val("vpn-stable", v.stable_minutes)), min_stay_minutes: Number(val("vpn-stay", v.min_stay_minutes)),
         check_targets: String(val("vpn-targets", v.check_targets.join(" "))).split(/[\s,]+/).filter(Boolean), order, on });
       clearDraft("vpn-"); state.vpnOrder = null; toast(t("saved")); refresh();
     });
@@ -687,7 +688,7 @@ const VIEWS = {
     const status = !v.enabled ? null : h("div", { class: "panel" }, h("header", {}, t("state")), h("div", { class: "body" }, h("div", { class: "dgrid" },
       kv(t("state"), h("span", { class: "why " + (st.state === "up" ? "good" : st.state === "connecting" ? "wait" : "stop") }, v.helper_alive ? t("vs_" + (st.state || "waiting")) : t("vs_no_helper"))),
       kv(t("vpn_profile"), st.active ? name(st.active) : "—"), kv(t("vpn_since"), st.state === "up" ? new Date(st.since).toLocaleString(lang) : "—"),
-      kv(t("vpn_tunip"), st.tun_ip || "—"), kv("DNS", (st.dns || []).join(", ") || "—"), kv(t("vpn_kill"), st.kill_switch ? t("vpn_kill_on") : t("vpn_kill_off"))),
+      kv(t("vpn_tunip"), st.tun_ip || "—"), kv("DNS", (st.dns || []).join(", ") || "—"), kv(t("vpn_kill"), st.kill_switch ? t("vpn_kill_on") : t(v.no_kill_switch ? "vpn_kill_disabled" : "vpn_kill_off"))),
       ret ? h("div", { class: "row" }, h("span", { class: "hint grow" }, ret), h("button", { class: "btn small", onclick: guard(async () => { await api("POST", "vpn/return"); toast(t("vpn_return_asked")); }) }, t("vpn_return_now"))) : null));
     const rows = list.map((p, i) => h("tr", {},
       h("td", { class: "num" }, i + 1), h("td", {}, h("div", { class: "name" }, p.name, i === list.findIndex((x) => val("vpn-on-" + x.id, x.enabled)) ? h("span", { class: "tag" }, t("vpn_primary")) : null, st.active === p.id && st.state === "up" ? h("span", { class: "tag shared" }, t("vpn_inuse")) : null),
@@ -706,6 +707,7 @@ const VIEWS = {
     const lab = (id, label, el) => h("div", {}, h("label", { for: id }, label), el);
     return h("div", {}, notes, status,
       panel(t("vpn_settings"), h("label", { class: "check" }, field("vpn-enabled", "checkbox", v.enabled), t("vpn_enable")), h("div", { class: "hint" }, t("vpn_enable_hint")),
+        h("label", { class: "check" }, field("vpn-kill", "checkbox", !v.no_kill_switch), t("vpn_kill_set")), h("div", { class: "hint" }, t("vpn_kill_hint")),
         h("div", { class: "form2" }, lab("vpn-stable", t("vpn_stable"), field("vpn-stable", "number", v.stable_minutes, { min: 1, max: 1440 })), lab("vpn-stay", t("vpn_stay"), field("vpn-stay", "number", v.min_stay_minutes, { min: 1, max: 1440 }))),
         lab("vpn-targets", t("vpn_targets"), field("vpn-targets", "text", v.check_targets.join(" "), { spellcheck: "false" }))),
       h("div", { class: "panel" }, h("header", {}, t("vpn_profiles"), h("span", { class: "tag" }, list.length)), list.length
@@ -730,7 +732,7 @@ const VIEWS = {
       const out = Object.assign({}, s, {
         nick: g("nick", s.nick), tcp_port: Number(g("port", s.tcp_port)), upload_slots: Number(g("slots", s.upload_slots)), slot_speed_kb: Number(g("slotspeed", s.slot_speed_kb || 0)), session_mb: Number(g("session", s.session_mb || 0)), protection_off: !g("prot", !s.protection_off),
         upload_limit_kb: Number(g("limit", s.upload_limit_kb)), temp_dir: g("temp", s.temp_dir), incoming_dir: g("incoming", s.incoming_dir),
-        server_met_url: g("met", s.server_met_url), allow_lan: g("lan", s.allow_lan), obfuscation: g("obf", s.obfuscation),
+        server_met_url: String(g("met", s.server_met_url)).split(/\s+/).filter(Boolean).join("\n"), server_lists: (state.data.srvlists || []).filter((l) => g("sl-" + l.id, (s.server_lists || []).includes(l.id))).map((l) => l.id), allow_lan: g("lan", s.allow_lan), obfuscation: g("obf", s.obfuscation),
         udp_port: Number(g("udp", s.udp_port)), kad_disabled: !g("kad", !s.kad_disabled), nodes_dat_url: g("nodes", s.nodes_dat_url),
         dns_server: g("dns", s.dns_server), ipfilter_off: !g("ipf", !s.ipfilter_off), ipfilter_url: g("ipfurl", s.ipfilter_url), ipfilter_level: Number(g("ipflevel", s.ipfilter_level)), ipfilter_days: Number(g("ipfdays", s.ipfilter_days)),
         kad_nodes: String(g("kadnodes", (s.kad_nodes || []).join("\n"))).split(/\s+/).filter(Boolean),
@@ -755,7 +757,9 @@ const VIEWS = {
         h("div", { class: "hint" }, t("slots_hint"))),
       panel(t("protection"), h("label", { class: "check" }, field("set-prot", "checkbox", !s.protection_off), t("prot_on")), h("div", { class: "hint" }, t("prot_hint"))),
       panel(t("s_folders"), h("div", { class: "form2" }, f("temp", t("temp_dir"), "text", s.temp_dir), f("incoming", t("incoming_dir"), "text", s.incoming_dir))),
-      panel(t("s_servers"), f("met", t("server_met"), "text", s.server_met_url), f("servers", t("servers_extra"), "textarea", (s.servers || []).join("\n"))),
+      panel(t("s_servers"), h("label", {}, t("srvlists")),
+        (state.data.srvlists || []).map((l) => h("label", { class: "check" }, field("set-sl-" + l.id, "checkbox", (s.server_lists || []).includes(l.id)), l.name, h("span", { class: "hint" }, " · " + t(l.curated ? "srvlist_curated" : "srvlist_wide") + " · " + l.url))),
+        h("div", { class: "hint" }, t("srvlists_hint")), f("met", t("server_met"), "textarea", s.server_met_url, { rows: 2, spellcheck: "false" }), f("servers", t("servers_extra"), "textarea", (s.servers || []).join("\n"))),
       panel("Kad", h("label", { class: "check" }, field("set-kad", "checkbox", !s.kad_disabled), t("kad_enabled")),
         h("div", { class: "form2" }, f("udp", t("udp_port"), "number", s.udp_port, { min: 1, max: 65535 }), f("nodes", t("nodes_dat"), "text", s.nodes_dat_url)),
         f("kadnodes", t("kad_nodes"), "textarea", (s.kad_nodes || []).join("\n"))),

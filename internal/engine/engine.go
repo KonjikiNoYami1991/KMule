@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,7 +47,8 @@ type Settings struct {
 	IncomingDir   string    `json:"incoming_dir"`
 	Shares        []Share   `json:"shares"`
 	ServerMetURL  string    `json:"server_met_url"`
-	Servers       []string  `json:"servers"` // "host:port", tried in order
+	ServerLists   []string  `json:"server_lists"` // built-in server lists in use, by id
+	Servers       []string  `json:"servers"`      // "host:port", tried in order
 	AllowLAN      bool      `json:"allow_lan"`
 	Obfuscation   string    `json:"obfuscation"` // "on" (default), "required" or "off"
 	UDPPort       int       `json:"udp_port"`    // Kad
@@ -151,7 +153,9 @@ func Open(dataDir string) (*Engine, error) {
 		if err := json.Unmarshal(b, &e.set); err != nil {
 			return nil, fmt.Errorf("engine.json: %w", err)
 		}
+		migrateServerLists(&e.set)
 	} else {
+		e.set.ServerMetURL, e.set.ServerLists = "", defaultServerLists()
 		e.firstStartFromEnv()
 	}
 	if e.set.UserHash == (ed2k.Hash{}) {
@@ -704,6 +708,7 @@ func (e *Engine) GetSettings() Settings {
 	s := e.set
 	s.Shares = append([]Share(nil), s.Shares...)
 	s.Servers = append([]string(nil), s.Servers...)
+	s.ServerLists = append([]string{}, s.ServerLists...)
 	return s
 }
 
@@ -717,6 +722,12 @@ func (e *Engine) UpdateSettings(change func(*Settings)) error {
 	if e.set.UDPPort == 0 {
 		e.set.UDPPort = old.UDPPort
 	}
+	if e.set.ServerLists == nil { // a client that does not know the setting leaves it alone
+		e.set.ServerLists = old.ServerLists
+	}
+	e.set.ServerLists = slices.DeleteFunc(slices.Clone(e.set.ServerLists), func(id string) bool {
+		return !slices.ContainsFunc(ServerListSources, func(s ServerListSource) bool { return s.ID == id })
+	})
 	e.set.DNSServer = strings.TrimSpace(e.set.DNSServer)
 	if e.set.DNSServer != "" && net.ParseIP(e.set.DNSServer) == nil {
 		e.set = old

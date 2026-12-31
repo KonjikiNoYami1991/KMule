@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"net"
 	"testing"
 	"time"
 
@@ -125,6 +126,31 @@ func TestPartMapOnBoundary(t *testing.T) {
 		back, ok := readParts(r, size)
 		if !ok || len(back) != len(have) || back[0] != have[0] || back[1] != have[1] {
 			t.Fatalf("size %d: map does not come back: %v %v", size, back, ok)
+		}
+	}
+}
+
+// A settings file from before the built-in lists keeps its meaning: the
+// old default address becomes the built-in list, another address stays.
+func TestServerListMigration(t *testing.T) {
+	old := Settings{ServerMetURL: "https://upd.emule-security.org/server.met"}
+	migrateServerLists(&old)
+	if urls, curated := serverListURLs(&old); len(urls) != 1 || !curated || old.ServerMetURL != "" {
+		t.Fatalf("old default: %v %v %q", urls, curated, old.ServerMetURL)
+	}
+	own := Settings{ServerMetURL: "https://example.org/server.met"}
+	migrateServerLists(&own)
+	if urls, curated := serverListURLs(&own); len(urls) != 1 || curated || urls[0] != "https://example.org/server.met" {
+		t.Fatalf("own address: %v %v", urls, curated)
+	}
+	none := Settings{ServerLists: []string{}}
+	migrateServerLists(&none)
+	if urls, _ := serverListURLs(&none); len(urls) != 0 {
+		t.Fatalf("no list chosen: %v", urls)
+	}
+	for _, s := range serverSnapshot {
+		if _, _, err := net.SplitHostPort(s); err != nil {
+			t.Fatalf("snapshot entry %q: %v", s, err)
 		}
 	}
 }

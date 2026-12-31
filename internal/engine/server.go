@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,21 +75,35 @@ func (e *Engine) serverLoop() {
 func (e *Engine) serverList() []string {
 	e.mu.Lock()
 	list := append([]string(nil), e.set.Servers...)
-	url := e.set.ServerMetURL
+	urls, curated := serverListURLs(&e.set)
 	e.mu.Unlock()
-	if url == "" {
-		return list
+	fetched := 0
+	add := func(more []string) {
+		for _, s := range more {
+			if !slices.Contains(list, s) {
+				list = append(list, s)
+			}
+		}
 	}
-	b, err := e.fetch(url, 1<<20)
-	if err != nil {
-		e.Logf("cannot fetch the server list from %s: %v", url, err)
-		return list
+	for _, url := range urls {
+		b, err := e.fetch(url, 1<<20)
+		if err != nil {
+			e.Logf("cannot fetch the server list from %s: %v", url, err)
+			continue
+		}
+		more, err := parseServerMet(b)
+		if err != nil {
+			e.Logf("server list from %s is not usable: %v", url, err)
+			continue
+		}
+		fetched++
+		add(more)
 	}
-	more, err := parseServerMet(b)
-	if err != nil {
-		e.Logf("server list from %s is not usable: %v", url, err)
+	if fetched == 0 && curated && e.online() {
+		// The list could not be fetched: the copy that came with KMule.
+		add(serverSnapshot)
 	}
-	return append(list, more...)
+	return list
 }
 
 func parseServerMet(b []byte) ([]string, error) {

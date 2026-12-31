@@ -29,6 +29,9 @@ type Profile struct {
 // first enabled one is the preferred tunnel.
 type Settings struct {
 	Enabled bool `json:"enabled"`
+	// The kill switch is on unless the user turns it off: without it, KMule
+	// goes on over the plain connection whenever no tunnel is up.
+	NoKillSwitch bool `json:"no_kill_switch"`
 	// Return to the preferred profile only after it answered for this long
 	// without a miss, and never before this long on the current one.
 	StableMinutes  int       `json:"stable_minutes"`

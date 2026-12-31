@@ -150,6 +150,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	a("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.GetSettings()) })
 	a("PUT /api/settings", s.putSettings)
+	a("GET /api/serverlists", func(w http.ResponseWriter, r *http.Request) { reply(w, engine.ServerListSources) })
 	a("POST /api/search", s.search)
 	a("GET /api/search", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Searches()) })
 	a("DELETE /api/search/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -656,6 +657,7 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 func (s *Server) vpnSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Enabled        bool            `json:"enabled"`
+		KillSwitch     *bool           `json:"kill_switch"` // absent: unchanged
 		StableMinutes  int             `json:"stable_minutes"`
 		MinStayMinutes int             `json:"min_stay_minutes"`
 		CheckTargets   []string        `json:"check_targets"`
@@ -678,6 +680,9 @@ func (s *Server) vpnSettings(w http.ResponseWriter, r *http.Request) {
 			return errors.New("the times must be at least one minute")
 		}
 		set.Enabled, set.StableMinutes, set.MinStayMinutes, set.CheckTargets = in.Enabled, in.StableMinutes, in.MinStayMinutes, in.CheckTargets
+		if in.KillSwitch != nil {
+			set.NoKillSwitch = !*in.KillSwitch
+		}
 		byID := map[string]vpn.Profile{}
 		for _, p := range set.Profiles {
 			byID[p.ID] = p

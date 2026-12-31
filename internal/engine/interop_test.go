@@ -25,7 +25,7 @@ func TestInteropDownload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.set.AllowLAN, e.set.TCPPort, e.set.ServerMetURL = true, 4762, ""
+	e.set.AllowLAN, e.set.TCPPort, e.set.ServerMetURL, e.set.ServerLists = true, 4762, "", []string{}
 	if err := e.Start(); err != nil {
 		t.Fatal(err)
 	}

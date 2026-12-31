@@ -41,10 +41,12 @@ func (e *Engine) vpnLoop() {
 	lastGen, first := -1, true
 	for {
 		set, st := e.vpn.Load(), e.vpn.Status()
-		ok := !set.Enabled || (st.Fresh() && st.State == "up")
+		// Without the kill switch KMule goes on over the plain connection
+		// while no tunnel is up: the user's choice.
+		ok := !set.Enabled || set.NoKillSwitch || (st.Fresh() && st.State == "up")
 		was := e.netOK.Swap(ok)
 		var dns []string
-		if set.Enabled && ok {
+		if set.Enabled && ok && st.Fresh() && st.State == "up" {
 			dns = st.DNS
 		}
 		e.mu.Lock()

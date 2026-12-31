@@ -283,7 +283,7 @@
  "vpn_profile": "Profilo in uso",
  "vpn_since": "Su da",
  "vpn_tunip": "Indirizzo nel tunnel",
- "vpn_kill": "Blocco del traffico",
+ "vpn_kill": "Kill switch",
  "vpn_kill_on": "attivo: il traffico di KMule esce solo dal tunnel",
  "vpn_kill_off": "non impostato",
  "vpn_return_at": "Su un profilo di riserva. {0} risponde di nuovo; ritorno previsto alle {1}.",

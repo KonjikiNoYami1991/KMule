@@ -4,11 +4,18 @@
 # the repository. Safe to run again: it rebuilds and restarts, and it keeps
 # settings, password, downloads and shared folders.
 #
-#   ./install.sh
+#   ./install.sh [--mount UUID=...:FOLDER[:ro][:downloads|:share]]...
+#
+# --mount puts a physical drive (a USB hard disk, for example) at FOLDER, now
+# and at every boot, through scripts/mount-disk.sh: it never formats, lets the
+# machine boot without the drive and keeps the empty folder unwritable while
+# the drive is missing. Name the drive by UUID=... or LABEL=...; list them
+# with ./scripts/mount-disk.sh --list. "downloads" makes it KMule's downloads
+# folder, "share" a shared folder. docs/index.html writes the command for you.
 #
 # Settings (environment variables, all optional, used on the first install):
 #   KMULE_DOWNLOADS  folder for temporary and completed files (default /srv/kmule)
-#   KMULE_SHARE      folder to share, subfolders included       (default: none)
+#   KMULE_SHARE      folders to share, subfolders included, separated by ":" (default: none)
 #   KMULE_LISTEN     address of the web interface               (default :4711)
 #   KMULE_TCP_PORT   TCP port for other clients                 (default 4662)
 #   KMULE_UDP_PORT   UDP port for Kad                           (default 4672)
@@ -26,6 +33,18 @@ RUN_USER=kmule
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+DISKS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --mount) [ -n "${2:-}" ] || die "--mount needs UUID=...:FOLDER"; DISKS+=("$2"); shift 2 ;;
+    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "unknown argument: $1 (see --help)" ;;
+  esac
+done
+for spec in ${DISKS[@]+"${DISKS[@]}"}; do
+  case "$spec" in UUID=?*:/*|LABEL=?*:/*) ;; *) die "write a mount as UUID=...:/folder or LABEL=...:/folder, got: $spec" ;; esac
+done
 
 [ "$(id -u)" = 0 ] || die "run this as root"
 command -v apt-get >/dev/null || die "this installer supports Debian and Ubuntu"
@@ -80,14 +99,29 @@ rm -rf "$BUILD"
 say "Preparing the service"
 id "$RUN_USER" >/dev/null 2>&1 || useradd --system --home-dir "$STATE" --shell /usr/sbin/nologin "$RUN_USER"
 install -d -m 0700 -o "$RUN_USER" -g "$RUN_USER" "$STATE"
+for spec in ${DISKS[@]+"${DISKS[@]}"}; do
+  IFS=: read -r -a f <<< "$spec"
+  ro=; role=
+  for opt in "${f[@]:2}"; do
+    case "$opt" in ro) ro=ro ;; downloads|share) role=$opt ;; "") ;; *) die "unknown option \"$opt\" in --mount $spec" ;; esac
+  done
+  [ "$role" != downloads ] || [ -z "$ro" ] || die "the downloads drive cannot be read-only: $spec"
+  "$SRC/scripts/mount-disk.sh" "${f[0]}" "${f[1]}" $ro "uid=$(id -u "$RUN_USER")" "gid=$(id -g "$RUN_USER")"
+  [ "$role" != downloads ] || DOWNLOADS=${f[1]%/}
+  [ "$role" != share ] || SHARE=${SHARE:+$SHARE:}${f[1]%/}
+done
 mkdir -p "$DOWNLOADS/temp" "$DOWNLOADS/incoming"
 chown "$RUN_USER:$RUN_USER" "$DOWNLOADS" "$DOWNLOADS/temp" "$DOWNLOADS/incoming" 2>/dev/null \
   || echo "WARNING: could not give $DOWNLOADS to the $RUN_USER user; see 'Folder permissions' in the README"
 
 if [ ! -f "$STATE/engine.json" ]; then
   esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-  SHARES='[]'
-  [ -z "$SHARE" ] || SHARES="[{\"path\": \"$(esc "$SHARE")\", \"recursive\": true}]"
+  SHARES=
+  IFS=: read -r -a SHARE_LIST <<< "$SHARE"
+  for one in ${SHARE_LIST[@]+"${SHARE_LIST[@]}"}; do
+    [ -z "$one" ] || SHARES="${SHARES:+$SHARES, }{\"path\": \"$(esc "$one")\", \"recursive\": true}"
+  done
+  SHARES="[$SHARES]"
   cat > "$STATE/engine.json" <<JSON
 {
   "tcp_port": $TCP_PORT,

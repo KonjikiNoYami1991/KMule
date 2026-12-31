@@ -233,13 +233,36 @@ Known limits, which matter on the real network:
 
 ## Installation
 
-**Proxmox LXC** (on the Proxmox host, as root, from a clone of this repository):
+**The command builder.** [`docs/index.html`](docs/index.html) is a page that
+writes the commands below for you: where KMule goes (Proxmox LXC, Docker, VM or
+server), new installation or update, the options, and the folders and drives to
+use. Open the file in a browser: it works from your disk, sends nothing anywhere
+and is not published.
+
+**One command on a machine without a browser.** While the repository is private
+there is no anonymous link, so the command asks for a GitHub token at a hidden
+prompt, downloads the repository into `/root/kmule` and starts the installer.
+Create a fine-grained token limited to this repository with "Contents:
+read-only". The token is in no command line, not in the shell history and never
+reaches the container. Replace `OWNER`, and add after the script the same
+arguments as below (`--mount ...`, or `--update <CTID>` to update):
+
+```bash
+bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule OWNER/KMule \
+  ./proxmox/create-kmule-lxc.sh
+```
+
+**Proxmox LXC** (on the Proxmox host, as root, from the repository's folder):
 
 ```bash
 ./proxmox/create-kmule-lxc.sh
-# with host folders for the downloads and for the files to share:
-DOWNLOADS=/mnt/data/kmule SHARE=/mnt/data/media ./proxmox/create-kmule-lxc.sh
-# update an existing container after `git pull`:
+# a host folder for the downloads, a USB drive shared read-only:
+./proxmox/create-kmule-lxc.sh \
+  --mount /tank/downloads:/srv/kmule:downloads \
+  --mount UUID=1234-ABCD:/mnt/films:ro:share
+# add storage to a container that exists already:
+./proxmox/create-kmule-lxc.sh --add-mounts <CTID> --mount /tank/media:/mnt/media:ro
+# update an existing container after `git pull` (or after the download above):
 ./proxmox/create-kmule-lxc.sh --update <CTID>
 ```
 
@@ -247,12 +270,40 @@ The script creates an unprivileged Debian 13 container, builds KMule inside it a
 starts the `kmule` service. Other settings (`CTID`, `STORAGE`, `BRIDGE`, `DISK`,
 `MEMORY`, `CORES`) are listed at the top of the script.
 
+A mount is `SOURCE:DESTINATION[:ro][:downloads|:share]`: the source is a folder
+of the host or a physical drive, the destination is where it appears inside the
+container, and you choose both. `downloads` makes it KMule's downloads folder,
+`share` a shared folder. A drive is named by the UUID or the label of its file
+system, which do not change between boots as `/dev/sdb1` does;
+`./proxmox/create-kmule-lxc.sh --list-disks` shows them. For a drive the script
+calls [`scripts/mount-disk.sh`](scripts/mount-disk.sh), which:
+
+- never formats and never repairs: a partition without a file system it can
+  mount is refused;
+- adds a line with `nofail` to `/etc/fstab`, so the host boots normally without
+  the drive (a copy of the file from before is kept);
+- makes the empty folder the drive is mounted on unwritable, so that with the
+  drive missing nothing fills the system disk by mistake: KMule reports that the
+  folder cannot be written;
+- mounts NTFS, exFAT and FAT drives for the container's user, since they have
+  no Unix permissions. On other file systems only `temp` and `incoming` of the
+  downloads mount change owner; for any other folder KMule must write to, the
+  script prints the exact `chown`.
+
+A drive plugged in after the boot is mounted with `mount /mnt/kmule/<name>`,
+then `pct reboot <CTID>`. `DRY_RUN=1` in front of the command prints the steps
+and changes nothing. Not tried on a real Proxmox host or with a real USB drive:
+the drive script was run on test images (ext4), the container steps against a
+stand-in for `pct`.
+
 **Debian/Ubuntu VM or server** (also inside an existing LXC), as root:
 
 ```bash
 ./install.sh
-# optional, on the first install:
-KMULE_DOWNLOADS=/path/to/downloads KMULE_SHARE=/path/to/share ./install.sh
+# optional, on the first install (several shared folders are separated by ":"):
+KMULE_DOWNLOADS=/path/to/downloads KMULE_SHARE=/path/to/share:/another ./install.sh
+# a physical drive, mounted now and at every boot, as the downloads folder:
+./install.sh --mount UUID=1234-ABCD:/mnt/usb:downloads
 ```
 
 Running it again rebuilds and restarts KMule and keeps settings and data. It needs
@@ -270,7 +321,10 @@ docker compose -f docker/kmule/compose.yaml logs kmule   # shows the setup code
 
 The container runs as user `1000:1000` unless `KMULE_UID` and `KMULE_GID` say
 otherwise; the three folders must belong to that user. The folder to share is the
-volume mounted on `/shared` in `docker/kmule/compose.yaml`.
+volume mounted on `/shared` in `docker/kmule/compose.yaml`. For other folders,
+each with the place you choose inside the container, the builder writes a
+`mounts.yaml` that is given to `docker compose` with a second `-f`; a physical
+drive is first mounted on the Docker host with `scripts/mount-disk.sh`.
 
 ## First start
 
@@ -287,9 +341,26 @@ volume mounted on `/shared` in `docker/kmule/compose.yaml`.
    why it is not moving: no sources, queued (with the best queue position), remote
    queue full, sources with Low ID, unreachable sources.
 
-The server list is fetched from `https://upd.emule-security.org/server.met` and the
-Kad node list from `https://upd.emule-security.org/nodes.dat`; the
-address and your own servers can be changed in **Settings**, like the protocol
+**Server lists.** KMule knows two server lists by name, and both are optional:
+tick or untick them in **Settings**, and add any number of lists and servers of
+your own.
+
+| List | Default | Why |
+|---|---|---|
+| eMule Security, `https://upd.emule-security.org/server.met` | on | Checked by its maintainers, and the list aMule ships as its default. 20 servers on 2026-12-31. |
+| shortypower.org, `https://shortypower.org/server.met` | off | Named as a source by aMule's documentation, but gathered from several sources: on 2026-12-31 it held 16 servers the curated list leaves out. Nothing found says they are fake, and nothing says who checked them. |
+
+Other addresses that guides still quote (gruk.org, peerates.net) no longer serve
+a server list. A server sees the searches of its users and the names of the
+files they share, so a wider list is your choice, not a default. KMule never
+adds servers that other servers or clients suggest, which is how fake servers
+spread. A copy of the eMule Security list comes with KMule and is used only
+while no chosen list can be fetched. Sources:
+[aMule docs, eD2k servers](https://amule-org.github.io/docs/p2p-networks/ed2k/servers),
+[aMule wiki, safe list of servers](https://wiki.amule.org/wiki/Keep_a_safe_list_of_servers).
+
+The Kad node list comes from `https://upd.emule-security.org/nodes.dat`; it can
+be changed in **Settings**, like the protocol
 obfuscation (on by default, can be made mandatory or turned off). Keep the web
 interface on the local network: it speaks plain HTTP, so put a reverse proxy with
 TLS in front of it before exposing it.
@@ -371,10 +442,14 @@ import the files, each with its user name and password, on the **VPN** page.
   default) and never before a minimum stay on the backup. A return that does not
   last doubles the time asked, so the tunnels do not bounce. "Return now" does
   it by hand.
-- **Kill switch.** A firewall rule lets the traffic of KMule's user leave only
-  through the tunnel; the web interface stays reachable. KMule also checks for
-  itself: with the VPN on and no tunnel up, it opens and accepts no connection.
-  During a change of tunnel nothing leaves on the plain network.
+- **Kill switch, your choice.** On by default: a firewall rule lets the traffic
+  of KMule's user leave only through the tunnel; the web interface stays
+  reachable. KMule also checks for itself: with the VPN on and no tunnel up, it
+  opens and accepts no connection. During a change of tunnel nothing leaves on
+  the plain network. It can be switched off on the VPN page: KMule then goes on
+  over the plain connection, with your real address, whenever no tunnel is up.
+  The switch was checked in the helper's logic and in the interface, not against
+  a live tunnel.
 - **Imported files are checked.** A file with directives that run programs, load
   plugins or write files is refused; unknown directives are left out and listed.
 - **DNS.** In Settings you can give the resolver KMule uses for its own lookups,
@@ -664,13 +739,37 @@ Limiti noti, che sulla rete vera contano:
 
 ## Installazione
 
-**Proxmox LXC** (sull'host Proxmox, come root, da un clone di questo repository):
+**Il costruttore di comandi.** [`docs/index.html`](docs/index.html) è una pagina
+che scrive per te i comandi qui sotto: dove va KMule (Proxmox LXC, Docker, VM o
+server), nuova installazione o aggiornamento, le opzioni, le cartelle e i dischi
+da usare. Apri il file in un browser: funziona dal tuo disco, non manda nulla da
+nessuna parte e non è pubblicata.
+
+**Un solo comando su una macchina senza browser.** Finché il repository è
+privato non esiste un link anonimo, quindi il comando chiede un token GitHub con
+un prompt nascosto, scarica il repository in `/root/kmule` e avvia
+l'installazione. Crea un token fine-grained limitato a questo repository con
+"Contents: read-only". Il token non sta in nessuna riga di comando, non finisce
+nella cronologia della shell e non arriva mai nel container. Sostituisci
+`OWNER`, e aggiungi dopo lo script gli stessi argomenti di sotto (`--mount ...`,
+oppure `--update <CTID>` per aggiornare):
+
+```bash
+bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule OWNER/KMule \
+  ./proxmox/create-kmule-lxc.sh
+```
+
+**Proxmox LXC** (sull'host Proxmox, come root, dalla cartella del repository):
 
 ```bash
 ./proxmox/create-kmule-lxc.sh
-# con cartelle dell'host per i download e per i file da condividere:
-DOWNLOADS=/mnt/data/kmule SHARE=/mnt/data/media ./proxmox/create-kmule-lxc.sh
-# aggiornare un container esistente dopo `git pull`:
+# una cartella dell'host per i download, un disco USB condiviso in sola lettura:
+./proxmox/create-kmule-lxc.sh \
+  --mount /tank/downloads:/srv/kmule:downloads \
+  --mount UUID=1234-ABCD:/mnt/films:ro:share
+# aggiungere spazio a un container che esiste già:
+./proxmox/create-kmule-lxc.sh --add-mounts <CTID> --mount /tank/media:/mnt/media:ro
+# aggiornare un container esistente dopo `git pull` (o dopo lo scaricamento qui sopra):
 ./proxmox/create-kmule-lxc.sh --update <CTID>
 ```
 
@@ -678,12 +777,40 @@ Lo script crea un container Debian 13 non privilegiato, ci compila KMule dentro 
 avvia il servizio `kmule`. Le altre impostazioni (`CTID`, `STORAGE`, `BRIDGE`,
 `DISK`, `MEMORY`, `CORES`) sono elencate in testa allo script.
 
+Un montaggio è `SORGENTE:DESTINAZIONE[:ro][:downloads|:share]`: la sorgente è una
+cartella dell'host o un disco fisico, la destinazione è dove compare dentro il
+container, e le scegli entrambe. `downloads` ne fa la cartella dei download di
+KMule, `share` una cartella condivisa. Un disco si indica con l'UUID o
+l'etichetta del suo file system, che non cambiano da un avvio all'altro come fa
+`/dev/sdb1`; `./proxmox/create-kmule-lxc.sh --list-disks` li mostra. Per un disco
+lo script chiama [`scripts/mount-disk.sh`](scripts/mount-disk.sh), che:
+
+- non formatta e non ripara mai: una partizione senza un file system che sa
+  montare viene rifiutata;
+- aggiunge a `/etc/fstab` una riga con `nofail`, così l'host si avvia
+  normalmente anche senza il disco (viene tenuta una copia del file di prima);
+- rende non scrivibile la cartella vuota su cui il disco viene montato, così
+  quando il disco manca nulla riempie per sbaglio il disco di sistema: KMule
+  segnala che la cartella non è scrivibile;
+- monta i dischi NTFS, exFAT e FAT per l'utente del container, dato che non
+  hanno permessi Unix. Sugli altri file system cambiano proprietario solo `temp`
+  e `incoming` del montaggio dei download; per ogni altra cartella in cui KMule
+  deve scrivere, lo script stampa il `chown` esatto.
+
+Un disco collegato dopo l'avvio si monta con `mount /mnt/kmule/<nome>`, poi
+`pct reboot <CTID>`. `DRY_RUN=1` davanti al comando stampa i passi e non cambia
+nulla. Non provato su un vero host Proxmox né con un vero disco USB: lo script
+dei dischi è stato eseguito su immagini di prova (ext4), i passi del container
+contro un sostituto di `pct`.
+
 **VM o server Debian/Ubuntu** (anche dentro un LXC esistente), come root:
 
 ```bash
 ./install.sh
-# facoltativo, alla prima installazione:
-KMULE_DOWNLOADS=/percorso/download KMULE_SHARE=/percorso/condivisa ./install.sh
+# facoltativo, alla prima installazione (più cartelle condivise si separano con ":"):
+KMULE_DOWNLOADS=/percorso/download KMULE_SHARE=/percorso/condivisa:/un/altro ./install.sh
+# un disco fisico, montato ora e a ogni avvio, come cartella dei download:
+./install.sh --mount UUID=1234-ABCD:/mnt/usb:downloads
 ```
 
 Rilanciandolo ricompila e riavvia KMule, e conserva impostazioni e dati. Serve Go
@@ -702,7 +829,10 @@ docker compose -f docker/kmule/compose.yaml logs kmule   # mostra il codice di c
 Il container gira come utente `1000:1000`, salvo indicazione diversa in
 `KMULE_UID` e `KMULE_GID`; le tre cartelle devono appartenere a quell'utente. La
 cartella da condividere è il volume montato su `/shared` in
-`docker/kmule/compose.yaml`.
+`docker/kmule/compose.yaml`. Per altre cartelle, ognuna nel punto del container
+che scegli tu, il costruttore scrive un `mounts.yaml` da passare a
+`docker compose` con un secondo `-f`; un disco fisico viene prima montato
+sull'host Docker con `scripts/mount-disk.sh`.
 
 ## Primo avvio
 
@@ -719,9 +849,27 @@ cartella da condividere è il volume montato su `/shared` in
    dice perché non si muove: nessuna fonte, in coda (con la posizione migliore),
    coda remota piena, fonti con ID basso, fonti irraggiungibili.
 
-La lista dei server viene presa da `https://upd.emule-security.org/server.met` e
-quella dei nodi Kad da `https://upd.emule-security.org/nodes.dat`;
-l'indirizzo e i tuoi server si cambiano in **Impostazioni**, come l'offuscamento
+**Liste di server.** KMule conosce per nome due liste di server, entrambe
+facoltative: le spunti o le togli in **Impostazioni**, e aggiungi quante liste e
+quanti server tuoi vuoi.
+
+| Lista | All'inizio | Perché |
+|---|---|---|
+| eMule Security, `https://upd.emule-security.org/server.met` | attiva | Controllata da chi la mantiene, ed è la lista predefinita di aMule. 20 server al 31/12/2026. |
+| shortypower.org, `https://shortypower.org/server.met` | spenta | Indicata come fonte dalla documentazione di aMule, ma raccolta da più fonti: al 31/12/2026 conteneva 16 server che la lista curata non include. Non ho trovato nulla che li dica falsi, e nulla che dica chi li ha controllati. |
+
+Altri indirizzi che le guide citano ancora (gruk.org, peerates.net) non servono
+più una lista di server. Un server vede le ricerche dei suoi utenti e i nomi dei
+file che condividono, quindi una lista più ampia è una tua scelta, non un valore
+predefinito. KMule non aggiunge mai server suggeriti da altri server o client,
+che è il modo in cui i server falsi si diffondono. Una copia della lista di
+eMule Security è inclusa in KMule e viene usata solo finché nessuna lista scelta
+è scaricabile. Fonti:
+[documentazione aMule, server eD2k](https://amule-org.github.io/docs/p2p-networks/ed2k/servers),
+[wiki aMule, lista sicura di server](https://wiki.amule.org/wiki/Keep_a_safe_list_of_servers).
+
+La lista dei nodi Kad viene da `https://upd.emule-security.org/nodes.dat`; si
+cambia in **Impostazioni**, come l'offuscamento
 del protocollo (attivo di norma, si può rendere obbligatorio o spegnere). Tieni l'interfaccia
 web sulla rete locale: parla HTTP in chiaro, quindi prima di esporla mettile
 davanti un reverse proxy con TLS.
@@ -804,10 +952,14 @@ importi i file, ciascuno con nome utente e password, nella pagina **VPN**.
   minuti di base) e mai prima di una permanenza minima sulla riserva. Un ritorno
   che non regge raddoppia il tempo richiesto, così i tunnel non rimbalzano.
   "Torna ora" lo fa a mano.
-- **Blocco del traffico.** Una regola del firewall lascia uscire il traffico
-  dell'utente di KMule solo dal tunnel; l'interfaccia web resta raggiungibile.
-  KMule controlla anche da sé: con la VPN attiva e nessun tunnel su, non apre né
-  accetta connessioni. Durante un cambio di tunnel nulla esce in chiaro.
+- **Kill switch, a tua scelta.** Attivo se non lo cambi: una regola del firewall
+  lascia uscire il traffico dell'utente di KMule solo dal tunnel; l'interfaccia
+  web resta raggiungibile. KMule controlla anche da sé: con la VPN attiva e
+  nessun tunnel su, non apre né accetta connessioni. Durante un cambio di tunnel
+  nulla esce in chiaro. Si può spegnere nella pagina VPN: KMule allora continua
+  sulla connessione normale, con il tuo indirizzo reale, ogni volta che nessun
+  tunnel è su. L'interruttore è stato controllato nella logica dell'helper e
+  nell'interfaccia, non contro un tunnel vero.
 - **I file importati vengono controllati.** Un file con direttive che eseguono
   programmi, caricano plugin o scrivono file viene rifiutato; le direttive
   sconosciute vengono tolte ed elencate.

@@ -71,13 +71,22 @@ func (e *Engine) serverLoop() {
 	}
 }
 
+// srvCache is what the server lists held when they were last fetched.
+type srvCache struct {
+	key     string
+	at      time.Time
+	list    []string
+	fetched int
+}
+
 // serverList returns the configured servers followed by those from server.met.
 func (e *Engine) serverList() []string {
 	e.mu.Lock()
 	list := append([]string(nil), e.set.Servers...)
 	urls, curated := serverListURLs(&e.set)
+	key := strings.Join(urls, " ")
+	cache := e.srvCache
 	e.mu.Unlock()
-	fetched := 0
 	add := func(more []string) {
 		for _, s := range more {
 			if !slices.Contains(list, s) {
@@ -85,6 +94,15 @@ func (e *Engine) serverList() []string {
 			}
 		}
 	}
+	// The lists change rarely: they are fetched again after six hours, after
+	// ten minutes when none could be fetched, or when the choice changes.
+	age := time.Since(cache.at)
+	if cache.key == key && !cache.at.IsZero() && (age < 10*time.Minute || (cache.fetched > 0 && age < 6*time.Hour)) {
+		add(cache.list)
+		return list
+	}
+	fetched := 0
+	var got []string
 	for _, url := range urls {
 		b, err := e.fetch(url, 1<<20)
 		if err != nil {
@@ -97,12 +115,21 @@ func (e *Engine) serverList() []string {
 			continue
 		}
 		fetched++
-		add(more)
+		got = append(got, more...)
 	}
-	if fetched == 0 && curated && e.online() {
+	if fetched == 0 && curated {
 		// The list could not be fetched: the copy that came with KMule.
-		add(serverSnapshot)
+		got = serverSnapshot
+		if len(urls) > 0 {
+			e.Logf("using the copy of the eMule Security server list that came with KMule")
+		}
 	}
+	if e.online() { // a failure while off the network says nothing about the lists
+		e.mu.Lock()
+		e.srvCache = srvCache{key: key, at: time.Now(), list: got, fetched: fetched}
+		e.mu.Unlock()
+	}
+	add(got)
 	return list
 }
 

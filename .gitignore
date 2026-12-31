@@ -2,3 +2,4 @@ data/
 *.csv
 links.txt
 /kmule
+docker/*/mounts.yaml

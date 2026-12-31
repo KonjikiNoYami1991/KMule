@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KMule · command builder</title>
+<style>
+:root { --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#343b49; --text:#eef0f4; --muted:#a3abba; --accent:#f59e0b; --accent-ink:#1c1917; --bad:#f87171; --ok:#34d399;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+@media (prefers-color-scheme: light) { :root { --bg:#f4f5f7; --panel:#fff; --panel2:#eef0f4; --line:#cfd5df; --text:#171a21; --muted:#4d5563; --accent:#b45309; --accent-ink:#fff; --bad:#b91c1c; --ok:#047857; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.45; }
+main { max-width: 980px; margin: 0 auto; padding: 20px 18px 60px; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.logo { width: 40px; height: 40px; flex: none; }
+h1 { font-size: 21px; margin: 0 auto 0 0; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+h2 b { color: var(--accent); font-variant-numeric: tabular-nums; }
+p.lead { color: var(--muted); margin: 0 0 18px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+button, input, select { font: inherit; color: inherit; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.card { display: block; border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; cursor: pointer; background: var(--panel2); }
+.card input { margin-right: 7px; accent-color: var(--accent); }
+.card:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.card small { display: block; color: var(--muted); margin: 2px 0 0 22px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; }
+label.f { display: block; font-size: 13px; color: var(--muted); }
+label.f input, label.f select, .mount input[type=text], .mount select { display: block; width: 100%; margin-top: 3px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; }
+input:focus-visible, select:focus-visible, button:focus-visible, .card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mount { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin-bottom: 8px; background: var(--panel2); display: grid; grid-template-columns: 180px 1fr 1fr 210px auto auto; gap: 8px; align-items: end; }
+.mount label { font-size: 12px; color: var(--muted); }
+.mount select, label.f select { font-family: inherit; }
+.mount .ro { white-space: nowrap; padding-bottom: 7px; font-size: 13px; color: var(--text); }
+@media (max-width: 820px) { .mount { grid-template-columns: 1fr 1fr; } }
+.btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 5px; padding: 6px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.hint code, li code { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 12.5px; }
+pre { margin: 0; padding: 12px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; font: 13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+.out { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.out span { color: var(--muted); font-size: 13px; }
+ul.errors { margin: 0 0 10px; padding: 8px 12px 8px 30px; border: 1px solid var(--bad); border-radius: 6px; color: var(--bad); }
+ul.notes { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; }
+.lang { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.lang button { border: 0; background: none; padding: 4px 10px; cursor: pointer; color: var(--muted); }
+.lang button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs><clipPath id="p"><path d="M17 78L56 41C66 32 82 31 93 40C110 54 119 86 121 125H70C71 110 70 101 66 92C57 95 50 100 43 106C34 114 19 114 12 106C4 97 7 87 17 78Z"/></clipPath></defs>
+<path d="M88 38C86 22 94 9 112 3C117 20 112 36 98 48Z" fill="#D65A38"/>
+<path d="M62 42C54 25 57 11 70 1C82 12 86 26 80 44Z" fill="#FBA23F"/><path d="M68 34C64 25 65 17 70 11C75 18 77 26 74 35Z" fill="#7A2E22"/>
+<g clip-path="url(#p)"><g transform="rotate(-43 64 64)">
+<rect x="-40" y="-40" width="58" height="230" fill="#4FE0A8"/><rect x="22" y="-40" width="14.500" height="230" fill="#FFD27A"/><rect x="40.500" y="-40" width="14.500" height="230" fill="#FFBB55"/><rect x="59" y="-40" width="120" height="230" fill="#FBA23F"/></g>
+<path d="M64.500 93L80 79L128 60V128H60V93Z" fill="#FBA23F"/>
+<path d="M84 30C101 50 108 84 109 128H128V30Z" fill="#D65A38"/></g>
+<circle cx="66" cy="58" r="5.200" fill="#231418"/><circle cx="19" cy="92" r="3.200" fill="#123B31"/>
+</svg>
+<h1>KMule · <span data-t="title"></span></h1>
+<div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="it">Italiano</button></div>
+</header>
+<p class="lead" data-t="lead"></p>
+
+<section><h2><b>1</b><span data-t="s_target"></span></h2><div class="cards" id="targets"></div></section>
+<section><h2><b>2</b><span data-t="s_action"></span></h2><div class="cards" id="actions"></div></section>
+<section><h2><b>3</b><span data-t="s_repo"></span></h2><div class="cards" id="sources"></div><div class="fields" id="repo-fields" style="margin-top:10px"></div><p class="hint" id="repo-hint"></p></section>
+<section id="opts-box"><h2><b>4</b><span data-t="s_options"></span></h2><div class="fields" id="options"></div><p class="hint" data-t="opt_hint"></p></section>
+<section id="mounts-box"><h2><b>5</b><span data-t="s_mounts"></span></h2>
+  <div id="mounts"></div>
+  <button type="button" class="btn" id="add-mount"></button>
+  <p class="hint" id="mount-hint"></p>
+</section>
+<section><h2><b>6</b><span data-t="s_command"></span></h2>
+  <ul class="errors" id="errors" hidden></ul>
+  <div class="out"><button type="button" class="btn primary" id="copy"></button><span id="where"></span></div>
+  <pre id="command" tabindex="0"></pre>
+  <ul class="notes" id="notes"></ul>
+</section>
+</main>
+<script>
+"use strict";
+// Everything happens in this page: nothing is sent anywhere. The page only
+// writes the command; what the command does is in the scripts it calls.
+const T = {
+  en: {
+    title: "command builder", lead: "Choose where KMule goes and what it may use for storage; the page writes the command to paste. It runs in your browser only and cannot see your machine, so drives are named by you.",
+    s_target: "Where", s_action: "What", s_options: "Options", s_mounts: "Storage", s_command: "Command",
+    s_repo: "Repository", src_git: "A git clone is there already", src_git_d: "the command starts in its folder", src_token: "Download with a token", src_token_d: "private repository, no browser, no git",
+    o_repo: "Repository, as owner/name", o_dir: "Folder for the files",
+    hint_token: "Create a fine-grained token on GitHub (Settings, Developer settings) limited to this repository, with Contents: read-only. The command asks for it at a hidden prompt: it is not in the command, not in the shell history and never reaches the container.",
+    e_repo: "Write the repository as owner/name.", e_dir: "The folder for the files is an absolute path without spaces.",
+    t_pve: "Proxmox LXC", t_pve_d: "a container made on the Proxmox host", t_docker: "Docker", t_docker_d: "Synology and any Docker host",
+    t_dockervpn: "Docker with VPN", t_dockervpn_d: "OpenVPN profiles, failover, kill switch", t_server: "VM or server", t_server_d: "Debian or Ubuntu, as a service",
+    a_new: "New installation", a_update: "Update", a_update_d: "rebuilds from the repository, keeps everything", a_mounts: "Add storage to an existing container", a_mounts_d: "the container is restarted",
+    o_ctid: "Container id", o_ctid_new: "Container id (empty: next free)", o_storage: "Storage for the root disk", o_templates: "Storage with the templates", o_bridge: "Network bridge", o_disk: "Root disk, GB", o_memory: "Memory, MB", o_cores: "CPU cores",
+    o_listen: "Web interface address", o_tcp: "TCP port for clients", o_udp: "UDP port for Kad", o_uid: "User id that owns the files", o_gid: "Group id",
+    opt_hint: "An empty field keeps the default shown in grey.",
+    m_add: "Add a folder or a drive", m_kind: "What", m_folder: "Folder", m_folder_host: "Folder of the host", m_drive: "Physical drive",
+    m_src_folder: "Path on the host", m_src_path: "Path", m_src_drive: "UUID or LABEL of the drive", m_dst: "Where inside the container", m_dst_server: "Folder to mount it on",
+    m_role: "Use", r_plain: "just make it available", r_downloads: "KMule's downloads", r_share: "shared by KMule", m_ro: "read-only", m_remove: "Remove",
+    hint_drive: "To name a drive, run this where the drive is plugged in and take the UUID (or the LABEL) of its partition:",
+    hint_drive2: "A drive is never formatted. The machine boots normally without it, and while it is missing nothing can be written in its place.",
+    hint_none: "Without storage of its own, KMule keeps downloads on the system disk.", hint_update: "An update does not touch the storage.",
+    copy: "Copy", copied: "Copied", where_pve: "run on the Proxmox host, as root, from the repository folder", where_docker: "run on the Docker host, from the repository folder", where_server: "run on the machine itself, as root, from the repository folder",
+    e_ctid: "The container id is a number.", e_need_ctid: "Write the id of the container.", e_num: "{0} must be a number.", e_src: "Mount {0}: write the source.", e_dst: "Mount {0}: write the destination.",
+    e_abs: "Mount {0}: paths start with /.", e_chars: "Mount {0}: spaces, commas, colons and quotes cannot be used.", e_drive: "Mount {0}: write the drive as UUID=... or LABEL=...",
+    e_dup: "Two mounts have the destination {0}.", e_dl: "Only one mount can hold the downloads.", e_dlro: "The downloads cannot be read-only.", e_need_mount: "Add at least one folder or drive.",
+    n_setup: "At the end the command prints the address of the web interface and the setup code for choosing the password.", n_logs: "Then read the setup code with:  {0}",
+    n_existing: "For a container that exists already KMule's settings are not changed: set the folders in Settings and on the Sharing page.",
+    n_chown: "A host folder KMule must write to has to belong to the container's user; the script tells you the exact chown.", n_docker_own: "The folders must belong to the user id above. The file mounts.yaml stays on your machine and is not committed.",
+    n_docker_first: "The shared folders are read from the file at the first start only; afterwards use the Sharing page.", n_docker_drive: "The drive is mounted on the Docker host first, then given to the container.",
+    n_pull: "git pull fetches the current version first.",
+  },
+  it: {
+    title: "costruttore di comandi", lead: "Scegli dove va KMule e cosa può usare come spazio; la pagina scrive il comando da incollare. Gira solo nel tuo browser e non vede la tua macchina, quindi i dischi li indichi tu.",
+    s_target: "Dove", s_action: "Cosa", s_options: "Opzioni", s_mounts: "Spazio", s_command: "Comando",
+    s_repo: "Repository", src_git: "C'è già un clone git", src_git_d: "il comando parte dalla sua cartella", src_token: "Scarica con un token", src_token_d: "repository privato, senza browser, senza git",
+    o_repo: "Repository, come proprietario/nome", o_dir: "Cartella per i file",
+    hint_token: "Crea su GitHub un token fine-grained (Settings, Developer settings) limitato a questo repository, con Contents: read-only. Il comando lo chiede con un prompt nascosto: non sta nel comando, non finisce nella cronologia della shell e non arriva mai nel container.",
+    e_repo: "Scrivi il repository come proprietario/nome.", e_dir: "La cartella per i file è un percorso assoluto senza spazi.",
+    t_pve: "Proxmox LXC", t_pve_d: "un container creato sull'host Proxmox", t_docker: "Docker", t_docker_d: "Synology e qualsiasi host Docker",
+    t_dockervpn: "Docker con VPN", t_dockervpn_d: "profili OpenVPN, failover, kill switch", t_server: "VM o server", t_server_d: "Debian o Ubuntu, come servizio",
+    a_new: "Nuova installazione", a_update: "Aggiornamento", a_update_d: "ricompila dal repository, conserva tutto", a_mounts: "Aggiungi spazio a un container esistente", a_mounts_d: "il container viene riavviato",
+    o_ctid: "Id del container", o_ctid_new: "Id del container (vuoto: il primo libero)", o_storage: "Storage per il disco di sistema", o_templates: "Storage con i template", o_bridge: "Bridge di rete", o_disk: "Disco di sistema, GB", o_memory: "Memoria, MB", o_cores: "Core CPU",
+    o_listen: "Indirizzo dell'interfaccia web", o_tcp: "Porta TCP per i client", o_udp: "Porta UDP per Kad", o_uid: "Id dell'utente proprietario dei file", o_gid: "Id del gruppo",
+    opt_hint: "Un campo vuoto mantiene il valore predefinito mostrato in grigio.",
+    m_add: "Aggiungi una cartella o un disco", m_kind: "Cosa", m_folder: "Cartella", m_folder_host: "Cartella dell'host", m_drive: "Disco fisico",
+    m_src_folder: "Percorso sull'host", m_src_path: "Percorso", m_src_drive: "UUID o LABEL del disco", m_dst: "Dove dentro il container", m_dst_server: "Cartella su cui montarlo",
+    m_role: "Uso", r_plain: "solo renderlo disponibile", r_downloads: "download di KMule", r_share: "condiviso da KMule", m_ro: "sola lettura", m_remove: "Rimuovi",
+    hint_drive: "Per indicare un disco, lancia questo dove il disco è collegato e prendi l'UUID (o la LABEL) della sua partizione:",
+    hint_drive2: "Un disco non viene mai formattato. La macchina si avvia normalmente anche senza, e finché manca nulla può essere scritto al suo posto.",
+    hint_none: "Senza uno spazio suo, KMule tiene i download sul disco di sistema.", hint_update: "Un aggiornamento non tocca lo spazio.",
+    copy: "Copia", copied: "Copiato", where_pve: "da lanciare sull'host Proxmox, come root, dalla cartella del repository", where_docker: "da lanciare sull'host Docker, dalla cartella del repository", where_server: "da lanciare sulla macchina stessa, come root, dalla cartella del repository",
+    e_ctid: "L'id del container è un numero.", e_need_ctid: "Scrivi l'id del container.", e_num: "{0} deve essere un numero.", e_src: "Montaggio {0}: scrivi la sorgente.", e_dst: "Montaggio {0}: scrivi la destinazione.",
+    e_abs: "Montaggio {0}: i percorsi iniziano con /.", e_chars: "Montaggio {0}: spazi, virgole, due punti e virgolette non si possono usare.", e_drive: "Montaggio {0}: scrivi il disco come UUID=... o LABEL=...",
+    e_dup: "Due montaggi hanno la destinazione {0}.", e_dl: "Un solo montaggio può contenere i download.", e_dlro: "I download non possono essere in sola lettura.", e_need_mount: "Aggiungi almeno una cartella o un disco.",
+    n_setup: "Alla fine il comando stampa l'indirizzo dell'interfaccia web e il codice di configurazione per scegliere la password.", n_logs: "Poi leggi il codice di configurazione con:  {0}",
+    n_existing: "Per un container che esiste già le impostazioni di KMule non vengono cambiate: imposta le cartelle in Impostazioni e nella pagina Condivisione.",
+    n_chown: "Una cartella dell'host in cui KMule deve scrivere deve appartenere all'utente del container; lo script ti dice il chown esatto.", n_docker_own: "Le cartelle devono appartenere all'id utente indicato sopra. Il file mounts.yaml resta sulla tua macchina e non viene committato.",
+    n_docker_first: "Le cartelle condivise vengono lette dal file solo al primo avvio; dopo usa la pagina Condivisione.", n_docker_drive: "Il disco viene prima montato sull'host Docker, poi dato al container.",
+    n_pull: "git pull scarica prima la versione corrente.",
+  },
+};
+const TARGETS = ["pve", "docker", "dockervpn", "server"];
+const OPTIONS = {
+  pve: [["ctid", "o_ctid_new", ""], ["storage", "o_storage", "local-lvm"], ["templates", "o_templates", "local"], ["bridge", "o_bridge", "vmbr0"], ["disk", "o_disk", "16"], ["memory", "o_memory", "1024"], ["cores", "o_cores", "2"]],
+  docker: [["uid", "o_uid", "1000"], ["gid", "o_gid", "1000"]],
+  dockervpn: [["uid", "o_uid", "1000"], ["gid", "o_gid", "1000"]],
+  server: [["listen", "o_listen", ":4711"], ["tcp", "o_tcp", "4662"], ["udp", "o_udp", "4672"]],
+};
+const NUMERIC = ["ctid", "disk", "memory", "cores", "uid", "gid", "tcp", "udp"];
+// On GitHub Pages the address says whose repository this is.
+const pagesRepo = (() => { const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname); const name = location.pathname.split("/")[1]; return m && name ? m[1] + "/" + name : ""; })();
+let state = { source: "git", repo: "", dir: "", lang: (navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en", target: "pve", action: "new", opts: {}, mounts: [] };
+try { Object.assign(state, JSON.parse(localStorage.getItem("kmule-builder") || "{}")); } catch (_) { /* start fresh */ }
+if (!T[state.lang]) state.lang = "en";
+if (!TARGETS.includes(state.target)) state.target = "pve";
+
+const $ = (id) => document.getElementById(id);
+const t = (key, ...a) => (T[state.lang][key] || T.en[key] || key).replace(/\{(\d)\}/g, (_, i) => a[i]);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : String(kid));
+  return e;
+}
+// q quotes a value for the shell when it needs it.
+const q = (s) => /^[A-Za-z0-9_.\/:=@%+-]+$/.test(s) ? s : "'" + String(s).replace(/'/g, "'\\''") + "'";
+const actionsFor = (target) => target === "pve" ? ["new", "update", "mounts"] : ["new", "update"];
+const isDocker = () => state.target === "docker" || state.target === "dockervpn";
+const composeDir = () => state.target === "dockervpn" ? "docker/kmule-vpn" : "docker/kmule";
+const opt = (id) => String(state.opts[state.target + "." + id] || "").trim();
+const driveSpec = (v) => { v = v.trim(); return /^(UUID|LABEL)=/.test(v) ? v : v ? "UUID=" + v : ""; };
+const driveDir = (spec) => "/mnt/kmule/" + spec.replace(/^[A-Z]+=/, "").replace(/[^A-Za-z0-9._-]/g, "_");
+
+function build() {
+  const errors = [], notes = [], lines = [];
+  let pre = []; // variables in front of a single command
+  const mountsUsed = state.action !== "update";
+  const ctid = opt("ctid");
+  for (const [id, label] of OPTIONS[state.target]) if (NUMERIC.includes(id) && opt(id) && !/^\d+$/.test(opt(id))) errors.push(t("e_num", t(label)));
+  if (state.target === "pve" && state.action !== "new" && !ctid) errors.push(t("e_need_ctid"));
+
+  // Check the mounts the way the scripts do.
+  const mounts = [], dests = new Set();
+  let downloads = 0;
+  if (mountsUsed) state.mounts.forEach((m, i) => {
+    const n = i + 1, drive = m.kind === "drive", onServer = state.target === "server";
+    let src = drive ? driveSpec(m.src || "") : (m.src || "").trim(), dst = (m.dst || "").trim().replace(/(.)\/+$/, "$1");
+    if (onServer && !drive) dst = src;
+    if (isDocker() && m.role === "downloads") dst = "/downloads";
+    if (!src) return errors.push(t("e_src", n));
+    if (!dst) return errors.push(t("e_dst", n));
+    if (drive && !/^(UUID|LABEL)=.+/.test(src)) return errors.push(t("e_drive", n));
+    if ((!drive && !src.startsWith("/")) || !dst.startsWith("/")) return errors.push(t("e_abs", n));
+    if (/[\s,:"'\\#]/.test(src + dst)) return errors.push(t("e_chars", n));
+    if (dests.has(dst)) errors.push(t("e_dup", dst));
+    dests.add(dst);
+    if (m.role === "downloads") { downloads++; if (m.ro) errors.push(t("e_dlro")); }
+    mounts.push({ drive, src, dst, ro: !!m.ro, role: m.role || "" });
+  });
+  if (downloads > 1) errors.push(t("e_dl"));
+  if (state.target === "pve" && state.action === "mounts" && !state.mounts.length) errors.push(t("e_need_mount"));
+  const flags = (m) => (m.ro ? ":ro" : "") + (m.role ? ":" + m.role : "");
+
+  if (state.target === "pve") {
+    const script = "./proxmox/create-kmule-lxc.sh";
+    if (state.action === "update") { lines.push("git pull", `${script} --update ${q(ctid || "CTID")}`); notes.push(t("n_pull")); }
+    else {
+      const env = [["CTID", "ctid"], ["STORAGE", "storage"], ["TEMPLATES", "templates"], ["BRIDGE", "bridge"], ["DISK", "disk"], ["MEMORY", "memory"], ["CORES", "cores"]]
+        .filter(([, id]) => state.action === "new" && opt(id)).map(([name, id]) => `${name}=${q(opt(id))}`);
+      pre = env;
+      const head = state.action === "new" ? script : `${script} --add-mounts ${q(ctid || "CTID")}`;
+      lines.push([head, ...mounts.map((m) => "  --mount " + q(m.src + ":" + m.dst + flags(m)))].join(" \\\n"));
+      notes.push(t(state.action === "new" ? "n_setup" : "n_existing"));
+      if (mounts.some((m) => !m.drive && !m.ro)) notes.push(t("n_chown"));
+    }
+  } else if (state.target === "server") {
+    if (state.action === "update") { lines.push("git pull", "./install.sh"); notes.push(t("n_pull")); }
+    else {
+      const env = [];
+      const dl = mounts.find((m) => !m.drive && m.role === "downloads"), shares = mounts.filter((m) => !m.drive && m.role === "share").map((m) => m.src);
+      if (dl) env.push("KMULE_DOWNLOADS=" + q(dl.src));
+      if (shares.length) env.push("KMULE_SHARE=" + q(shares.join(":")));
+      if (opt("listen")) env.push("KMULE_LISTEN=" + q(opt("listen")));
+      if (opt("tcp")) env.push("KMULE_TCP_PORT=" + q(opt("tcp")));
+      if (opt("udp")) env.push("KMULE_UDP_PORT=" + q(opt("udp")));
+      pre = env;
+      lines.push(["./install.sh", ...mounts.filter((m) => m.drive).map((m) => "  --mount " + q(m.src + ":" + m.dst + flags(m)))].join(" \\\n"));
+      notes.push(t("n_setup"));
+    }
+  } else {
+    const dir = composeDir(), uid = opt("uid") || "1000", gid = opt("gid") || "1000";
+    const env = [opt("uid") && "KMULE_UID=" + q(opt("uid")), opt("gid") && "KMULE_GID=" + q(opt("gid"))].filter(Boolean);
+    const files = [`-f ${dir}/compose.yaml`];
+    if (state.action === "update") { lines.push("git pull"); notes.push(t("n_pull")); }
+    if (mounts.length) {
+      if (state.action === "new") {
+        for (const m of mounts.filter((m) => m.drive)) lines.push(`sudo ./scripts/mount-disk.sh ${q(m.src)} ${q(driveDir(m.src))}${m.ro ? " ro" : ""} uid=${uid} gid=${gid}`);
+        const shares = mounts.filter((m) => m.role === "share").map((m) => m.dst);
+        const yaml = ["services:", "  kmule:"];
+        if (shares.length) yaml.push("    environment:", `      KMULE_SHARE: "${shares.join(":")}"`);
+        yaml.push("    volumes:", ...mounts.map((m) => `      - ${m.drive ? driveDir(m.src) : m.src}:${m.dst}${m.ro ? ":ro" : ""}`));
+        lines.push(`cat > ${dir}/mounts.yaml <<'EOF'\n${yaml.join("\n")}\nEOF`);
+        notes.push(t("n_docker_own"));
+        if (shares.length) notes.push(t("n_docker_first"));
+        if (mounts.some((m) => m.drive)) notes.push(t("n_docker_drive"));
+      }
+      files.push(`-f ${dir}/mounts.yaml`);
+    }
+    lines.push([...env, "docker compose", ...files, "up -d --build"].join(" "));
+    if (state.action === "new") notes.push(t("n_logs", `docker compose ${files[0]} logs kmule`));
+  }
+  return { errors, notes, pre, lines };
+}
+
+function mountRow(m, i) {
+  const onServer = state.target === "server", drive = m.kind === "drive";
+  const set = (k, v, redraw) => { m[k] = v; redraw ? render() : update(); };
+  const input = (k, label, ph) => el("label", {}, label, el("input", { type: "text", value: m[k] || "", placeholder: ph, spellcheck: "false", autocapitalize: "off", oninput: (ev) => set(k, ev.target.value) }));
+  const select = (k, label, options) => { const s = el("select", { onchange: (ev) => set(k, ev.target.value, true) }, options.map(([v, text]) => el("option", { value: v }, text))); s.value = m[k] || options[0][0]; return el("label", {}, label, s); };
+  const dstFixed = (onServer && !drive) || (isDocker() && m.role === "downloads");
+  return el("div", { class: "mount" },
+    select("kind", t("m_kind"), [["folder", t(onServer ? "m_folder" : "m_folder_host")], ["drive", t("m_drive")]]),
+    input("src", drive ? t("m_src_drive") : t(onServer ? "m_src_path" : "m_src_folder"), drive ? "UUID=1234-ABCD" : "/tank/films"),
+    dstFixed ? el("label", {}, t("m_dst"), el("input", { type: "text", disabled: true, value: onServer ? (m.src || "") : "/downloads" })) : input("dst", t(onServer ? "m_dst_server" : "m_dst"), "/mnt/films"),
+    select("role", t("m_role"), [["", t("r_plain")], ["downloads", t("r_downloads")], ["share", t("r_share")]]),
+    el("label", { class: "ro" }, el("input", { type: "checkbox", checked: !!m.ro, onchange: (ev) => set("ro", ev.target.checked) }), " " + t("m_ro")),
+    el("button", { type: "button", class: "btn", "aria-label": t("m_remove") + " " + (i + 1), onclick: () => { state.mounts.splice(i, 1); render(); } }, t("m_remove")));
+}
+
+function update() {
+  localStorage.setItem("kmule-builder", JSON.stringify(state));
+  const built = build(), errors = built.errors, notes = built.notes.filter((n) => state.source !== "token" || n !== t("n_pull"));
+  const withPre = (cmd) => [...built.pre, cmd].join(" ");
+  let text = built.lines.map((l, i) => i === built.lines.length - 1 ? withPre(l) : l).join("\n");
+  if (state.source === "token") {
+    const repo = (state.repo || pagesRepo).trim(), dir = (state.dir || "").trim() || "/root/kmule";
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) errors.push(t("e_repo"));
+    if (!/^\/[A-Za-z0-9_.\/-]+$/.test(dir)) errors.push(t("e_dir"));
+    const work = built.lines.filter((l) => l !== "git pull");
+    // The token is read at a hidden prompt and handed to curl on its input:
+    // it is in no command line, and it is not passed on to the installer,
+    // whose own input stays the terminal. A repeated run unpacks over the
+    // old files.
+    const fetch = (then) => `bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \\"Authorization: Bearer $T\\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && ${then}' ${dir} ${repo || "OWNER/NAME"}`;
+    if (work.length === 1) text = withPre(fetch('exec "$@"') + " \\\n  " + work[0]);
+    else text = [fetch("echo ready"), `cd ${dir}`, ...work.map((l, i) => i === work.length - 1 ? withPre(l) : l)].join("\n");
+  }
+  $("errors").hidden = !errors.length;
+  $("errors").replaceChildren(...errors.map((e) => el("li", {}, e)));
+  $("command").textContent = text;
+  $("copy").disabled = errors.length > 0;
+  $("notes").replaceChildren(...notes.map((n) => el("li", {}, n)));
+}
+
+function render() {
+  document.documentElement.lang = state.lang;
+  document.title = "KMule · " + t("title");
+  if (!actionsFor(state.target).includes(state.action)) state.action = "new";
+  for (const n of document.querySelectorAll("[data-t]")) n.textContent = t(n.dataset.t);
+  for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang));
+  const card = (name, value, cur, label, sub, pick) => el("label", { class: "card" }, el("input", { type: "radio", name, value, checked: cur === value, onchange: pick }), label, sub ? el("small", {}, sub) : null);
+  $("targets").replaceChildren(...TARGETS.map((id) => card("target", id, state.target, t("t_" + id), t("t_" + id + "_d"), () => { state.target = id; render(); })));
+  $("actions").replaceChildren(...actionsFor(state.target).map((id) => card("action", id, state.action, t("a_" + id), T.en["a_" + id + "_d"] ? t("a_" + id + "_d") : "", () => { state.action = id; render(); })));
+  $("sources").replaceChildren(...["git", "token"].map((id) => card("source", id, state.source, t("src_" + id), t("src_" + id + "_d"), () => { state.source = id; render(); })));
+  const repoField = (key, label, ph) => el("label", { class: "f" }, t(label), el("input", { type: "text", value: state[key] || "", placeholder: ph, spellcheck: "false", autocapitalize: "off", oninput: (ev) => { state[key] = ev.target.value; update(); } }));
+  $("repo-fields").replaceChildren(...(state.source === "token" ? [repoField("repo", "o_repo", pagesRepo || "owner/KMule"), repoField("dir", "o_dir", "/root/kmule")] : []));
+  $("repo-hint").textContent = state.source === "token" ? t("hint_token") : "";
+  let fields = state.action === "update" ? [] : OPTIONS[state.target];
+  if (state.target === "pve" && state.action !== "new") fields = [["ctid", "o_ctid", ""]];
+  if (isDocker()) fields = OPTIONS[state.target];
+  $("opts-box").hidden = !fields.length;
+  $("options").replaceChildren(...fields.map(([id, label, def]) => el("label", { class: "f" }, t(label),
+    el("input", { type: "text", value: state.opts[state.target + "." + id] || "", placeholder: def, spellcheck: "false", inputmode: NUMERIC.includes(id) ? "numeric" : null, oninput: (ev) => { state.opts[state.target + "." + id] = ev.target.value; update(); } }))));
+  const mountsUsed = state.action !== "update";
+  $("mounts").replaceChildren(...(mountsUsed ? state.mounts.map(mountRow) : []));
+  $("add-mount").textContent = t("m_add");
+  $("add-mount").hidden = !mountsUsed;
+  const hint = $("mount-hint");
+  if (!mountsUsed) hint.replaceChildren(t("hint_update"));
+  else if (state.mounts.some((m) => m.kind === "drive")) hint.replaceChildren(t("hint_drive") + " ", el("code", {}, "./scripts/mount-disk.sh --list"), el("br"), t("hint_drive2"));
+  else hint.replaceChildren(state.mounts.length ? "" : t("hint_none"));
+  $("copy").textContent = t("copy");
+  $("where").textContent = t(state.target === "pve" ? "where_pve" : state.target === "server" ? "where_server" : "where_docker");
+  update();
+}
+
+$("add-mount").addEventListener("click", () => { state.mounts.push({ kind: "folder", src: "", dst: "", role: "", ro: false }); render(); });
+$("copy").addEventListener("click", async () => {
+  const text = $("command").textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) { const r = document.createRange(); r.selectNodeContents($("command")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); }
+  $("copy").textContent = t("copied");
+  setTimeout(() => { $("copy").textContent = t("copy"); }, 1500);
+});
+for (const b of document.querySelectorAll("[data-lang]")) b.addEventListener("click", () => { state.lang = b.dataset.lang; render(); });
+render();
+</script>
+</body>
+</html>

@@ -102,6 +102,7 @@ type Engine struct {
 	bansDirty    bool
 	hashSeen     map[string]*hashSeen // user hashes seen at each address and port
 	srvList      []string             // the servers known, as the server loop last saw them
+	srvCache     srvCache
 	sudp         srvUDP
 	srvObf       map[string]uint16 // obfuscation port of each server that told us, 0 for none
 	search       *Search           // the search whose answers the server is sending
@@ -181,7 +182,12 @@ func (e *Engine) firstStartFromEnv() {
 		e.set.IncomingDir = v
 	}
 	if v := os.Getenv("KMULE_SHARE"); v != "" {
-		e.set.Shares = []Share{{Path: v, Recursive: true}}
+		e.set.Shares = nil
+		for _, one := range strings.Split(v, ":") { // several folders, like PATH
+			if one != "" {
+				e.set.Shares = append(e.set.Shares, Share{Path: one, Recursive: true})
+			}
+		}
 	}
 	if n, err := strconv.Atoi(os.Getenv("KMULE_TCP_PORT")); err == nil && n > 0 && n < 65536 {
 		e.set.TCPPort = n

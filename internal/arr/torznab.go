@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -247,54 +248,87 @@ func (s *Server) torznab(w http.ResponseWriter, r *http.Request) {
 		type query struct {
 			words []string
 			any   []string // one of these is enough
+			where string   // "", "kad" or "servers"
 		}
 		var queries []query
 		var keep *regexp.Regexp
 		season, errS := strconv.Atoi(strings.TrimLeft(strings.ToLower(q.Get("season")), "s"))
 		ep := q.Get("ep")
-		// The two ways episodes are written on eD2K. Each is one word for
-		// a server or a Kad node, so they are asked as "one of these".
+		// The ways episodes are written on eD2K: S01E02, 1x02, 01x02. Each
+		// is one word for a server or a Kad node.
 		episode := func(n int) []string {
-			return []string{fmt.Sprintf("s%02de%02d", season, n), fmt.Sprintf("%dx%02d", season, n)}
+			forms := []string{fmt.Sprintf("s%02de%02d", season, n), fmt.Sprintf("%dx%02d", season, n)}
+			if season < 10 {
+				forms = append(forms, fmt.Sprintf("%02dx%02d", season, n))
+			}
+			return forms
 		}
+		with := func(more ...string) []string { return append(append([]string{}, title...), more...) }
 		switch {
 		case t == "tvsearch" && errS == nil && strings.Contains(ep, "/"): // a daily show: year and month/day
-			queries = []query{{words: append(append([]string{}, title...), append([]string{strconv.Itoa(season)}, strings.Split(ep, "/")...)...)}}
+			queries = []query{{words: with(append([]string{strconv.Itoa(season)}, strings.Split(ep, "/")...)...)}}
 		case t == "tvsearch" && errS == nil && ep != "":
 			n, err := strconv.Atoi(ep)
 			if err != nil {
 				torznabError(w, 201, "Incorrect parameter")
 				return
 			}
-			queries = []query{{words: title, any: episode(n)}}
+			// Kad nodes take "one of these words" in a single search. Not
+			// every server does, so servers are asked once per form.
+			queries = []query{{words: title, any: episode(n), where: "kad"}}
+			for _, form := range episode(n) {
+				queries = append(queries, query{words: with(form), where: "servers"})
+			}
 			keep = episodeMatch(season, n)
 		case t == "tvsearch" && errS == nil:
-			// A search for the title alone is cut short by the server at a
-			// few hundred files of any season, so the season's episodes
-			// are asked by name as well; the title alone still finds the
-			// season packs.
+			// A search for the title alone is cut short at a few hundred
+			// files of any season, so on Kad the season's episodes are
+			// asked by name as well; the title alone finds the season
+			// packs, and is all that servers can be asked in one search.
 			var all []string
 			for n := 1; n <= seasonEpisodes; n++ {
 				all = append(all, episode(n)...)
 			}
-			queries = []query{{words: title, any: all}, {words: title}}
+			queries = []query{{words: title, any: all, where: "kad"}, {words: title}}
 			keep = seasonMatch(season)
 		case yearWord.MatchString(title[len(title)-1]) && len(title) > 1:
 			queries = []query{{words: title}, {words: title[:len(title)-1]}} // many names on eD2K leave the year out
 		default:
 			queries = []query{{words: title}}
 		}
+		// Kad searches run beside the ones on the servers, which go one
+		// after the other.
+		type answer struct {
+			found []engine.SearchResult
+			err   error
+		}
+		answers := make([]answer, len(queries))
+		var wg sync.WaitGroup
+		for i, one := range queries {
+			if one.where == "kad" {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					answers[i].found, answers[i].err = s.eng.ArrSearch(r.Context(), strings.Join(one.words, " "), one.any, one.where)
+				}()
+			}
+		}
+		for i, one := range queries {
+			if one.where != "kad" {
+				answers[i].found, answers[i].err = s.eng.ArrSearch(r.Context(), strings.Join(one.words, " "), one.any, one.where)
+			}
+		}
+		wg.Wait()
 		seen := map[string]bool{}
 		var lastErr error
 		answered := false
-		for _, one := range queries {
-			found, err := s.eng.ArrSearch(r.Context(), strings.Join(one.words, " "), one.any)
-			if err != nil {
-				lastErr = err
+		for _, a := range answers {
+			if a.err != nil {
+				lastErr = a.err
 				continue
 			}
 			answered = true
-			for _, one := range found {
+			for _, one := range a.found {
 				if !seen[one.Hash] && (keep == nil || keep.MatchString(one.Name)) {
 					seen[one.Hash] = true
 					results = append(results, one)

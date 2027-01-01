@@ -82,6 +82,26 @@ func (e *Expr) Match(words map[string]bool) bool {
 	return true
 }
 
+// MatchText is Match the way eMule's Kad nodes do it: a word counts when
+// the name holds it anywhere, also inside a longer word.
+func (e *Expr) MatchText(lowerName string) bool {
+	switch e.Op {
+	case 'a':
+		return e.L.MatchText(lowerName) && e.R.MatchText(lowerName)
+	case 'o':
+		return e.L.MatchText(lowerName) || e.R.MatchText(lowerName)
+	case 'n':
+		return e.L.MatchText(lowerName) && !e.R.MatchText(lowerName)
+	case 'w':
+		for _, w := range e.Words {
+			if !strings.Contains(lowerName, w) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // WordSet is the set of a name's words, for Match.
 func WordSet(name string) map[string]bool {
 	set := map[string]bool{}

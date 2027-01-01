@@ -571,12 +571,15 @@ type ArrQuery struct {
 // the same thing again and again and servers ban who searches too often.
 //
 // any holds words of which one is enough: the ways an episode is written.
-func (e *Engine) ArrSearch(ctx context.Context, words string, any []string) ([]SearchResult, error) {
+//
+// where is "" for the servers and Kad together, "kad" or "servers". A Kad
+// search does not wait its turn: only servers mind being asked often.
+func (e *Engine) ArrSearch(ctx context.Context, words string, any []string, where string) ([]SearchResult, error) {
 	query := strings.Join(strings.Fields(strings.ToLower(words)), " ")
 	if query == "" {
 		return nil, errors.New("empty search")
 	}
-	key := query + "\x00" + strings.Join(any, " ")
+	key := where + "\x00" + query + "\x00" + strings.Join(any, " ")
 	e.mu.Lock()
 	e.arrInitLocked()
 	for k, c := range e.arr.cache {
@@ -613,6 +616,16 @@ func (e *Engine) ArrSearch(ctx context.Context, words string, any []string) ([]S
 		close(c.ready)
 		return res, err
 	}
+	if where == "kad" {
+		e.mu.Lock()
+		limit := e.set.Arr.searchTime()
+		e.mu.Unlock()
+		s, err := e.startSearch(SearchParams{Query: query, Method: "kad", Any: any}, true)
+		if s == nil {
+			return finish(nil, err)
+		}
+		return finish(e.arrWait(ctx, s, limit), nil)
+	}
 	select {
 	case busy <- struct{}{}:
 	case <-ctx.Done():
@@ -631,7 +644,7 @@ func (e *Engine) ArrSearch(ctx context.Context, words string, any []string) ([]S
 			return finish(nil, ctx.Err())
 		}
 	}
-	s, err := e.startSearch(SearchParams{Query: query, Method: "auto", Any: any}, true)
+	s, err := e.startSearch(SearchParams{Query: query, Method: "auto", Any: any, NoKad: where == "servers"}, true)
 	if s == nil {
 		return finish(nil, err)
 	}
@@ -659,7 +672,7 @@ func (e *Engine) arrWait(ctx context.Context, s *Search, limit time.Duration) []
 			// they are given time for as long as they bring something new.
 			late := quiet > 3*time.Second && elapsed > 5*time.Second
 			kad := s.kadDone || late
-			global := !s.Global || s.Asked >= s.Servers || late
+			global := !s.Global || s.Asked >= s.Servers || late || (s.kadDone && quiet > 2*time.Second && elapsed > 3*time.Second)
 			e.mu.Unlock()
 			if !(server && kad && global && quiet > time.Second) && elapsed < limit {
 				continue

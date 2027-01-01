@@ -3,6 +3,7 @@ package kad
 import (
 	"net"
 	"slices"
+	"strings"
 	"time"
 
 	"kmule/internal/ed2k"
@@ -232,7 +233,7 @@ func (n *Node) handle(addr *net.UDPAddr, opcode byte, data []byte, senderKey uin
 			}
 			kept := entries[:0]
 			for _, e := range entries {
-				if expr.Match(ed2k.WordSet(tagStr(e.tags, tagFileName))) {
+				if expr.MatchText(strings.ToLower(tagStr(e.tags, tagFileName))) {
 					kept = append(kept, e)
 				}
 			}

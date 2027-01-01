@@ -27,6 +27,8 @@ type SearchParams struct {
 	// Any holds words of which one is enough, beside the query's words that
 	// must all be there: the ways an episode is written, for instance.
 	Any []string `json:"-"`
+	// NoKad keeps an "auto" search to the servers.
+	NoKad bool `json:"-"`
 }
 
 // SearchResult is one file found by a search.
@@ -190,7 +192,7 @@ func (e *Engine) startSearch(p SearchParams, internal bool) (*Search, error) {
 	if node != nil && !node.Connected() {
 		node = nil
 	}
-	if p.Method == "server" || p.Method == "global" {
+	if p.Method == "server" || p.Method == "global" || p.NoKad {
 		node = nil
 	}
 	if p.Method == "kad" {
@@ -340,7 +342,7 @@ func (e *Engine) kadSearch(node *kad.Node, words []string, search *Search) {
 		expr = ed2k.ParseExpr(ed2k.NewReader(ed2k.AllOf(terms)))
 	}
 	node.SearchKeyword(words[best], ed2k.AllOf(terms), func(f kad.KeyFile) {
-		if expr != nil && !expr.Match(ed2k.WordSet(f.Name)) {
+		if expr != nil && !expr.MatchText(strings.ToLower(f.Name)) {
 			return
 		}
 		res := SearchResult{Hash: f.Hash.String(), Name: ed2k.SafeName(f.Name), Size: f.Size, Sources: f.Sources, Network: "kad"}

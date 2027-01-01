@@ -99,6 +99,23 @@ seen it yet. Bazarr has nothing to connect: it only fetches subtitles.
 On the real network the two interfaces were tried by hand, without the
 programs: searches, episode filter, adding, unpacking, removing.
 
+What the real network showed:
+
+- A search for an episode takes about 20 seconds, a season 25 to 40. Several
+  episodes of one season asked together were answered in 15 to 32 seconds.
+- With many different titles asked together, the last ones are answered at
+  70 seconds with little or nothing, often only what Kad knew. The rest is
+  found on a repeated search, or comes through the feed.
+- The feed holds the last 100 files. With busy titles, some files found late
+  are only seen on a repeated search.
+- Kad answers vary from one search to the next: the same words gave between
+  14 and 56 files.
+- The minimum of 2 sources holds for files only the servers know. Rare
+  files with a single source there are not offered; lower the minimum to 1
+  if you want them, at the price of more dead files.
+- With words like "the" in front, the servers returned fewer files: KMule
+  leaves them out of what it asks.
+
 ---
 
 <a id="italiano"></a>
@@ -204,3 +221,21 @@ sottotitoli.
 
 Sulla rete vera le due interfacce sono state provate a mano, senza i
 programmi: ricerche, filtro degli episodi, aggiunta, estrazione, rimozione.
+
+Che cosa ha mostrato la rete vera:
+
+- La ricerca di un episodio dura circa 20 secondi, una stagione da 25 a 40.
+  Più episodi della stessa stagione chiesti insieme hanno avuto risposta in
+  15-32 secondi.
+- Con molti titoli diversi chiesti insieme, gli ultimi ricevono a 70 secondi
+  una risposta con poco o nulla, spesso solo ciò che conosceva Kad. Il resto
+  si trova ripetendo la ricerca, oppure arriva dal feed.
+- Il feed tiene gli ultimi 100 file. Con titoli molto affollati, alcuni file
+  trovati tardi si vedono solo ripetendo la ricerca.
+- Le risposte di Kad cambiano da una ricerca all'altra: le stesse parole
+  hanno dato fra 14 e 56 file.
+- Il minimo di 2 fonti vale per i file che conoscono solo i server. I file
+  rari che lì hanno una fonte sola non vengono proposti; abbassa il minimo a
+  1 se li vuoi, al prezzo di più file morti.
+- Con parole come "the" davanti i server hanno restituito meno file: KMule
+  le toglie da ciò che chiede.

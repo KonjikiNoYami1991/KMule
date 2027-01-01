@@ -851,7 +851,7 @@ func (e *Engine) ArrFilter(results []SearchResult, kinds []string) []SearchResul
 		// Kad counts the sources each node heard of, which is often one
 		// even for a file that many have: there the limit would hide
 		// nearly everything, so it holds for what servers report.
-		enough := r.Sources >= a.minSources() || (r.Network == "kad" && r.Sources >= 1)
+		enough := r.Sources >= a.minSources() || (r.Network != "ed2k" && r.Sources >= 1)
 		if !ok || !enough || fakes[r.Hash] || notOnED2K(r.Hash) {
 			continue
 		}

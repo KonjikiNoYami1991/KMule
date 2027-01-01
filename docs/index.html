@@ -562,7 +562,7 @@ function update() {
     // old files.
     const fetch = (then) => PRIVATE
       ? `bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \\"Authorization: Bearer $T\\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && ${then}' ${dir} ${repo}`
-      : `bash -c 'set -o pipefail; mkdir -p "$0" && curl -fsSL "https://github.com/$1/archive/refs/heads/main.tar.gz" | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && ${then}' ${dir} ${repo}`;
+      : `bash -c 'set -o pipefail; mkdir -p "$0" && { U="https://github.com/$1/archive/refs/heads/main.tar.gz"; if command -v curl >/dev/null; then curl -fsSL "$U"; else wget -qO- "$U"; fi; } | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && ${then}' ${dir} ${repo}`;
     // What has to be there before bash (Alpine) goes in front.
     const first = work[0] === "apk add bash curl tar" ? [work.shift()] : [];
     // "$(...)" in a step must be read in the repository's folder, so such a step is not handed to exec.

@@ -265,7 +265,7 @@ to the machine first. Add after the script the same arguments as below
 (`--mount ...`, or `--update <CTID>` to update):
 
 ```bash
-bash -c 'set -o pipefail; mkdir -p "$0" && curl -fsSL "https://github.com/$1/archive/refs/heads/main.tar.gz" | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
+bash -c 'set -o pipefail; mkdir -p "$0" && { U="https://github.com/$1/archive/refs/heads/main.tar.gz"; if command -v curl >/dev/null; then curl -fsSL "$U"; else wget -qO- "$U"; fi; } | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
   ./proxmox/create-kmule-lxc.sh
 ```
 
@@ -933,7 +933,7 @@ sulla macchina prima. Aggiungi dopo lo script gli stessi argomenti di sotto
 (`--mount ...`, oppure `--update <CTID>` per aggiornare):
 
 ```bash
-bash -c 'set -o pipefail; mkdir -p "$0" && curl -fsSL "https://github.com/$1/archive/refs/heads/main.tar.gz" | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
+bash -c 'set -o pipefail; mkdir -p "$0" && { U="https://github.com/$1/archive/refs/heads/main.tar.gz"; if command -v curl >/dev/null; then curl -fsSL "$U"; else wget -qO- "$U"; fi; } | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
   ./proxmox/create-kmule-lxc.sh
 ```
 

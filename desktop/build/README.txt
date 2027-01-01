@@ -9,7 +9,7 @@ Start
 Windows  Unpack the folder and double-click kmule-desktop.exe. It is not
          signed: SmartScreen may say so ("More info", then "Run anyway").
          It needs the WebView2 runtime, which Windows 11 has; on Windows 10
-         without it, KMule offers to install it.
+         without it, KMule says so and opens the page to get it.
 macOS    Move KMule.app to Applications. It is not signed by Apple, so a
          downloaded copy has to be let through once, in Terminal:
          xattr -dr com.apple.quarantine /Applications/KMule.app

@@ -10,7 +10,8 @@ Avvio
 Windows  Scompatta la cartella e fai doppio clic su kmule-desktop.exe. Non è
          firmato: SmartScreen può avvisarti ("Ulteriori informazioni", poi
          "Esegui comunque"). Serve il runtime WebView2, che Windows 11 ha
-         già; su Windows 10, se manca, KMule propone di installarlo.
+         già; su Windows 10, se manca, KMule lo dice e apre la pagina
+         da cui prenderlo.
 macOS    Sposta KMule.app in Applicazioni. Non è firmato da Apple, quindi
          una copia scaricata va sbloccata una volta, nel Terminale:
          xattr -dr com.apple.quarantine /Applications/KMule.app

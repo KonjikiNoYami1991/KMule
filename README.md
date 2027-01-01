@@ -11,6 +11,7 @@ Proxmox LXC · Docker · VM · one static binary · built-in web interface</p>
 <a href="#status-stage-2-of-3">Status</a> ·
 <a href="#installation">Installation</a> ·
 <a href="#the-interface">Interface</a> ·
+<a href="#desktop-client">Desktop client</a> ·
 <a href="#vpn">VPN</a>
 </p>
 
@@ -18,7 +19,8 @@ Proxmox LXC · Docker · VM · one static binary · built-in web interface</p>
 
 KMule has its own engine: it is not a layer over aMule. The reference for features
 is classic eMule and the MorphXT mod, brought up to date with what current eMule
-releases and mods do. Desktop clients for all platforms come later. There are no
+releases and mods do. A [desktop client](#desktop-client) runs KMule in a window of
+its own, or connects to the one on your server. There are no
 releases: KMule is built and installed with the commands below, straight from this
 repository.
 
@@ -34,6 +36,7 @@ repository.
 | **Protection** | IP filter with automatic updates; VPN with several `.ovpn` profiles, failover, controlled return and kill switch |
 | **DNS** | A resolver of your choice, such as Pi-hole or AdGuard Home, with a test |
 | **Running it** | One binary without dependencies, unprivileged user, systemd service, web interface in ten languages, light and dark |
+| **Desktop** | A client for Windows, macOS and Linux: KMule on this computer, or the window of a KMule on a server |
 
 Everything in the table was tested in a lab against aMule 3.2.0, a test eD2K
 server and two OpenVPN servers. **Nothing has been confirmed on the real eD2K
@@ -371,9 +374,10 @@ while no chosen list can be fetched. Sources:
 
 The Kad node list comes from `https://upd.emule-security.org/nodes.dat`; it can
 be changed in **Settings**, like the protocol
-obfuscation (on by default, can be made mandatory or turned off). Keep the web
-interface on the local network: it speaks plain HTTP, so put a reverse proxy with
-TLS in front of it before exposing it.
+obfuscation (on by default, can be made mandatory or turned off). The web port answers
+both `http://` and `https://`, the latter with a certificate KMule makes for itself
+(its fingerprint is in the log and in Settings). Even so, keep the web interface on
+the local network, and put a reverse proxy or a VPN in front of it before exposing it.
 
 ### Folder permissions
 
@@ -465,6 +469,47 @@ cannot play goes to an external player. The calls are listed at the top of
 files of each kind in a browser and with ffprobe through the player link;
 unfinished files only in the automatic tests, not yet on the real network.
 
+## Desktop client
+
+![The desktop client connected to a server, with 400 made-up downloads](docs/img/desktop.png)
+
+The same interface, in a window of its own. It works in two ways, also together,
+and the top of the side bar always says which KMule you are looking at:
+
+- **This computer**: KMule runs inside the program. Nothing else to install, no
+  password, and no port open for the interface.
+- **A server**: the window of a KMule that runs elsewhere. Downloads stay there and
+  go on with the client closed. Several servers can be saved.
+
+What the browser does not do: `ed2k://` links open in it (if you say so, and it asks
+before adding), the icon beside the clock keeps KMule running with the window
+closed, a notification for each finished download, system folder dialogs, opening
+finished files, [previews](#preview) in the system's player, start with the system.
+
+**Connecting to a server.** Type its address. The first time, the client shows the
+fingerprint of the server's certificate: compare it with the one in the server's log
+or under Settings. From then on any other certificate is refused, and it never falls
+back to plain HTTP by itself. A KMule older than the HTTPS support is reached over
+HTTP and marked as not encrypted: update it. The password is kept by the system
+(Credential Manager, keychain, Secret Service); where there is none, it is not saved.
+
+**Building it**, on any machine with Go 1.26 or later, no C compiler needed. The
+packages end up in `dist/`:
+
+```bash
+./scripts/build-desktop.sh windows/amd64 darwin/arm64 linux/amd64
+```
+
+| System | It needs | Notes |
+|---|---|---|
+| Windows 10 and 11 | WebView2, part of Windows 11 | Not signed: SmartScreen may warn |
+| macOS | Nothing | Not signed by Apple: a downloaded copy has to be let through once, see the README in the package |
+| Linux | GTK 4 and WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4`) | On GNOME the icon beside the clock needs the AppIndicator extension; without it, closing the window minimises it |
+
+Limits: VPN and kill switch exist only where KMule runs on Linux with its helper, so
+not for a local KMule on Windows or macOS. The window was tried on Linux; the macOS
+package has only been built, never run.
+
 ## Sonarr, Radarr and the like
 
 The *arr programs only know torrents and Usenet. KMule presents itself to them
@@ -531,7 +576,7 @@ kept in a file readable only by KMule's user and root, not encrypted.
 ## Planned next
 
 A run on the real eD2K and Kad network, which the lab cannot reach, and the fixes it
-will call for. Then the gaps listed under the known limits, and the desktop clients.
+will call for. Then the gaps listed under the known limits.
 
 ## Development
 
@@ -540,7 +585,8 @@ go test ./...
 go build -o kmule ./cmd/kmule && ./kmule -data ./data/dev -listen 127.0.0.1:4711
 ```
 
-Standard library only, no external modules. `cmd/ed2k-testserver` is a minimal
+Standard library only, no external modules; the desktop client is a module of its
+own in `desktop/`, so its libraries never reach the server. `cmd/ed2k-testserver` is a minimal
 eD2K server for lab tests, and `cmd/kmule-loadtest` serves the interface over
 thousands of made-up downloads to measure it. Setting `KMULE_DEBUG=1` logs every
 packet exchanged with other clients.
@@ -572,13 +618,14 @@ Proxmox LXC · Docker · VM · un solo eseguibile statico · interfaccia web int
 <a href="#stato-tappa-2-di-3">Stato</a> ·
 <a href="#installazione">Installazione</a> ·
 <a href="#linterfaccia">Interfaccia</a> ·
+<a href="#client-desktop">Client desktop</a> ·
 <a href="#vpn-1">VPN</a>
 </p>
 
 KMule ha un motore proprio: non è uno strato sopra aMule. Il riferimento per le
 funzioni è eMule classico e la mod MorphXT, aggiornati a quello che fanno le
-versioni e le mod di eMule di oggi. I client desktop per tutte le piattaforme
-arriveranno dopo. Niente release: KMule si compila e si installa con i comandi qui
+versioni e le mod di eMule di oggi. Un [client desktop](#client-desktop) fa
+girare KMule in una finestra sua, oppure si collega a quello sul tuo server. Niente release: KMule si compila e si installa con i comandi qui
 sotto, direttamente da questo repository.
 
 ## In breve
@@ -593,6 +640,7 @@ sotto, direttamente da questo repository.
 | **Protezione** | Filtro IP con aggiornamento automatico; VPN con più profili `.ovpn`, riserva, ritorno controllato e blocco del traffico |
 | **DNS** | Un resolver a tua scelta, come Pi-hole o AdGuard Home, con prova |
 | **Esecuzione** | Un eseguibile senza dipendenze, utente senza privilegi, servizio systemd, interfaccia web in dieci lingue, chiara e scura |
+| **Desktop** | Un client per Windows, macOS e Linux: KMule su questo computer, o la finestra di un KMule su un server |
 
 Tutto ciò che è in tabella è stato provato in laboratorio con aMule 3.2.0, un
 server eD2K di prova e due server OpenVPN. **Nulla è ancora confermato sulla rete
@@ -927,9 +975,11 @@ eMule Security è inclusa in KMule e viene usata solo finché nessuna lista scel
 
 La lista dei nodi Kad viene da `https://upd.emule-security.org/nodes.dat`; si
 cambia in **Impostazioni**, come l'offuscamento
-del protocollo (attivo di norma, si può rendere obbligatorio o spegnere). Tieni l'interfaccia
-web sulla rete locale: parla HTTP in chiaro, quindi prima di esporla mettile
-davanti un reverse proxy con TLS.
+del protocollo (attivo di norma, si può rendere obbligatorio o spegnere). La porta web
+risponde sia a `http://` sia a `https://`, quest'ultimo con un certificato che KMule
+si crea da sé (l'impronta è nel registro e in Impostazioni). Tieni comunque
+l'interfaccia sulla rete locale e, prima di esporla, mettile davanti un reverse
+proxy o una VPN.
 
 ### Permessi delle cartelle
 
@@ -1026,6 +1076,47 @@ cima a [`internal/web/preview.go`](internal/web/preview.go). Provata nel
 browser con file finiti di ogni tipo e con ffprobe tramite il link per il
 player; i file non finiti solo nei test automatici, non ancora sulla rete vera.
 
+## Client desktop
+
+La stessa interfaccia, in una finestra sua (la schermata è nella parte in inglese).
+Funziona in due modi, anche insieme, e in cima alla barra laterale c'è sempre scritto
+quale KMule stai guardando:
+
+- **Questo computer**: KMule gira dentro il programma. Niente altro da installare,
+  nessuna password e nessuna porta aperta per l'interfaccia.
+- **Un server**: la finestra di un KMule che gira altrove. I download restano lì e
+  vanno avanti anche a client chiuso. Si possono salvare più server.
+
+Quello che il browser non fa: apre i link `ed2k://` (se lo vuoi tu, e chiede prima di
+aggiungerli), l'icona vicino all'orologio tiene acceso KMule a finestra chiusa, una
+notifica per ogni download finito, le finestre di sistema per scegliere le cartelle,
+l'apertura dei file completati, le [anteprime](#anteprima) nel lettore di sistema,
+l'avvio insieme al sistema.
+
+**Collegarsi a un server.** Scrivi l'indirizzo. La prima volta il client mostra
+l'impronta del certificato del server: confrontala con quella nel registro del server
+o nelle Impostazioni. Da lì in poi rifiuta qualunque altro certificato, e non torna
+mai da solo all'HTTP in chiaro. Un KMule precedente al supporto HTTPS viene raggiunto
+in HTTP e segnato come non cifrato: aggiornalo. La password la conserva il sistema
+(Gestione credenziali, portachiavi, Secret Service); dove manca, non viene salvata.
+
+**Compilarlo**, su qualunque macchina con Go 1.26 o più recente, senza compilatore C.
+I pacchetti finiscono in `dist/`:
+
+```bash
+./scripts/build-desktop.sh windows/amd64 darwin/arm64 linux/amd64
+```
+
+| Sistema | Gli serve | Note |
+|---|---|---|
+| Windows 10 e 11 | WebView2, già in Windows 11 | Non firmato: SmartScreen può avvisare |
+| macOS | Niente | Non firmato da Apple: una copia scaricata va sbloccata una volta, vedi il LEGGIMI nel pacchetto |
+| Linux | GTK 4 e WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4`) | Su GNOME l'icona vicino all'orologio richiede l'estensione AppIndicator; senza, chiudere la finestra la riduce a icona |
+
+Limiti: VPN e kill switch ci sono solo dove KMule gira su Linux con il suo helper,
+quindi non per un KMule locale su Windows o macOS. La finestra è stata provata su
+Linux; il pacchetto macOS è solo stato compilato, mai avviato.
+
 ## Sonarr, Radarr e simili
 
 I programmi *arr conoscono solo torrent e Usenet. KMule si presenta loro come
@@ -1097,7 +1188,7 @@ root, non cifrato.
 ## Prossimi passi
 
 Una prova sulla rete eD2K e Kad vera, che il laboratorio non raggiunge, e le correzioni
-che richiederà. Poi i buchi elencati nei limiti noti e i client desktop.
+che richiederà. Poi i buchi elencati nei limiti noti.
 
 ## Sviluppo
 
@@ -1106,7 +1197,8 @@ go test ./...
 go build -o kmule ./cmd/kmule && ./kmule -data ./data/dev -listen 127.0.0.1:4711
 ```
 
-Solo libreria standard, nessun modulo esterno. `cmd/ed2k-testserver` è un server
+Solo libreria standard, nessun modulo esterno; il client desktop è un modulo a parte
+in `desktop/`, quindi le sue librerie non arrivano mai al server. `cmd/ed2k-testserver` è un server
 eD2K minimo per le prove di laboratorio, e `cmd/kmule-loadtest` serve l'interfaccia
 sopra migliaia di download finti per misurarla. Con `KMULE_DEBUG=1` viene
 registrato ogni pacchetto scambiato con gli altri client.

@@ -119,6 +119,7 @@ function authView(setup) {
     else await api("POST", "login", Object.assign({ password: pass.value }, more));
     state.about = null; state.view = "app"; render(); refresh();
   });
+  setTimeout(() => { if (document.activeElement === document.body) (setup ? code : pass).focus(); });
   return h("div", { class: "center" }, h("form", { class: "auth", onsubmit: submit },
     h("div", { class: "brand" }, h("img", { src: "icon.svg", alt: "" }), "KMule"),
     desk ? desk.authHead() : null,
@@ -869,7 +870,7 @@ const VIEWS = {
     // Ties both ways: KMule is set in each program as indexer and download
     // client, and the program is kept here. The keys leave the page.
     const arrLink = guard(async () => {
-      const own = val("set-arr-own", location.origin);
+      const own = val("set-arr-own", (desk ? desk.origin() : location.origin));
       await arrEach((a) => api("POST", "arr/apps/link", Object.assign({ own }, a)));
       delete state.draft["set-arr-apps"]; state.data.settings = null; refresh();
     });
@@ -918,7 +919,7 @@ const VIEWS = {
         h("div", { class: "form2" }, f("arr-wait", t("arr_search_seconds"), "number", arr.search_seconds, { min: 0, max: 60 }), f("arr-stall", t("arr_stalled"), "number", arr.stalled_hours, { min: -1 })),
         h("div", { class: "form2" }, f("arr-days", t("arr_share_days"), "number", arr.share_days, { min: 0, max: 3650 }), f("arr-dir", t("arr_dir"), "text", arr.dir, { spellcheck: "false" })),
         f("arr-discard", t("arr_discard"), "number", arr.discard_hours || 0, { min: 0 }),
-        f("arr-own", t("arr_own"), "text", location.origin, { spellcheck: "false" }),
+        f("arr-own", t("arr_own"), "text", desk ? desk.origin() : location.origin, { spellcheck: "false" }),
         f("arr-apps", t("arr_apps"), "textarea", (arr.apps || []).map((a) => a.url).join("\n"), { rows: 5, spellcheck: "false", autocomplete: "off", placeholder: "http://sonarr:8989 …" }),
         h("div", { class: "row" }, h("span", { class: "hint grow" }, t("arr_apps_hint")), h("button", { class: "btn small", onclick: arrTest }, t("arr_apps_test")), h("button", { class: "btn small", disabled: !(arr.enabled && arr.key), onclick: arrLink }, t("arr_link"))),
         (state.arrTest || []).map((r) => h("div", { class: "why " + (r.ok ? "good" : "stop") }, r.text)),

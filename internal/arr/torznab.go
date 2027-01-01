@@ -86,7 +86,7 @@ func words(q string) []string {
 }
 
 // searchWords leaves out articles and the like: on the real network a
-// search for "the simpsons" misses files that "simpsons" finds.
+// search for "the" and a title misses files that the title alone finds.
 func searchWords(all []string) []string {
 	var out []string
 	for _, w := range all {

@@ -254,7 +254,7 @@ func TestMedia(t *testing.T) {
 	if code != 200 || !strings.HasPrefix(link, "http://127.0.0.1:") {
 		t.Fatal(code, out)
 	}
-	req, _ := http.NewRequest("GET", link, nil)
+	req, _ := http.NewRequest("GET", link+"?r=2-1700000000", nil) // the page adds a number when it opens the player again
 	req.Header.Set("Range", "bytes=100-119")
 	r, err := http.DefaultClient.Do(req)
 	if err != nil {

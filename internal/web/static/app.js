@@ -374,7 +374,7 @@ const VIEWS = {
       card(t("server"), srv.connected ? (srv.high_id ? t("high_id") : t("low_id")) : t("offline"),
         srv.connected ? (srv.name || srv.address) + " · " + t("users", srv.users) : (srv.trying ? t("connecting_to", srv.trying) : "")),
       card("Kad", !ov.kad.running ? t("kad_off") : !ov.kad.verified ? t("kad_connecting") : ov.kad.firewalled ? t(ov.kad.udp_open ? "kad_direct" : ov.kad.buddy ? "kad_buddy" : "kad_firewalled") : t("kad_open"),
-        ov.kad.running ? t("kad_contacts", ov.kad.verified) + " · " + t("kad_indexed", ov.kad.indexed) : ""),
+        ov.kad.running ? t("kad_contacts", ov.kad.verified) + " · " + t("kad_indexed", ov.kad.indexed) + (ov.kad.udp && ov.kad.udp !== "unknown" ? " · " + t("kad_udp_" + ov.kad.udp) : "") : ""),
       card(t("download"), rate(ov.download_speed), t("files_n", ov.downloads)),
       card(t("upload"), rate(ov.upload_speed), t("total_uploaded", bytes(ov.uploaded))),
       card(t("upload_slots"), ov.upload_active + " / " + ov.upload_slots, t("in_queue", ov.upload_queue)),

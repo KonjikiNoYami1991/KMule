@@ -110,6 +110,10 @@ type Status struct {
 	Firewalled bool   `json:"firewalled"`
 	Buddy      string `json:"buddy"`    // the node that relays callbacks to us while we are firewalled
 	UDPOpen    bool   `json:"udp_open"` // firewalled, but clients can call back over UDP
+	// UDP is what the UDP firewall test says about the Kad port: "open"
+	// when a node that did not know us reached it, "unconfirmed" when a
+	// test ended without such an answer, "unknown" before the first test.
+	UDP        string `json:"udp"`
 	ExternalIP string `json:"external_ip"`
 	Indexed    int    `json:"indexed"`
 }
@@ -200,7 +204,13 @@ func (n *Node) debugf(format string, args ...any) {
 func (n *Node) Status() Status {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	s := Status{Running: true, Firewalled: !n.fwOpen, UDPOpen: !n.fwOpen && n.udpOpen, Indexed: n.index.size()}
+	s := Status{Running: true, Firewalled: !n.fwOpen, UDPOpen: !n.fwOpen && n.udpOpen, Indexed: n.index.size(), UDP: "unknown"}
+	switch {
+	case n.udpOpen:
+		s.UDP = "open"
+	case !n.udpRound.IsZero() && time.Since(n.udpRound) > udpTestWait:
+		s.UDP = "unconfirmed"
+	}
 	if n.buddyIP != nil {
 		s.Buddy = n.buddyIP.String()
 	}
@@ -499,7 +509,9 @@ func (n *Node) maintain() {
 			n.udpOpen = false
 			n.logf("Kad: the UDP port is no longer reachable")
 		}
-		testUDP := !checkFW && !n.fwOpen && verified >= 1 && !n.fwAsked.IsZero() &&
+		// The test also runs with an open TCP port: Kad itself lives on UDP,
+		// and a closed UDP port is worth knowing about.
+		testUDP := !checkFW && verified >= 1 && !n.fwAsked.IsZero() &&
 			time.Since(n.fwAsked) > udpTestAfter && time.Since(n.udpRound) > every
 		if testUDP {
 			n.udpRound, n.udpGot = time.Now(), false
@@ -508,9 +520,6 @@ func (n *Node) maintain() {
 					delete(n.udpAsked, ip)
 				}
 			}
-		}
-		if n.fwOpen {
-			n.udpOpen = false
 		}
 		findBuddy := !checkFW && !n.fwOpen && !n.udpOpen && n.buddyIP == nil && verified >= 1 && !n.fwAsked.IsZero() &&
 			time.Since(n.fwAsked) > buddyAfter && time.Since(n.buddyAsk) > buddyEvery &&

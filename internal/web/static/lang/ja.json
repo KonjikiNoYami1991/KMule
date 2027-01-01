@@ -34,7 +34,7 @@
  "slots_hint": "自動: アップロード制限をスロットあたりの速度で割った数で、2〜100 スロット。制限なしの場合は 20 以上。クライアントが遅く、開いているスロットが制限に届かない場合は追加で開きます。1 つのアドレスが使えるのは 2 スロットまでです。", "limit": "アップロード上限 KB/s（0 = なし）",
  "s_folders": "フォルダー", "temp_dir": "一時フォルダー", "incoming_dir": "完了ファイルのフォルダー", "s_servers": "サーバー", "server_met": "独自のサーバーリスト（server.met ファイルのアドレス、1 行に 1 つ）、任意", "srvlists": "サーバーリスト", "srvlist_curated": "管理者が確認済み", "srvlist_wide": "複数の情報源から収集、個別の確認なし", "srvlists_hint": "サーバーは利用者の検索内容と共有ファイルの名前を見ることができます。KMule は他のサーバーやクライアントが勧めるサーバーを追加しません。リストを取得できない間は、KMule に同梱の eMule Security リストの写しを使います。",
  "servers_extra": "独自のサーバー（1 行に ホスト:ポート を 1 つ、最初に試行）", "allow_lan": "ローカルネットワーク上のソースを許可",
- "kad_off": "オフ", "kad_connecting": "接続中", "kad_open": "オープン", "kad_firewalled": "ファイアウォール内", "kad_buddy": "ファイアウォール内、バディ経由で接続可能", "kad_direct": "ファイアウォール内、UDP 経由で接続可能", "kad_contacts": "コンタクト: {0}", "kad_indexed": "ネットワーク用に {0} 件を保持",
+ "kad_off": "オフ", "kad_connecting": "接続中", "kad_udp_open": "UDP ポート確認済み", "kad_udp_unconfirmed": "UDP ポート未確認", "kad_open": "オープン", "kad_firewalled": "ファイアウォール内", "kad_buddy": "ファイアウォール内、バディ経由で接続可能", "kad_direct": "ファイアウォール内、UDP 経由で接続可能", "kad_contacts": "コンタクト: {0}", "kad_indexed": "ネットワーク用に {0} 件を保持",
  "queue_rank": "順位", "network": "ネットワーク", "kad_enabled": "Kad を使う", "udp_port": "Kad 用 UDP ポート", "nodes_dat": "Kad ノードリストのアドレス（nodes.dat）", "kad_nodes": "独自の Kad ノード（1 行に ホスト:ポート を 1 つ）",
  "obfuscation": "プロトコル難読化", "obf_on": "オン: 相手が対応していれば難読化する", "obf_required": "必須: 平文の接続を拒否する", "obf_off": "オフ",
  "obf_hint": "難読化した接続しか受け付けないクライアントは多くあります。「必須」はより隠せますが、対応していないソースを失います。",

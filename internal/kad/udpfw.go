@@ -9,6 +9,9 @@ import (
 	"kmule/internal/ed2k"
 )
 
+// The UDP firewall test tells whether the Kad port is reachable from
+// outside. It matters most to a node whose TCP port is closed.
+//
 // A node whose TCP port is closed can still be reached if its UDP port is
 // open: a client sends it one UDP packet, the direct callback, and the
 // node connects back. No buddy is needed. To publish itself that way the
@@ -100,7 +103,7 @@ func (n *Node) onFirewallUDP(addr *net.UDPAddr, r *ed2k.Reader) {
 		return
 	}
 	if !n.udpOpen {
-		n.logf("Kad: the UDP port is reachable, clients can call back directly")
+		n.logf("Kad: the UDP port is reachable from outside")
 	}
 	n.udpOpen, n.udpGot = true, true
 }

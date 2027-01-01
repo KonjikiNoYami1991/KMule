@@ -119,7 +119,7 @@
  "allow_lan": "Allow sources on the local network",
  "kad_off": "off",
  "kad_connecting": "connecting",
- "kad_open": "open",
+ "kad_udp_open": "UDP port confirmed", "kad_udp_unconfirmed": "UDP port not confirmed", "kad_open": "open",
  "kad_firewalled": "firewalled",
  "kad_buddy": "firewalled, reachable through a buddy", "kad_direct": "firewalled, reachable over UDP",
  "kad_contacts": "contacts: {0}",

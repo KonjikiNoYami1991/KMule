@@ -119,7 +119,7 @@
  "allow_lan": "Consenti fonti nella rete locale",
  "kad_off": "spento",
  "kad_connecting": "in collegamento",
- "kad_open": "aperto",
+ "kad_udp_open": "porta UDP confermata", "kad_udp_unconfirmed": "porta UDP non confermata", "kad_open": "aperto",
  "kad_firewalled": "dietro firewall",
  "kad_buddy": "dietro firewall, raggiungibile tramite buddy", "kad_direct": "dietro firewall, raggiungibile via UDP",
  "kad_contacts": "contatti: {0}",

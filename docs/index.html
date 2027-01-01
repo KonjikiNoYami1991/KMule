@@ -332,7 +332,7 @@ let state = { source: "token", repo: "", dir: "", lang: (navigator.language || "
 const STORE = "kmule-builder-2", REPO = "KonjikiNoYami1991/KMule";
 // The one switch for opening the repository: while it is private the
 // download asks for a token, afterwards it asks for nothing.
-const PRIVATE = true;
+const PRIVATE = false;
 const CHOICES = { os: ["debian", "fedora", "arch", "suse", "alpine"], nas: ["any", "synology", "qnap", "ugreen"], dos: ["windows", "darwin", "linux"], darch: ["amd64", "arm64"] };
 const NAS_DIR = { synology: "/volume1/docker/kmule", qnap: "/share/Container/kmule", ugreen: "/volume1/docker/kmule" };
 const fresh = () => ({ source: "token", repo: "", dir: "", target: "pve", action: "new", opts: {}, mounts: [] });

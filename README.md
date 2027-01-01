@@ -14,6 +14,7 @@ Proxmox LXC · Docker · VM · one static binary · built-in web interface</p>
 <a href="#desktop-client">Desktop client</a> ·
 <a href="#vpn">VPN</a>
 </p>
+<p align="center"><b>➜ <a href="https://konjikinoyami1991.github.io/KMule/">Open the command builder</a></b>: choose where KMule goes, copy one command, paste it.</p>
 
 ![The Transfers page with 400 downloads, three of them selected and the right-click menu open](docs/img/transfers.png)
 
@@ -40,8 +41,8 @@ repository.
 
 **KMule is young: try it before you rely on it.** Everything in the table was
 tested in a lab against aMule 3.2.0, a test eD2K server and two OpenVPN servers.
-On the real network it has run on one Windows machine so far; the
-installation on a real Proxmox host has not been tried. The details are in
+On the real network it has run on one Windows machine so far, and it has been
+installed on one real Proxmox host. The details are in
 [Status](#status).
 
 | Sources of a download | VPN with failover |
@@ -242,38 +243,22 @@ Known limits, which matter on the real network:
 
 ## Installation
 
-**The command builder.** [`docs/index.html`](docs/index.html) is a page that
+**[The command builder](https://konjikinoyami1991.github.io/KMule/)** is a page that
 writes the commands below for you: where KMule goes (Proxmox LXC, Docker with
 notes for Synology, QNAP and UGREEN, a Linux VM, server or Raspberry Pi, the
 desktop client), installation, update or removal, the options, and the folders
 and drives to use. Its commands download the repository by themselves (the one-command form
-below); a tick switches to a clone that is on the machine already. Open the file
-in a browser: it works from your disk, sends nothing anywhere and is not
-published.
+below); a tick switches to a clone that is on the machine already. The page sends
+your choices to nobody, and it also works offline: open
+[`docs/index.html`](docs/index.html) from your disk.
 
 **Windows (trial build).** `./scripts/build-windows.sh` builds
 `dist/kmule-windows-amd64.zip` on any machine with Go: one `kmule.exe` with the
 web interface inside, which keeps everything in a `data` folder beside it and
 opens the interface at `http://127.0.0.1:4711`. There is no VPN and no kill
 switch on Windows, and the VPN page says so; no service either. The notes in
-the package ([`windows/README.txt`](windows/README.txt)) have the rest. Not yet
-tried in real use on Windows.
+the package ([`windows/README.txt`](windows/README.txt)) have the rest.
 
-<!-- private:start -->
-**One command on a machine without a browser.** While the repository is private
-there is no anonymous link, so the command asks for a GitHub token at a hidden
-prompt, downloads the repository into `/root/kmule` and starts the installer.
-Create a fine-grained token limited to this repository with "Contents:
-read-only". The token is in no command line, not in the shell history and never
-reaches the container. Nothing has to be copied to the machine first. Add
-after the script the same arguments as below (`--mount ...`, or `--update <CTID>` to update):
-
-```bash
-bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
-  ./proxmox/create-kmule-lxc.sh
-```
-<!-- private:end -->
-<!-- public:
 **One command on a machine without a browser.** The command downloads the
 repository into `/root/kmule` and starts the installer; nothing has to be copied
 to the machine first. Add after the script the same arguments as below
@@ -283,7 +268,6 @@ to the machine first. Add after the script the same arguments as below
 bash -c 'set -o pipefail; mkdir -p "$0" && curl -fsSL "https://github.com/$1/archive/refs/heads/main.tar.gz" | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
   ./proxmox/create-kmule-lxc.sh
 ```
--->
 
 **Proxmox LXC** (on the Proxmox host, as root, from the repository's folder):
 
@@ -669,6 +653,15 @@ packet exchanged with other clients.
 The earlier engine trial (aMule 3.2.0 against MyMule 1.4.1) is still available and
 optional: see [trial/README.md](trial/README.md).
 
+## What you share
+
+KMule is a file sharing program: while it downloads a file it also offers the parts it
+has, and it offers every file in the shared folders. What you download and share, and
+whether you may under the law where you live, is your responsibility.
+
+Most of KMule's code is written by Claude, Anthropic's AI model, under the direction of
+the maintainer.
+
 ## Licence
 
 GNU General Public License, version 2 or later: see [LICENSE](LICENSE). KMule's
@@ -698,6 +691,7 @@ Proxmox LXC · Docker · VM · un solo eseguibile statico · interfaccia web int
 <a href="#client-desktop">Client desktop</a> ·
 <a href="#vpn-1">VPN</a>
 </p>
+<p align="center"><b>➜ <a href="https://konjikinoyami1991.github.io/KMule/">Apri il costruttore di comandi</a></b>: scegli dove va KMule, copia un comando, incollalo.</p>
 
 KMule ha un motore proprio: non è uno strato sopra aMule. Il riferimento per le
 funzioni è eMule classico e la mod MorphXT, aggiornati a quello che fanno le
@@ -722,7 +716,7 @@ sotto, direttamente da questo repository.
 **KMule è giovane: provalo prima di farci affidamento.** Tutto ciò che è in
 tabella è stato provato in laboratorio con aMule 3.2.0, un server eD2K di prova e
 due server OpenVPN. Sulla rete vera per ora ha girato su una sola macchina
-Windows; l'installazione su un host Proxmox vero non è stata provata. I dettagli
+Windows, ed è stato installato su un host Proxmox vero. I dettagli
 sono in [Stato](#stato).
 
 Le schermate sono all'inizio della pagina, nella parte in inglese; vengono dal
@@ -917,39 +911,22 @@ Limiti noti, che sulla rete vera contano:
 
 ## Installazione
 
-**Il costruttore di comandi.** [`docs/index.html`](docs/index.html) è una pagina
+**[Il costruttore di comandi](https://konjikinoyami1991.github.io/KMule/)** è una pagina
 che scrive per te i comandi qui sotto: dove va KMule (Proxmox LXC, Docker con le
 note per Synology, QNAP e UGREEN, una VM, un server o un Raspberry Pi con Linux,
 il client desktop), installazione, aggiornamento o rimozione, le opzioni, le
 cartelle e i dischi da usare. I suoi comandi scaricano il repository da soli (la forma a un solo
 comando qui sotto); una spunta passa a un clone già presente sulla macchina.
-Apri il file in un browser: funziona dal tuo disco, non manda nulla da nessuna
-parte e non è pubblicata.
+La pagina non manda le tue scelte a nessuno e funziona anche senza rete: apri
+[`docs/index.html`](docs/index.html) dal tuo disco.
 
 **Windows (versione di prova).** `./scripts/build-windows.sh` costruisce
 `dist/kmule-windows-amd64.zip` su qualsiasi macchina con Go: un solo `kmule.exe`
 con l'interfaccia web dentro, che tiene tutto in una cartella `data` accanto a
 sé e apre l'interfaccia su `http://127.0.0.1:4711`. Su Windows non ci sono VPN
 né kill switch, e la pagina VPN lo dice; nemmeno il servizio. Il resto è nelle
-note del pacchetto ([`windows/LEGGIMI.txt`](windows/LEGGIMI.txt)). Non ancora
-provata nell'uso reale su Windows.
+note del pacchetto ([`windows/LEGGIMI.txt`](windows/LEGGIMI.txt)).
 
-<!-- private:start -->
-**Un solo comando su una macchina senza browser.** Finché il repository è
-privato non esiste un link anonimo, quindi il comando chiede un token GitHub con
-un prompt nascosto, scarica il repository in `/root/kmule` e avvia
-l'installazione. Crea un token fine-grained limitato a questo repository con
-"Contents: read-only". Il token non sta in nessuna riga di comando, non finisce
-nella cronologia della shell e non arriva mai nel container. Non devi copiare
-nulla sulla macchina prima. Aggiungi dopo lo script gli stessi argomenti di sotto (`--mount ...`,
-oppure `--update <CTID>` per aggiornare):
-
-```bash
-bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
-  ./proxmox/create-kmule-lxc.sh
-```
-<!-- private:end -->
-<!-- public:
 **Un solo comando su una macchina senza browser.** Il comando scarica il
 repository in `/root/kmule` e avvia l'installazione; non devi copiare nulla
 sulla macchina prima. Aggiungi dopo lo script gli stessi argomenti di sotto
@@ -959,7 +936,6 @@ sulla macchina prima. Aggiungi dopo lo script gli stessi argomenti di sotto
 bash -c 'set -o pipefail; mkdir -p "$0" && curl -fsSL "https://github.com/$1/archive/refs/heads/main.tar.gz" | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
   ./proxmox/create-kmule-lxc.sh
 ```
--->
 
 **Proxmox LXC** (sull'host Proxmox, come root, dalla cartella del repository):
 
@@ -1361,6 +1337,15 @@ registrato ogni pacchetto scambiato con gli altri client.
 
 La precedente prova dei motori (aMule 3.2.0 contro MyMule 1.4.1) resta
 disponibile e facoltativa: vedi [trial/README.md](trial/README.md).
+
+## Che cosa condividi
+
+KMule è un programma di condivisione: mentre scarica un file offre già le parti che ha,
+e offre tutti i file delle cartelle condivise. Ciò che scarichi e condividi, e se la
+legge del tuo paese lo consente, è una tua responsabilità.
+
+La maggior parte del codice di KMule è scritta da Claude, il modello di intelligenza
+artificiale di Anthropic, sotto la direzione di chi mantiene il progetto.
 
 ## Licenza
 

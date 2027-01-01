@@ -2,7 +2,10 @@
 
 package engine
 
-import "syscall"
+import (
+	"os"
+	"syscall"
+)
 
 // freeSpace returns the bytes available in dir, or -1 if unknown.
 func freeSpace(dir string) int64 {
@@ -12,3 +15,6 @@ func freeSpace(dir string) int64 {
 	}
 	return int64(st.Bavail) * int64(st.Bsize)
 }
+
+// markSparse is for Windows: here a new file is sparse already.
+func markSparse(*os.File) {}

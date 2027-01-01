@@ -347,6 +347,7 @@
  "no_match": "No download matches the filters.",
  "clear_filters": "Clear filters",
  "keys_hint": "Arrows move, Shift extends, Space adds, Ctrl+A all, Enter details, Del removes, right click for the menu",
+ "vpn_unsupported": "No VPN support on this system", "vpn_unsupported_text": "KMule can start VPN tunnels and set a kill switch on Linux only. Here it does neither: its traffic goes over whatever connection the computer has. If you want a VPN, use the VPN's own program and its kill switch.",
  "vpn_events": "History",
  "vpn_noevents": "Nothing happened yet.",
  "dns_server": "DNS server for KMule's own lookups (IP address; empty = the system's, or the VPN's inside a tunnel)",

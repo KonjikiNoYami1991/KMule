@@ -183,7 +183,7 @@ func (e *Engine) firstStartFromEnv() {
 	}
 	if v := os.Getenv("KMULE_SHARE"); v != "" {
 		e.set.Shares = nil
-		for _, one := range strings.Split(v, ":") { // several folders, like PATH
+		for _, one := range strings.Split(v, string(os.PathListSeparator)) { // several folders, like PATH
 			if one != "" {
 				e.set.Shares = append(e.set.Shares, Share{Path: one, Recursive: true})
 			}
@@ -483,12 +483,14 @@ func moveFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
 	out, err := os.OpenFile(dst+".kmule-tmp", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
+		in.Close()
 		return err
 	}
-	if _, err := out.ReadFrom(in); err != nil {
+	_, err = out.ReadFrom(in)
+	in.Close() // Windows does not remove a file that is still open
+	if err != nil {
 		out.Close()
 		os.Remove(dst + ".kmule-tmp")
 		return err

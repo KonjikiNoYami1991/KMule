@@ -20,8 +20,8 @@ import (
 )
 
 func main() {
-	data := flag.String("data", "/var/lib/kmule", "folder for settings and state")
-	listen := flag.String("listen", ":4711", "address of the web interface")
+	data := flag.String("data", defaultData(), "folder for settings and state")
+	listen := flag.String("listen", defaultListen, "address of the web interface")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	vpnHelper := flag.Bool("vpn-helper", false, "run the privileged VPN helper instead of KMule (as root)")
 	vpnUser := flag.String("user", "kmule", "with -vpn-helper: the user KMule runs as")
@@ -62,6 +62,7 @@ func run(data, listen string) error {
 	if code := ui.SetupCode(); code != "" {
 		eng.Logf("first start: open the web interface and enter the setup code %s", code)
 	}
+	openInterface(listen)
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	select {

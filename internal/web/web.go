@@ -165,6 +165,10 @@ func (s *Server) Handler() http.Handler {
 	a("GET /api/vpn", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.VPN()) })
 	a("PUT /api/vpn", s.vpnSettings)
 	a("POST /api/vpn/profiles", func(w http.ResponseWriter, r *http.Request) {
+		if !vpn.Supported {
+			fail(w, 400, noVPN)
+			return
+		}
 		var in struct{ Name, Ovpn, User, Password string }
 		if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in) != nil {
 			fail(w, 400, "bad request")
@@ -654,7 +658,13 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 
 // vpnSettings saves the VPN choices: on or off, the times of the return to
 // the preferred profile, the order of the profiles and which are enabled.
+const noVPN = "VPN tunnels and the kill switch need Linux: on this system KMule does not protect its traffic"
+
 func (s *Server) vpnSettings(w http.ResponseWriter, r *http.Request) {
+	if !vpn.Supported {
+		fail(w, 400, noVPN)
+		return
+	}
 	var in struct {
 		Enabled        bool            `json:"enabled"`
 		KillSwitch     *bool           `json:"kill_switch"` // absent: unchanged

@@ -666,6 +666,7 @@ const VIEWS = {
   vpn() {
     const v = state.data.vpn;
     if (!v) return h("div", { class: "empty" }, "…");
+    if (v.supported === false) return h("div", {}, h("div", { class: "notice warn" }, h("div", {}, h("b", {}, t("vpn_unsupported")), h("span", {}, t("vpn_unsupported_text")))));
     const st = v.status, name = (id) => (v.profiles.find((p) => p.id === id) || {}).name || "—";
     const panel = (title, ...kids) => h("div", { class: "panel" }, h("header", {}, title), h("div", { class: "body" }, kids));
     const order = state.vpnOrder && state.vpnOrder.length === v.profiles.length && state.vpnOrder.every((id) => v.profiles.some((p) => p.id === id)) ? state.vpnOrder : v.profiles.map((p) => p.id);

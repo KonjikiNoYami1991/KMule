@@ -3,3 +3,4 @@ data/
 links.txt
 /kmule
 docker/*/mounts.yaml
+dist/

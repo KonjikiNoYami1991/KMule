@@ -16,6 +16,7 @@ import (
 type VPNView struct {
 	vpn.Settings
 	Status      vpn.Status `json:"status"`
+	Supported   bool       `json:"supported"` // false: this system has no tunnels and no kill switch
 	HelperAlive bool       `json:"helper_alive"`
 	Allowed     bool       `json:"allowed"` // KMule may use the network right now
 }
@@ -23,7 +24,7 @@ type VPNView struct {
 // VPN returns settings and state. Passwords never leave the server.
 func (e *Engine) VPN() VPNView {
 	st := e.vpn.Status()
-	return VPNView{Settings: e.vpn.Load(), Status: st, HelperAlive: st.Fresh(), Allowed: e.online()}
+	return VPNView{Settings: e.vpn.Load(), Status: st, Supported: vpn.Supported, HelperAlive: st.Fresh(), Allowed: e.online()}
 }
 
 func (e *Engine) VPNStore() *vpn.Store { return e.vpn }

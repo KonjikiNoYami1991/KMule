@@ -1,0 +1,42 @@
+﻿KMule per Windows - versione di prova
+=====================================
+
+Questa è una prima versione per provare KMule su Windows. È stata compilata
+su Linux e non è ancora passata da un uso reale su Windows.
+
+Avvio
+-----
+1. Scompatta la cartella dove vuoi, per esempio C:\KMule.
+2. Doppio clic su kmule.exe. Si apre una finestra di console con il registro
+   di KMule, e l'interfaccia web si apre nel browser su http://127.0.0.1:4711
+3. Al primo avvio la console mostra un codice di configurazione: la pagina lo
+   chiede e ti fa scegliere la password.
+4. Windows chiede se kmule.exe può accettare connessioni: consenti, altrimenti
+   gli altri client non ti raggiungono e ottieni un ID basso.
+
+Il programma non è firmato, quindi SmartScreen può avvisarti la prima volta:
+"Ulteriori informazioni", poi "Esegui comunque".
+
+Per fermare KMule premi Ctrl+C nella finestra di console, oppure chiudila.
+
+Dove sta tutto
+--------------
+Tutto è nella cartella "data" accanto a kmule.exe: impostazioni, file in
+download (data\temp) e file completati (data\incoming). Puoi scegliere altre
+cartelle in Impostazioni. Per rimuovere KMule, cancella la cartella.
+
+Porte: TCP 4662 e UDP 4672. Inoltrale sul router per avere un ID alto.
+
+Opzioni: kmule.exe -data D:\kmule-data -listen :4711
+(-listen :4711 permette agli altri computer della rete di aprire l'interfaccia.)
+Imposta KMULE_NO_BROWSER=1 per non far aprire il browser.
+
+Cosa cambia rispetto a Linux
+----------------------------
+- Niente VPN e NIENTE KILL SWITCH. KMule avvia tunnel e blocca il traffico
+  solo su Linux. Qui il suo traffico usa la connessione che il computer ha.
+  Se vuoi una VPN, usa il programma della VPN e il suo kill switch.
+- Non si installa come servizio e non parte con Windows.
+- Gli script di installazione e il costruttore di comandi sono per i server
+  Linux.
+- I file in "data" sono protetti solo dal tuo account Windows.

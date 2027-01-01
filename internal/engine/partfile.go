@@ -79,6 +79,7 @@ func openDownload(tempDir string, d *Download) error {
 	if err != nil {
 		return err
 	}
+	markSparse(f)
 	if err := f.Truncate(d.Size); err != nil {
 		f.Close()
 		return err

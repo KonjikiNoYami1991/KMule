@@ -113,6 +113,7 @@
  "s_queue_full": "キュー満杯", "s_no_needed_parts": "必要なパーツなし", "s_low_id_sources": "Low ID のソース", "s_unreachable": "到達不可",
  "list_sum": "{1} 件中 {0} 件を表示 · {2}", "no_match": "フィルターに合うダウンロードはありません。", "clear_filters": "フィルターを解除",
  "keys_hint": "矢印で移動、Shift で範囲、Space で追加、Ctrl+A で全選択、Enter で詳細、Del で削除、右クリックでメニュー",
+ "vpn_unsupported": "このシステムでは VPN に対応していません", "vpn_unsupported_text": "KMule が VPN トンネルを開始しキルスイッチを設定できるのは Linux だけです。ここではどちらも行われず、通信はこのコンピューターの接続をそのまま使います。VPN が必要な場合は、VPN 提供元のプログラムとそのキルスイッチを使ってください。",
  "vpn_events": "履歴", "vpn_noevents": "まだ何も起きていません。",
  "dns_server": "KMule 自身の名前解決に使う DNS サーバー（IP アドレス。空欄 = システムのもの、トンネル内では VPN のもの）",
  "dns_hint": "Pi-hole や AdGuard Home を使うなら、そのアドレスを入力します。VPN が有効なとき、ローカルネットワークのリゾルバーにはトンネルの外から到達します。そこへ行くのは DNS の問い合わせだけです。",

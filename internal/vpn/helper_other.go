@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// Supported says whether this system can run tunnels and a kill switch.
+const Supported = false
+
 type HelperConfig struct {
 	DataDir     string
 	UID         int

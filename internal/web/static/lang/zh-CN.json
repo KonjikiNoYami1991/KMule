@@ -113,6 +113,7 @@
  "s_queue_full": "队列已满", "s_no_needed_parts": "无所需分块", "s_low_id_sources": "来源为低 ID", "s_unreachable": "无法连接",
  "list_sum": "显示 {0} / {1} · {2}", "no_match": "没有符合筛选条件的下载。", "clear_filters": "清除筛选",
  "keys_hint": "方向键移动，Shift 扩展，空格添加，Ctrl+A 全选，Enter 详情，Del 删除，右键打开菜单",
+ "vpn_unsupported": "此系统不支持 VPN", "vpn_unsupported_text": "KMule 只能在 Linux 上启动 VPN 隧道并设置 kill switch。在这里两者都不会生效：它的流量走的是这台电脑现有的连接。如需 VPN，请使用 VPN 自带的程序及其 kill switch。",
  "vpn_events": "历史", "vpn_noevents": "暂无事件。",
  "dns_server": "KMule 自身查询使用的 DNS 服务器（IP 地址；留空 = 系统的，或隧道内 VPN 的）",
  "dns_hint": "使用 Pi-hole 或 AdGuard Home 时请填写其地址。VPN 启用时，局域网内的解析器在隧道外访问：只有 DNS 查询会发往那里。",

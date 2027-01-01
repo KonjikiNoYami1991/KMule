@@ -347,6 +347,7 @@
  "no_match": "Nessun download corrisponde ai filtri.",
  "clear_filters": "Togli i filtri",
  "keys_hint": "Frecce per muoversi, Maiusc estende, Spazio aggiunge, Ctrl+A tutti, Invio dettagli, Canc rimuove, tasto destro per il menu",
+ "vpn_unsupported": "Nessun supporto VPN su questo sistema", "vpn_unsupported_text": "KMule sa avviare tunnel VPN e impostare un kill switch solo su Linux. Qui non fa né l'uno né l'altro: il suo traffico passa sulla connessione che il computer ha. Se vuoi una VPN, usa il programma della VPN e il suo kill switch.",
  "vpn_events": "Cronologia",
  "vpn_noevents": "Ancora nessun evento.",
  "dns_server": "Server DNS per le ricerche di KMule (indirizzo IP; vuoto = quello di sistema, o quello della VPN dentro un tunnel)",

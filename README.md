@@ -241,6 +241,14 @@ below); a tick switches to a clone that is on the machine already. Open the file
 in a browser: it works from your disk, sends nothing anywhere and is not
 published.
 
+**Windows (trial build).** `./scripts/build-windows.sh` builds
+`dist/kmule-windows-amd64.zip` on any machine with Go: one `kmule.exe` with the
+web interface inside, which keeps everything in a `data` folder beside it and
+opens the interface at `http://127.0.0.1:4711`. There is no VPN and no kill
+switch on Windows, and the VPN page says so; no service either. The notes in
+the package ([`windows/README.txt`](windows/README.txt)) have the rest. Not yet
+tried in real use on Windows.
+
 **One command on a machine without a browser.** While the repository is private
 there is no anonymous link, so the command asks for a GitHub token at a hidden
 prompt, downloads the repository into `/root/kmule` and starts the installer.
@@ -748,6 +756,14 @@ da usare. I suoi comandi scaricano il repository da soli (la forma a un solo
 comando qui sotto); una spunta passa a un clone già presente sulla macchina.
 Apri il file in un browser: funziona dal tuo disco, non manda nulla da nessuna
 parte e non è pubblicata.
+
+**Windows (versione di prova).** `./scripts/build-windows.sh` costruisce
+`dist/kmule-windows-amd64.zip` su qualsiasi macchina con Go: un solo `kmule.exe`
+con l'interfaccia web dentro, che tiene tutto in una cartella `data` accanto a
+sé e apre l'interfaccia su `http://127.0.0.1:4711`. Su Windows non ci sono VPN
+né kill switch, e la pagina VPN lo dice; nemmeno il servizio. Il resto è nelle
+note del pacchetto ([`windows/LEGGIMI.txt`](windows/LEGGIMI.txt)). Non ancora
+provata nell'uso reale su Windows.
 
 **Un solo comando su una macchina senza browser.** Finché il repository è
 privato non esiste un link anonimo, quindi il comando chiede un token GitHub con

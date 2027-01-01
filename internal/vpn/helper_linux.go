@@ -16,6 +16,9 @@ import (
 	"time"
 )
 
+// Supported says whether this system can run tunnels and a kill switch.
+const Supported = true
+
 const (
 	mainDev  = "tunkm0"
 	probeDev = "tunkm1"

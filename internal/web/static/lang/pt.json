@@ -113,6 +113,7 @@
  "s_queue_full": "Filas cheias", "s_no_needed_parts": "Sem partes úteis", "s_low_id_sources": "Fontes com ID baixo", "s_unreachable": "Inacessíveis",
  "list_sum": "{0} de {1} mostrados · {2}", "no_match": "Nenhum download corresponde aos filtros.", "clear_filters": "Limpar filtros",
  "keys_hint": "Setas para mover, Shift estende, Espaço adiciona, Ctrl+A todos, Enter detalhes, Del remove, clique direito para o menu",
+ "vpn_unsupported": "Sem suporte a VPN neste sistema", "vpn_unsupported_text": "O KMule só consegue iniciar túneis VPN e definir um kill switch em Linux. Aqui não faz nenhuma das duas coisas: o seu tráfego passa pela ligação que o computador tiver. Se quiser uma VPN, use o programa da VPN e o respetivo kill switch.",
  "vpn_events": "Histórico", "vpn_noevents": "Ainda não aconteceu nada.",
  "dns_server": "Servidor DNS para as consultas do KMule (endereço IP; vazio = o do sistema, ou o da VPN dentro de um túnel)",
  "dns_hint": "Para Pi-hole ou AdGuard Home, introduza o endereço dele. Com a VPN ativa, um resolvedor na rede local é alcançado fora do túnel: só as perguntas DNS vão para lá.",

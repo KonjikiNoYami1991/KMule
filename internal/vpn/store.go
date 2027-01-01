@@ -109,6 +109,11 @@ func (s *Store) load() Settings {
 		json.Unmarshal(b, &set)
 	}
 	defaults(&set)
+	if !Supported {
+		// No helper exists here: a setting left in the file must not block
+		// the network, nor look like protection.
+		set.Enabled = false
+	}
 	return set
 }
 

@@ -211,6 +211,15 @@ const T = {
     n_chown: "A host folder KMule must write to has to belong to the container's user; the script tells you the exact chown.", n_docker_own: "The folders must belong to the user id above. The file mounts.yaml stays on your machine and is not committed.",
     n_docker_first: "The shared folders are read from the file at the first start only; afterwards use the Sharing page.", n_docker_drive: "The drive is mounted on the Docker host first, then given to the container.",
     n_pull: "git pull fetches the current version first.",
+    a_network: "Change the address", a_network_d: "For a container that exists. The network card keeps its MAC address; the container is restarted.",
+    o_net: "Address of the container", net_dhcp: "From the router (DHCP)", net_static: "Fixed (static)", h_net_dhcp: "The address can change: reserve it on the router, or choose a fixed one here.",
+    o_ip: "Address with prefix", h_ip: "/24 is the usual 255.255.255.0.", o_gw: "Gateway (the router)", o_dns: "DNS server", h_dns: "Empty: the same as the Proxmox host.", o_vlan: "VLAN tag", h_vlan: "Empty: none.", h_vlan_net: "Empty: as it is now. 0 takes the tag away.",
+    c_lan: "DNS and VLAN", c_lan_d: "only if your network uses them",
+    e_ip: "Write the address with its prefix, as 192.168.1.50/24.", e_prefix: "The prefix after the / goes from 8 to 30.", e_gw: "Write the gateway, the address of the router.", e_gw_net: "The gateway is not in the network of the address.", e_gw_same: "The address and the gateway are the same.",
+    e_ip_edge: "That is the network or broadcast address, not the address of a machine.", e_dns: "The DNS server is an IPv4 address (several: separated by a space).", e_vlan: "The VLAN tag is a number from 1 to 4094.",
+    n_net_static: "The script checks the address again before creating anything, and warns if something already answers at it. Forward the two ports on the router to {0}.",
+    n_net_ipv6: "Only IPv4 is set here. IPv6 and further network cards are set in the Proxmox page, under the container's Network.",
+    n_static_vm: "The address of a VM or of a real machine belongs to its system (netplan, NetworkManager, /etc/network/interfaces), or to a reservation on the router: KMule's installer does not touch it.",
     hint_public: "The command downloads the repository by itself: nothing has to be copied to the machine first, and nothing is asked.", src_git_pub_d: "A git clone: nothing is downloaded.",
     a_remove: "Remove", a_remove_d: "Stops KMule and removes the program. Downloads and shared folders are never deleted, and the settings stay unless you tick the box.",
     o_purge: "Remove the settings too", o_purge_d: "Password, settings and the list of downloads in progress. Completed files and shared folders stay.",
@@ -278,6 +287,15 @@ const T = {
     n_chown: "Una cartella dell'host in cui KMule deve scrivere deve appartenere all'utente del container; lo script ti dice il chown esatto.", n_docker_own: "Le cartelle devono appartenere all'id utente indicato sopra. Il file mounts.yaml resta sulla tua macchina e non viene committato.",
     n_docker_first: "Le cartelle condivise vengono lette dal file solo al primo avvio; dopo usa la pagina Condivisione.", n_docker_drive: "Il disco viene prima montato sull'host Docker, poi dato al container.",
     n_pull: "git pull scarica prima la versione corrente.",
+    a_network: "Cambia l'indirizzo", a_network_d: "Per un container che esiste. La scheda di rete mantiene il suo indirizzo MAC; il container viene riavviato.",
+    o_net: "Indirizzo del container", net_dhcp: "Dal router (DHCP)", net_static: "Fisso (statico)", h_net_dhcp: "L'indirizzo può cambiare: riservalo sul router, oppure scegline uno fisso qui.",
+    o_ip: "Indirizzo con prefisso", h_ip: "/24 è il solito 255.255.255.0.", o_gw: "Gateway (il router)", o_dns: "Server DNS", h_dns: "Vuoto: lo stesso dell'host Proxmox.", o_vlan: "Tag VLAN", h_vlan: "Vuoto: nessuno.", h_vlan_net: "Vuoto: com'è adesso. 0 toglie il tag.",
+    c_lan: "DNS e VLAN", c_lan_d: "solo se la tua rete li usa",
+    e_ip: "Scrivi l'indirizzo con il prefisso, come 192.168.1.50/24.", e_prefix: "Il prefisso dopo la / va da 8 a 30.", e_gw: "Scrivi il gateway, cioè l'indirizzo del router.", e_gw_net: "Il gateway non è nella rete dell'indirizzo.", e_gw_same: "L'indirizzo e il gateway sono uguali.",
+    e_ip_edge: "Quello è l'indirizzo di rete o di broadcast, non quello di una macchina.", e_dns: "Il server DNS è un indirizzo IPv4 (più di uno: separati da uno spazio).", e_vlan: "Il tag VLAN è un numero da 1 a 4094.",
+    n_net_static: "Lo script ricontrolla l'indirizzo prima di creare qualcosa, e avvisa se a quell'indirizzo risponde già qualcuno. Inoltra le due porte sul router verso {0}.",
+    n_net_ipv6: "Qui si imposta solo IPv4. IPv6 e altre schede di rete si impostano nella pagina di Proxmox, nella Rete del container.",
+    n_static_vm: "L'indirizzo di una VM o di una macchina vera appartiene al suo sistema (netplan, NetworkManager, /etc/network/interfaces), oppure a una prenotazione sul router: l'installatore di KMule non lo tocca.",
     hint_public: "Il comando scarica il repository da solo: non devi copiare nulla sulla macchina prima, e non viene chiesto nulla.", src_git_pub_d: "Un clone git: non viene scaricato nulla.",
     a_remove: "Rimuovi", a_remove_d: "Ferma KMule e toglie il programma. Download e cartelle condivise non vengono mai cancellati, e le impostazioni restano se non spunti la casella.",
     o_purge: "Togli anche le impostazioni", o_purge_d: "Password, impostazioni ed elenco dei download in corso. I file completati e le cartelle condivise restano.",
@@ -324,7 +342,7 @@ const OPTIONS = {
   server: [["listen", "o_listen", ":4711"], ["tcp", "o_tcp", "4662"], ["udp", "o_udp", "4672"]],
   desktop: [],
 };
-const NUMERIC = ["ctid", "disk", "memory", "cores", "uid", "gid", "tcp", "udp"];
+const NUMERIC = ["ctid", "disk", "memory", "cores", "uid", "gid", "tcp", "udp", "vlan"];
 // On GitHub Pages the address says whose repository this is.
 const pagesRepo = (() => { const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname); const name = location.pathname.split("/")[1]; return m && name ? m[1] + "/" + name : ""; })();
 let state = { source: "token", repo: "", dir: "", lang: (navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en", target: "pve", action: "new", opts: {}, mounts: [] };
@@ -333,7 +351,7 @@ const STORE = "kmule-builder-2", REPO = "KonjikiNoYami1991/KMule";
 // The one switch for opening the repository: while it is private the
 // download asks for a token, afterwards it asks for nothing.
 const PRIVATE = false;
-const CHOICES = { os: ["debian", "fedora", "arch", "suse", "alpine"], nas: ["any", "synology", "qnap", "ugreen"], dos: ["windows", "darwin", "linux"], darch: ["amd64", "arm64"] };
+const CHOICES = { net: ["dhcp", "static"], os: ["debian", "fedora", "arch", "suse", "alpine"], nas: ["any", "synology", "qnap", "ugreen"], dos: ["windows", "darwin", "linux"], darch: ["amd64", "arm64"] };
 const NAS_DIR = { synology: "/volume1/docker/kmule", qnap: "/share/Container/kmule", ugreen: "/volume1/docker/kmule" };
 const fresh = () => ({ source: "token", repo: "", dir: "", target: "pve", action: "new", opts: {}, mounts: [] });
 // clean takes choices from the browser's store or from a link and keeps only
@@ -342,7 +360,7 @@ function clean(o) {
   const s = fresh(), str = (v) => typeof v === "string" ? v.slice(0, 300) : "";
   if (!o || typeof o !== "object") return s;
   if (TARGETS.includes(o.target)) s.target = o.target;
-  if (["new", "update", "mounts", "remove", "build"].includes(o.action)) s.action = o.action;
+  if (["new", "update", "mounts", "network", "remove", "build"].includes(o.action)) s.action = o.action;
   if (o.source === "git") s.source = "git";
   s.repo = str(o.repo); s.dir = str(o.dir);
   if (o.opts && typeof o.opts === "object") for (const [k, v] of Object.entries(o.opts)) if (/^[a-z]+\.[a-z]+$/.test(k) && str(v)) s.opts[k] = str(v);
@@ -370,7 +388,7 @@ function el(tag, attrs, ...kids) {
 }
 // q quotes a value for the shell when it needs it.
 const q = (s) => /^[A-Za-z0-9_.\/:=@%+-]+$/.test(s) ? s : "'" + String(s).replace(/'/g, "'\\''") + "'";
-const actionsFor = (target) => target === "desktop" ? ["build"] : target === "pve" ? ["new", "update", "mounts", "remove"] : ["new", "update", "remove"];
+const actionsFor = (target) => target === "desktop" ? ["build"] : target === "pve" ? ["new", "update", "mounts", "network", "remove"] : ["new", "update", "remove"];
 const choice = (id) => CHOICES[id].includes(opt(id)) ? opt(id) : CHOICES[id][0];
 const downloads = () => state.source !== "git" && state.action !== "remove";
 const dirNow = () => (state.dir || "").trim() || defDir();
@@ -378,6 +396,33 @@ const defDir = () => (isDocker() && NAS_DIR[choice("nas")]) || (state.target ===
 const isDocker = () => state.target === "docker" || state.target === "dockervpn";
 const composeDir = () => state.target === "dockervpn" ? "docker/kmule-vpn" : "docker/kmule";
 const opt = (id) => String(state.opts[state.target + "." + id] || "").trim();
+// ip4 reads a.b.c.d as a number, or gives null.
+const ip4 = (v) => { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v); if (!m) return null; const p = m.slice(1).map(Number); return p.some((x, i) => x > 255 || (m[i + 1].length > 1 && m[i + 1][0] === "0")) ? null : ((p[0] * 256 + p[1]) * 256 + p[2]) * 256 + p[3]; };
+// network checks the address the way the script does and gives the variables for it.
+function network(errors, notes) {
+  const env = [], fixed = choice("net") === "static", changing = state.action === "network";
+  const vlan = opt("vlan"), dns = opt("dns").split(/[\s,]+/).filter(Boolean);
+  if (vlan && !(/^\d+$/.test(vlan) && +vlan <= 4094 && (+vlan >= 1 || changing))) errors.push(t("e_vlan"));
+  if (dns.some((d) => ip4(d) === null)) errors.push(t("e_dns"));
+  if (fixed) {
+    const [addr, prefix, more] = opt("ip").split("/"), n = ip4(addr || ""), g = ip4(opt("gw"));
+    if (n === null || prefix === undefined || more !== undefined) errors.push(t("e_ip"));
+    else if (!/^\d+$/.test(prefix) || +prefix < 8 || +prefix > 30) errors.push(t("e_prefix"));
+    else {
+      const size = 2 ** (32 - +prefix), edge = (x) => x % size === 0 || x % size === size - 1;
+      if (edge(n)) errors.push(t("e_ip_edge"));
+      if (g === null) errors.push(t("e_gw"));
+      else if (Math.floor(g / size) !== Math.floor(n / size)) errors.push(t("e_gw_net"));
+      else if (g === n) errors.push(t("e_gw_same"));
+      else if (edge(g)) errors.push(t("e_gw"));
+    }
+    env.push("IP=" + q(opt("ip") || "192.168.1.50/24"), "GATEWAY=" + q(opt("gw") || "192.168.1.1"));
+    notes.push(t("n_net_static", (addr || "").trim() || "192.168.1.50"), t("n_net_ipv6"));
+  } else if (changing) env.push("IP=dhcp");
+  if (dns.length) env.push("DNS=" + q(dns.join(" ")));
+  if (vlan) env.push("VLAN=" + q(vlan));
+  return env;
+}
 const driveSpec = (v) => { v = v.trim(); return /^(UUID|LABEL)=/.test(v) ? v : v ? "UUID=" + v : ""; };
 const driveDir = (spec) => "/mnt/kmule/" + spec.replace(/^[A-Z]+=/, "").replace(/[^A-Za-z0-9._-]/g, "_");
 
@@ -420,9 +465,11 @@ function build() {
     const script = "./proxmox/create-kmule-lxc.sh";
     if (state.action === "remove") { lines.push(`${script} --uninstall ${q(ctid || "CTID")}${purge ? " --purge" : ""}`); notes.push(t("n_remove_pve")); }
     else if (state.action === "update") { lines.push("git pull", `${script} --update ${q(ctid || "CTID")}`); notes.push(t("n_pull")); }
+    else if (state.action === "network") { pre = network(errors, notes); lines.push(`${script} --network ${q(ctid || "CTID")}`); }
     else {
       const env = [["CTID", "ctid"], ["STORAGE", "storage"], ["TEMPLATES", "templates"], ["BRIDGE", "bridge"], ["DISK", "disk"], ["MEMORY", "memory"], ["CORES", "cores"]]
         .filter(([, id]) => state.action === "new" && opt(id) && opt(id) !== (OPTIONS.pve.find((o) => o[0] === id) || [])[2]).map(([name, id]) => `${name}=${q(opt(id))}`);
+      if (state.action === "new") env.push(...network(errors, notes));
       pre = env;
       const head = state.action === "new" ? script : `${script} --add-mounts ${q(ctid || "CTID")}`;
       lines.push([head, ...mounts.map((m) => "  --mount " + q(m.src + ":" + m.dst + flags(m)))].join(" \\\n"));
@@ -437,6 +484,7 @@ function build() {
     else if (state.action === "update") { lines.push("git pull", "./install.sh"); notes.push(t("n_pull")); }
     else {
       if (os === "fedora") notes.push(t("n_epel"));
+      notes.push(t("n_static_vm"));
       const env = [];
       const dl = mounts.find((m) => !m.drive && m.role === "downloads"), shares = mounts.filter((m) => !m.drive && m.role === "share").map((m) => m.src);
       if (dl) env.push("KMULE_DOWNLOADS=" + q(dl.src));
@@ -614,9 +662,16 @@ function render() {
   if (state.action === "remove" && !isDocker()) basic.push(purgeBox());
   if (state.action === "remove") { if (state.target === "pve") basic.unshift(optField(["ctid", "o_ctid", ""], t("h_ctid"))); }
   else if (state.target === "desktop") { /* nothing more to choose */ }
-  else if (state.target === "pve" && state.action === "new") {
+  else if (state.target === "pve" && (state.action === "new" || state.action === "network")) {
+    const fixed = choice("net") === "static", changing = state.action === "network";
+    if (changing) basic.push(optField(["ctid", "o_ctid", ""], t("h_ctid")));
+    basic.push(pickOne("net", "o_net", fixed ? "" : t("h_net_dhcp")));
+    if (fixed) basic.push(optField(["ip", "o_ip", "192.168.1.50/24"], t("h_ip")), optField(["gw", "o_gw", "192.168.1.1"]));
+    more.push(group("c_lan", "c_lan_d", [optField(["dns", "o_dns", "192.168.1.1"], t("h_dns")), optField(["vlan", "o_vlan", ""], t(changing ? "h_vlan_net" : "h_vlan"))]));
+    if (changing) { /* the rest of the container stays */ } else {
     basic.push(...SLIDERS.map(slider));
     more.push(group("c_container", "c_container_d", [optField(O.ctid, t("h_ctid_new")), optField(O.storage), optField(O.templates), optField(O.bridge)]));
+    }
   } else if (state.target === "pve") basic.push(optField(["ctid", "o_ctid", ""], t("h_ctid")));
   else if (isDocker()) more.push(group("c_user", "c_user_d", [optField(O.uid, t("n_uid").replace(/<\/?code>/g, "")), optField(O.gid)]));
   else if (state.action === "new") more.push(group("c_net", "c_net_d", [optField(O.listen), optField(O.tcp), optField(O.udp)]));

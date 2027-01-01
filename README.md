@@ -284,11 +284,26 @@ bash -c 'set -o pipefail; mkdir -p "$0" && { U="https://github.com/$1/archive/re
 # remove KMule from a container; the container, its settings and downloads stay
 # (--purge removes the settings too):
 ./proxmox/create-kmule-lxc.sh --uninstall <CTID>
+# a new container with a fixed address instead of DHCP:
+IP=192.168.1.50/24 GATEWAY=192.168.1.1 ./proxmox/create-kmule-lxc.sh
+# give a fixed address to a container that exists (IP=dhcp goes back):
+IP=192.168.1.50/24 GATEWAY=192.168.1.1 ./proxmox/create-kmule-lxc.sh --network <CTID>
 ```
 
 The script creates an unprivileged Debian 13 container, builds KMule inside it and
 starts the `kmule` service. Other settings (`CTID`, `STORAGE`, `BRIDGE`, `DISK`,
 `MEMORY`, `CORES`) are listed at the top of the script.
+
+The container takes its address from DHCP unless you give one: `IP` is the
+address with its prefix, `GATEWAY` the router, and `DNS` (one or more servers,
+separated by a space) and `VLAN` (a tag from 1 to 4094) are there for the
+networks that use them. The values are checked before anything is created (the
+gateway must be in the network of the address, and the script warns and waits
+ten seconds if something already answers at it), and the last lines show the
+address to forward the two ports to. `--network` changes only the address, the
+gateway and, if you name one, the VLAN tag (`VLAN=0` takes it away) of the
+first network card: its MAC address and everything else stay, and the container
+is restarted. Only IPv4 is set this way.
 
 A mount is `SOURCE:DESTINATION[:ro][:downloads|:share]`: the source is a folder
 of the host or a physical drive, the destination is where it appears inside the
@@ -314,7 +329,7 @@ A drive plugged in after the boot is mounted with `mount /mnt/kmule/<name>`,
 then `pct reboot <CTID>`. `DRY_RUN=1` in front of the command prints the steps
 and changes nothing. Creating the container and installing KMule in it
 has been done on a real Proxmox host (x86-64, `local-lvm`, `vmbr0`). Mounts,
-USB drives, `--update` and `--uninstall` have not: the drive script was run on
+USB drives, fixed addresses, `--network`, `--update` and `--uninstall` have not: the drive script was run on
 test images (ext4), those container steps against a stand-in for `pct`.
 
 **Linux: VM, server, Raspberry Pi** (also inside an existing LXC), as root,
@@ -952,11 +967,26 @@ bash -c 'set -o pipefail; mkdir -p "$0" && { U="https://github.com/$1/archive/re
 # togliere KMule da un container; il container, le impostazioni e i download
 # restano (--purge toglie anche le impostazioni):
 ./proxmox/create-kmule-lxc.sh --uninstall <CTID>
+# un container nuovo con un indirizzo fisso al posto del DHCP:
+IP=192.168.1.50/24 GATEWAY=192.168.1.1 ./proxmox/create-kmule-lxc.sh
+# dare un indirizzo fisso a un container che esiste (IP=dhcp torna indietro):
+IP=192.168.1.50/24 GATEWAY=192.168.1.1 ./proxmox/create-kmule-lxc.sh --network <CTID>
 ```
 
 Lo script crea un container Debian 13 non privilegiato, ci compila KMule dentro e
 avvia il servizio `kmule`. Le altre impostazioni (`CTID`, `STORAGE`, `BRIDGE`,
 `DISK`, `MEMORY`, `CORES`) sono elencate in testa allo script.
+
+Il container prende l'indirizzo dal DHCP, se non gliene dai uno: `IP` è
+l'indirizzo con il prefisso, `GATEWAY` il router, e `DNS` (uno o più server,
+separati da uno spazio) e `VLAN` (un tag da 1 a 4094) servono alle reti che li
+usano. I valori vengono controllati prima di creare qualcosa (il gateway deve
+stare nella rete dell'indirizzo, e lo script avvisa e aspetta dieci secondi se a
+quell'indirizzo risponde già qualcuno), e le ultime righe mostrano l'indirizzo
+verso cui inoltrare le due porte. `--network` cambia solo l'indirizzo, il
+gateway e, se ne indichi uno, il tag VLAN (`VLAN=0` lo toglie) della prima
+scheda di rete: il suo indirizzo MAC e tutto il resto restano, e il container
+viene riavviato. In questo modo si imposta solo IPv4.
 
 Un montaggio è `SORGENTE:DESTINAZIONE[:ro][:downloads|:share]`: la sorgente è una
 cartella dell'host o un disco fisico, la destinazione è dove compare dentro il
@@ -982,7 +1012,7 @@ Un disco collegato dopo l'avvio si monta con `mount /mnt/kmule/<nome>`, poi
 `pct reboot <CTID>`. `DRY_RUN=1` davanti al comando stampa i passi e non cambia
 nulla. La creazione del container e l'installazione di KMule al suo interno sono
 state fatte su un vero host Proxmox (x86-64, `local-lvm`, `vmbr0`). Montaggi,
-dischi USB, `--update` e `--uninstall` no: lo script dei dischi è stato eseguito
+dischi USB, indirizzi fissi, `--network`, `--update` e `--uninstall` no: lo script dei dischi è stato eseguito
 su immagini di prova (ext4), quei passi del container contro un sostituto di
 `pct`.
 

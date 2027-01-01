@@ -7,12 +7,17 @@
 #   ./proxmox/create-kmule-lxc.sh --update CTID
 #   ./proxmox/create-kmule-lxc.sh --add-mounts CTID --mount SPEC [--mount SPEC]...
 #   ./proxmox/create-kmule-lxc.sh --uninstall CTID [--purge]
+#   IP=192.168.1.50/24 GATEWAY=192.168.1.1 ./proxmox/create-kmule-lxc.sh --network CTID
 #   ./proxmox/create-kmule-lxc.sh --list-disks
 #
 # --uninstall removes KMule from the container and leaves the container, the
 # settings, the downloads and the mounts as they are; --purge removes the
 # settings too. Nothing here ever destroys a container: "pct destroy" does,
 # and it deletes the downloads kept on the container's own disk with it.
+#
+# --network changes the address of a container that exists: IP=dhcp, or IP
+# and GATEWAY (DNS and VLAN as you wish). The network card keeps its MAC
+# address; the container is restarted. Only IPv4 is set here.
 #
 # docs/index.html in this repository is a page that writes these commands
 # for you: open it in a browser.
@@ -36,7 +41,11 @@
 #   CTID       container id                      (default: next free id)
 #   STORAGE    storage for the root disk         (default local-lvm)
 #   TEMPLATES  storage holding CT templates      (default local)
-#   BRIDGE     network bridge, DHCP is used      (default vmbr0)
+#   BRIDGE     network bridge                    (default vmbr0)
+#   IP         address as 192.168.1.50/24, or dhcp (default dhcp)
+#   GATEWAY    with a fixed address: the router  (192.168.1.1)
+#   DNS        name server for the container     (default: the host's)
+#   VLAN       VLAN tag, 1 to 4094               (default: none; 0 takes one away)
 #   DISK       root disk size in GB              (default 16)
 #   MEMORY     RAM in MB                         (default 1024)
 #   CORES      CPU cores                         (default 2)
@@ -82,10 +91,10 @@ PURGE=
 while [ $# -gt 0 ]; do
   case "$1" in
     --mount) [ -n "${2:-}" ] || die "--mount needs SOURCE:DESTINATION"; MOUNTS+=("$2"); shift 2 ;;
-    --update|--add-mounts|--uninstall) MODE=${1#--}; TARGET=${2:-}; [ -n "$TARGET" ] || die "usage: $0 $1 <CTID>"; shift 2 ;;
+    --update|--add-mounts|--uninstall|--network) MODE=${1#--}; TARGET=${2:-}; [ -n "$TARGET" ] || die "usage: $0 $1 <CTID>"; shift 2 ;;
     --purge) PURGE=--purge; shift ;;
     --list-disks) exec "$REPO/scripts/mount-disk.sh" --list ;;
-    -h|--help) sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
@@ -172,6 +181,88 @@ apply_mounts() {
   run pct reboot "$id"
 }
 
+# ---- the network ----
+# ip4 turns a.b.c.d into a number, or fails when it is not an address.
+ip4() {
+  local a b c d x
+  IFS=. read -r a b c d x <<< "$1"
+  [ -z "${x:-}" ] || return 1
+  for x in "$a" "$b" "$c" "$d"; do
+    case "$x" in ''|*[!0-9]*|0?*|????*) return 1 ;; esac
+    [ "$x" -le 255 ] || return 1
+  done
+  echo $(( (a << 24) + (b << 16) + (c << 8) + d ))
+}
+# check_network reads IP, GATEWAY, DNS and VLAN and sets NET_OPTS (the part
+# of net0 after the bridge) and STATIC_IP. Everything is checked before
+# anything is created or changed.
+check_network() {
+  local addr prefix n g mask one
+  NET_OPTS="ip=dhcp"; STATIC_IP=
+  IP=${IP:-dhcp}
+  NO_TAG=; if [ "${VLAN:-}" = 0 ]; then VLAN=; NO_TAG=1; fi   # 0 = no tag, also to take one away
+  if [ -n "${VLAN:-}" ]; then
+    case "$VLAN" in *[!0-9]*) die "VLAN is a number from 1 to 4094, got: $VLAN" ;; esac
+    [ "$VLAN" -ge 1 ] && [ "$VLAN" -le 4094 ] || die "VLAN is a number from 1 to 4094, got: $VLAN"
+  fi
+  for one in ${DNS:-}; do ip4 "$one" >/dev/null || die "DNS is one IPv4 address, or several separated by spaces; got: $one"; done
+  if [ "$IP" = dhcp ]; then
+    [ -z "${GATEWAY:-}" ] || die "GATEWAY goes with a fixed address: give IP=address/prefix too, or leave GATEWAY out"
+  else
+    case "$IP" in */*) ;; *) die "write the address with its prefix, as 192.168.1.50/24 (24 is the usual 255.255.255.0); got: $IP" ;; esac
+    addr=${IP%/*}; prefix=${IP#*/}
+    n=$(ip4 "$addr") || die "not an IPv4 address: $addr"
+    case "$prefix" in ''|*[!0-9]*) die "the prefix after the / is a number from 8 to 30, got: $prefix" ;; esac
+    [ "$prefix" -ge 8 ] && [ "$prefix" -le 30 ] || die "the prefix after the / is a number from 8 to 30, got: $prefix"
+    [ -n "${GATEWAY:-}" ] || die "a fixed address needs GATEWAY=... (the router), or the container reaches nothing outside its network"
+    g=$(ip4 "$GATEWAY") || die "GATEWAY is not an IPv4 address: $GATEWAY"
+    mask=$(( (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF ))
+    [ $(( n & mask )) -eq $(( g & mask )) ] || die "the gateway $GATEWAY is not in the network of $IP"
+    [ "$n" -ne "$g" ] || die "the address and the gateway are the same: $addr"
+    [ $(( n & ~mask & 0xFFFFFFFF )) -ne 0 ] || die "$addr is the address of the network itself, not of a machine"
+    [ $(( n | mask )) -ne $(( 0xFFFFFFFF )) ] || die "$addr is the broadcast address of that network, not of a machine"
+    { [ $(( g & ~mask & 0xFFFFFFFF )) -ne 0 ] && [ $(( g | mask )) -ne $(( 0xFFFFFFFF )) ]; } || die "$GATEWAY is the network or broadcast address, not a router"
+    NET_OPTS="ip=$IP,gw=$GATEWAY"; STATIC_IP=$addr
+  fi
+  [ -z "${VLAN:-}" ] || NET_OPTS="$NET_OPTS,tag=$VLAN"
+  if [ -n "$STATIC_IP" ]; then NET_SAYS="address $IP, gateway $GATEWAY"; else NET_SAYS="address from DHCP"; fi
+  [ -z "${VLAN:-}" ] || NET_SAYS="$NET_SAYS, VLAN $VLAN"
+}
+# in_use warns when something on the network answers at the address already.
+in_use() {
+  [ -n "$STATIC_IP" ] && [ -z "${VLAN:-}" ] && command -v ping >/dev/null || return 0
+  if ping -c 1 -W 1 "$STATIC_IP" >/dev/null 2>&1; then
+    echo "WARNING: something already answers at $STATIC_IP. Two machines with one address disturb each other:" >&2
+    echo "         if it is not the container you are replacing, stop now (Ctrl+C) and choose another. Going on in 10 seconds." >&2
+    [ -n "${DRY_RUN:-}" ] || sleep "${KMULE_WARN_WAIT:-10}"
+  fi
+}
+
+if [ "$MODE" = network ]; then
+  case "$TARGET" in ''|*[!0-9]*) die "the container is named by its number" ;; esac
+  [ -n "${IP:-}" ] || die "say the new address: IP=192.168.1.50/24 GATEWAY=192.168.1.1 $0 --network $TARGET   (or IP=dhcp)"
+  check_network
+  OLD=$(pct config "$TARGET" | sed -n 's/^net0: *//p') || die "there is no container $TARGET"
+  [ -n "$OLD" ] || die "container $TARGET has no network card net0"
+  case ",$OLD," in *",ip=${IP},"*) ;; *) in_use ;; esac
+  # Everything about the card stays (name, bridge, MAC address, firewall);
+  # only the IPv4 address, its gateway and the VLAN tag are replaced.
+  KEEP=$(printf '%s' "$OLD" | tr ',' '\n' | grep -v -E '^(ip|gw|tag)=' | paste -sd, -)
+  if [ -z "${VLAN:-}" ] && [ -z "$NO_TAG" ]; then
+    T=$(printf '%s' "$OLD" | tr ',' '\n' | sed -n 's/^tag=//p')
+    [ -z "$T" ] || NET_OPTS="$NET_OPTS,tag=$T"
+  fi
+  run pct set "$TARGET" -net0 "$KEEP,$NET_OPTS"
+  [ -z "${DNS:-}" ] || run pct set "$TARGET" -nameserver "$DNS"
+  run pct reboot "$TARGET"
+  echo
+  echo "Container $TARGET now has: $NET_SAYS${DNS:+, DNS $DNS}."
+  echo "Before it was:  $OLD"
+  [ -z "$STATIC_IP" ] || echo "Web interface:  http://$STATIC_IP:4711"
+  [ -z "$STATIC_IP" ] || echo "On the router, forward TCP port 4662 and UDP port 4672 to $STATIC_IP now (the old address no longer answers)."
+  exit 0
+fi
+
 if [ "$MODE" = add-mounts ]; then
   [ ${#M_SRC[@]} -gt 0 ] || die "--add-mounts needs at least one --mount"
   apply_mounts "$TARGET"
@@ -209,6 +300,9 @@ ARCH=$(dpkg --print-architecture 2>/dev/null || true)
 [ -n "$ARCH" ] || case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) die "unknown processor: $(uname -m)" ;; esac
 BRIDGE=${BRIDGE:-vmbr0}
 [ -d "/sys/class/net/$BRIDGE" ] || die "there is no network bridge $BRIDGE on this host; name yours with BRIDGE=... (see: ip -br link)"
+
+check_network
+in_use
 
 # storages_for lists the active storages that can hold the given content.
 storages_for() { pvesm status --content "$1" 2>/dev/null | awk 'NR > 1 && $3 == "active" {print $1}'; }
@@ -263,10 +357,11 @@ left_behind() {
   exit 1
 }
 
-echo "== Creating container $CTID on $STORAGE"
+echo "== Creating container $CTID on $STORAGE, $NET_SAYS"
 ARGS=(--hostname kmule --unprivileged 1 --features nesting=1 --onboot 1 --arch "$ARCH"
       --cores "${CORES:-2}" --memory "${MEMORY:-1024}" --swap 512
-      --rootfs "$STORAGE:${DISK:-16}" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp")
+      --rootfs "$STORAGE:${DISK:-16}" --net0 "name=eth0,bridge=$BRIDGE,$NET_OPTS")
+[ -z "${DNS:-}" ] || ARGS+=(--nameserver "$DNS")
 ENVS=("KMULE_DOWNLOADS=$DL_DEST")
 [ -z "$SHARE_DESTS" ] || ENVS+=("KMULE_SHARE=$SHARE_DESTS")
 pct create "$CTID" "$TEMPLATES:vztmpl/$TEMPLATE" "${ARGS[@]}" || { echo "ERROR: pct create failed (see above)" >&2; left_behind ""; }
@@ -297,7 +392,8 @@ wait_network() {
 }
 echo "== Waiting for the network"
 if ! wait_network; then
-  echo "ERROR: after a minute container $CTID still has no working network (no address from DHCP on $BRIDGE, or no DNS)." >&2
+  if [ -n "$STATIC_IP" ]; then echo "ERROR: after a minute container $CTID reaches nothing with $IP through $GATEWAY${VLAN:+ on VLAN $VLAN} (wrong gateway or VLAN, or no DNS: DNS=... sets one)." >&2
+  else echo "ERROR: after a minute container $CTID still has no working network (no address from DHCP on $BRIDGE, or no DNS)." >&2; fi
   echo "Its addresses now: $(pct exec "$CTID" -- ip -br addr show eth0 2>/dev/null | tr -s ' ' || echo unknown)" >&2
   left_behind "Once its network works, this finishes the installation:  $0 --update $CTID"
 fi
@@ -309,7 +405,8 @@ apply_mounts "$CTID"
 
 # The closing lines are written here, after any restart for the mounts,
 # so that they are the last thing on the screen.
-IP=$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}' || true)
+IP=$STATIC_IP
+[ -n "$IP" ] || IP=$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}' || true)
 CODE=
 for _ in $(seq 1 15); do
   CODE=$(pct exec "$CTID" -- sed -n 's/.*"setup_code": *"\([^"]*\)".*/\1/p' /var/lib/kmule/auth.json 2>/dev/null || true)
@@ -325,3 +422,4 @@ else echo "Setup code:     pct exec $CTID -- journalctl -u kmule | grep 'setup c
 echo "Forward TCP port 4662 and UDP port 4672 on the router to ${IP:-the container} (High ID, open Kad)."
 echo "Logs:           pct exec $CTID -- journalctl -u kmule -f"
 echo "Update:         $0 --update $CTID"
+[ -n "$STATIC_IP" ] || echo "The address comes from DHCP and can change: reserve it on the router, or fix it with  IP=... GATEWAY=... $0 --network $CTID"

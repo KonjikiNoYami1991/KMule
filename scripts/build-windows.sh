@@ -17,6 +17,6 @@ mkdir -p "$out"
 # of the program.
 CGO_ENABLED=0 GOOS=windows GOARCH="$arch" go build -trimpath -buildvcs=false \
   -ldflags "-s -w -buildid=" -o "$out/kmule.exe" ./cmd/kmule
-cp windows/README.txt windows/LEGGIMI.txt LICENSE "$out/"
+cp windows/README.txt windows/LEGGIMI.txt LICENSE THIRD_PARTY.txt "$out/"
 if command -v zip >/dev/null; then (cd dist && zip -qr "kmule-windows-$arch.zip" "kmule-windows-$arch"); echo "dist/kmule-windows-$arch.zip"
 else echo "$out (zip is not installed: the folder is the package)"; fi

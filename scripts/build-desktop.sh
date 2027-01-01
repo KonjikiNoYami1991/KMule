@@ -29,7 +29,8 @@ for target in "$@"; do
   # out of the program. purego: macOS and Linux libraries are found when the
   # program starts, so no system needs to be at hand here.
   (cd desktop && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -tags "purego production" -trimpath -buildvcs=false -ldflags "$flags" -o "../$exe" .)
-  cp desktop/build/README.txt desktop/build/LEGGIMI.txt LICENSE "$out/"
+  cp desktop/build/README.txt desktop/build/LEGGIMI.txt LICENSE THIRD_PARTY.txt "$out/"
+  [ "$os" = windows ] || cp desktop/build/GPL-3.0.txt "$out/" # purego, Apache 2.0: see THIRD_PARTY.txt
   if [ "$os" = linux ]; then tar -C dist -czf "$out.tar.gz" --owner=0 --group=0 --numeric-owner "$name"; echo "$out.tar.gz"
   elif command -v zip >/dev/null; then (cd dist && zip -qr "$name.zip" "$name"); echo "$out.zip"
   else echo "$out (zip is not installed: the folder is the package)"; fi

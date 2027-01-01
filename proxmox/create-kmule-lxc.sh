@@ -55,7 +55,9 @@ push_and_install() { # $1 = container id, the rest = environment for install.sh
   pct push "$id" "$tmp" /root/kmule-src.tar.gz
   rm -f "$tmp"
   pct exec "$id" -- bash -c 'rm -rf /root/kmule-src && mkdir -p /root/kmule-src && tar -xzf /root/kmule-src.tar.gz -C /root/kmule-src'
-  pct exec "$id" -- env "$@" /root/kmule-src/install.sh
+  # pct exec hands over little of an environment: the path and the locale
+  # are set here, so that the installer finds its tools and prints plainly.
+  pct exec "$id" -- env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C LANG=C HOME=/root "$@" bash /root/kmule-src/install.sh
 }
 
 # allow_tun gives the container the tunnel device that OpenVPN needs
@@ -64,6 +66,9 @@ push_and_install() { # $1 = container id, the rest = environment for install.sh
 allow_tun() {
   local conf="/etc/pve/lxc/$1.conf"
   grep -q 'dev/net/tun' "$conf" 2>/dev/null && return 1
+  [ -c /dev/net/tun ] || [ -n "${DRY_RUN:-}" ] || return 1   # the host itself has none: a container asking for it would not start
+  # A container that did not start with the device says so in this file.
+  pct exec "$1" -- test -e /etc/kmule-no-tun 2>/dev/null && return 1
   printf '%s\n' 'lxc.cgroup2.devices.allow: c 10:200 rwm' 'lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file' >> "$conf"
 }
 
@@ -198,38 +203,125 @@ if [ "${1:-}" = "--update" ]; then
   exit 0
 fi
 
-CTID=${CTID:-$(pvesh get /cluster/nextid)}
-STORAGE=${STORAGE:-local-lvm}
-TEMPLATES=${TEMPLATES:-local}
+# ---- a new container ----
+# Everything that can be checked is checked before anything is created.
+ARCH=$(dpkg --print-architecture 2>/dev/null || true)
+[ -n "$ARCH" ] || case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) die "unknown processor: $(uname -m)" ;; esac
 BRIDGE=${BRIDGE:-vmbr0}
+[ -d "/sys/class/net/$BRIDGE" ] || die "there is no network bridge $BRIDGE on this host; name yours with BRIDGE=... (see: ip -br link)"
 
-echo "== Finding the Debian 13 template"
-pveam update >/dev/null
-TEMPLATE=$(pveam available --section system | awk '$2 ~ /^debian-13-standard/ {print $2}' | sort -V | tail -1)
-[ -n "$TEMPLATE" ] || { echo "ERROR: no Debian 13 template is offered by pveam" >&2; exit 1; }
-pveam list "$TEMPLATES" | grep -q "$TEMPLATE" || pveam download "$TEMPLATES" "$TEMPLATE"
+# storages_for lists the active storages that can hold the given content.
+storages_for() { pvesm status --content "$1" 2>/dev/null | awk 'NR > 1 && $3 == "active" {print $1}'; }
+# pick_storage checks the storage named in $1 (empty = choose) for content
+# $2; $3 is the usual name, $4 the variable to set it with.
+pick_storage() {
+  local want=$1 content=$2 usual=$3 var=$4 all first
+  all=$(storages_for "$content")
+  [ -n "$all" ] || die "no active storage on this host can hold $content content; allow it in Datacenter, Storage"
+  if [ -n "$want" ]; then
+    printf '%s\n' "$all" | grep -qx -- "$want" \
+      || die "storage $want does not exist, is not active or cannot hold $content content. Those that can: $(echo $all). Choose with $var=..."
+    echo "$want"; return
+  fi
+  if printf '%s\n' "$all" | grep -qx -- "$usual"; then echo "$usual"; return; fi
+  first=$(printf '%s\n' "$all" | head -1)
+  echo "Note: there is no storage $usual here; using $first for $content ($var=... chooses another)" >&2
+  echo "$first"
+}
+STORAGE=$(pick_storage "${STORAGE:-}" rootdir local-lvm STORAGE)
+TEMPLATES=$(pick_storage "${TEMPLATES:-}" vztmpl local TEMPLATES)
+if [ -n "${CTID:-}" ]; then
+  case "$CTID" in *[!0-9]*) die "CTID is a number" ;; esac
+  ! pct status "$CTID" >/dev/null 2>&1 && ! qm status "$CTID" >/dev/null 2>&1 || die "the number $CTID is taken already; leave CTID out for the next free one"
+else
+  CTID=$(pvesh get /cluster/nextid)
+fi
 
-echo "== Creating container $CTID"
-ARGS=(--hostname kmule --unprivileged 1 --features nesting=1 --onboot 1
+echo "== Finding the Debian 13 template for $ARCH"
+pveam update >/dev/null || echo "Note: the list of templates could not be refreshed; using the one at hand."
+# pveam lists the templates of every architecture: only this host's will start.
+HAVE=$(pveam list "$TEMPLATES" 2>/dev/null | awk '{print $1}' | sed 's|.*/||' | grep -E "^debian-13-standard_.*_$ARCH\.tar\." | sort -V | tail -1 || true)
+TEMPLATE=$(pveam available --section system 2>/dev/null | awk '{print $2}' | grep -E "^debian-13-standard_.*_$ARCH\.tar\." | sort -V | tail -1 || true)
+if [ -z "$TEMPLATE" ]; then
+  [ -n "$HAVE" ] || die "pveam offers no Debian 13 template for $ARCH, and storage $TEMPLATES holds none"
+  TEMPLATE=$HAVE
+elif [ "$TEMPLATE" != "$HAVE" ]; then
+  pveam download "$TEMPLATES" "$TEMPLATE" || { [ -n "$HAVE" ] || die "the template $TEMPLATE could not be downloaded to $TEMPLATES"; echo "Note: the download failed; using $HAVE"; TEMPLATE=$HAVE; }
+fi
+echo "template: $TEMPLATE"
+
+# left_behind tells what exists after a failure. Nothing is destroyed here:
+# the container may hold something, and its number is the user's to free.
+left_behind() {
+  echo >&2
+  if pct status "$CTID" >/dev/null 2>&1; then
+    echo "Container $CTID exists and was left as it is. $1" >&2
+    echo "To remove it and start again:  pct stop $CTID 2>/dev/null; pct destroy $CTID" >&2
+  else
+    echo "No container was created." >&2
+  fi
+  exit 1
+}
+
+echo "== Creating container $CTID on $STORAGE"
+ARGS=(--hostname kmule --unprivileged 1 --features nesting=1 --onboot 1 --arch "$ARCH"
       --cores "${CORES:-2}" --memory "${MEMORY:-1024}" --swap 512
       --rootfs "$STORAGE:${DISK:-16}" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp")
 ENVS=("KMULE_DOWNLOADS=$DL_DEST")
 [ -z "$SHARE_DESTS" ] || ENVS+=("KMULE_SHARE=$SHARE_DESTS")
-pct create "$CTID" "$TEMPLATES:vztmpl/$TEMPLATE" "${ARGS[@]}"
-allow_tun "$CTID" || true
-pct start "$CTID"
+pct create "$CTID" "$TEMPLATES:vztmpl/$TEMPLATE" "${ARGS[@]}" || { echo "ERROR: pct create failed (see above)" >&2; left_behind ""; }
+TUN=; if allow_tun "$CTID"; then TUN=1; fi
+if ! pct start "$CTID"; then
+  # The only thing added to Proxmox's own configuration is the tunnel
+  # device for the VPN. If the container does not start with it, it is
+  # taken out again: KMule works without, only its VPN support does not.
+  if [ -n "$TUN" ]; then
+    echo "The container did not start; trying once more without the tunnel device that the VPN support uses." >&2
+    sed -i '/dev\/net\/tun/d; /^lxc\.cgroup2\.devices\.allow: c 10:200 rwm$/d' "/etc/pve/lxc/$CTID.conf"
+    pct start "$CTID" || { echo "ERROR: container $CTID does not start. The reason is shown by:  pct start $CTID --debug" >&2; left_behind ""; }
+    pct exec "$CTID" -- touch /etc/kmule-no-tun 2>/dev/null || true
+    echo "Note: started without the tunnel device: KMule's VPN support will not work in this container." >&2
+  else
+    echo "ERROR: container $CTID does not start. The reason is shown by:  pct start $CTID --debug" >&2; left_behind ""
+  fi
+fi
 
+# wait_network waits until the container can resolve names.
+wait_network() {
+  local _
+  for _ in $(seq 1 30); do
+    pct exec "$CTID" -- getent hosts deb.debian.org >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
 echo "== Waiting for the network"
-for _ in $(seq 1 30); do
-  pct exec "$CTID" -- getent hosts deb.debian.org >/dev/null 2>&1 && break
-  sleep 2
-done
+if ! wait_network; then
+  echo "ERROR: after a minute container $CTID still has no working network (no address from DHCP on $BRIDGE, or no DNS)." >&2
+  echo "Its addresses now: $(pct exec "$CTID" -- ip -br addr show eth0 2>/dev/null | tr -s ' ' || echo unknown)" >&2
+  left_behind "Once its network works, this finishes the installation:  $0 --update $CTID"
+fi
 
-echo "== Building and installing KMule"
-push_and_install "$CTID" "${ENVS[@]}"
+echo "== Building and installing KMule (a few minutes)"
+push_and_install "$CTID" "${ENVS[@]}" || { echo "ERROR: the installation inside container $CTID failed (see above)" >&2; left_behind "To try the installation again:  $0 --update $CTID"; }
 apply_mounts "$CTID"
+[ ${#M_SRC[@]} -eq 0 ] || wait_network || true
 
+# The closing lines are written here, after any restart for the mounts,
+# so that they are the last thing on the screen.
+IP=$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}' || true)
+CODE=
+for _ in $(seq 1 15); do
+  CODE=$(pct exec "$CTID" -- sed -n 's/.*"setup_code": *"\([^"]*\)".*/\1/p' /var/lib/kmule/auth.json 2>/dev/null || true)
+  [ -z "$CODE" ] || break
+  pct exec "$CTID" -- test -s /var/lib/kmule/auth.json 2>/dev/null && break
+  sleep 1
+done
 echo
-echo "Container $CTID is ready. Useful commands:"
-echo "  pct exec $CTID -- journalctl -u kmule -f"
-echo "  $0 --update $CTID"
+echo "== Container $CTID is ready"
+echo "Web interface:  http://${IP:-<address of container $CTID>}:4711   (https:// on the same port, with KMule's own certificate)"
+if [ -n "$CODE" ]; then echo "Setup code:     $CODE   (asked once, to choose your password)"
+else echo "Setup code:     pct exec $CTID -- journalctl -u kmule | grep 'setup code'"; fi
+echo "Forward TCP port 4662 and UDP port 4672 on the router to ${IP:-the container} (High ID, open Kad)."
+echo "Logs:           pct exec $CTID -- journalctl -u kmule -f"
+echo "Update:         $0 --update $CTID"

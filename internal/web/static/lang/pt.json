@@ -310,5 +310,8 @@
  "err_arr_client": "cliente de transferências: {0}",
  "err_arr_cat": "nome de categoria inválido",
  "err_arr_abs": "a pasta tem de ser um caminho absoluto",
- "err_net_none": "sem ligação a um servidor nem à Kad"
+ "err_net_none": "sem ligação a um servidor nem à Kad",
+ "rescan": "Reler",
+ "rescan_hint": "Os ficheiros novos são detetados sozinhos em cerca de um minuto; isto verifica já.",
+ "rescan_started": "A reler as pastas partilhadas"
 }

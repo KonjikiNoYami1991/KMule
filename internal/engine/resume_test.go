@@ -36,7 +36,7 @@ func TestBlocksSurviveRestart(t *testing.T) {
 	d.mu.Lock()
 	d.save()
 	d.mu.Unlock()
-	d.close(false)
+	d.close()
 
 	b, err := os.ReadFile(d.metaPath)
 	if err != nil {
@@ -49,7 +49,7 @@ func TestBlocksSurviveRestart(t *testing.T) {
 	if err := openDownload(dir, again); err != nil {
 		t.Fatal(err)
 	}
-	defer again.close(false)
+	defer again.close()
 	if got := again.progress(); got != want {
 		t.Fatalf("after the restart %d bytes are known, %d were received", got, want)
 	}

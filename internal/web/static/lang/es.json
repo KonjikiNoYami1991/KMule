@@ -310,5 +310,8 @@
  "err_arr_client": "cliente de descarga: {0}",
  "err_arr_cat": "nombre de categoría no válido",
  "err_arr_abs": "la carpeta debe ser una ruta absoluta",
- "err_net_none": "sin conexión a un servidor ni a Kad"
+ "err_net_none": "sin conexión a un servidor ni a Kad",
+ "rescan": "Releer",
+ "rescan_hint": "Los archivos nuevos se detectan solos en un minuto más o menos; esto mira ahora mismo.",
+ "rescan_started": "Releyendo las carpetas compartidas"
 }

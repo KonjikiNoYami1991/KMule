@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -56,7 +55,7 @@ type Download struct {
 	Kept map[int]string `json:"blocks,omitempty"`
 
 	mu       sync.Mutex
-	file     *os.File
+	file     *partIO
 	metaPath string
 	blocks   map[int][]uint8      // part -> block states, for parts in progress
 	owner    map[blockRef]*source // who was asked for each requested block
@@ -77,6 +76,7 @@ type Download struct {
 	mapKey    [3]int
 	mapText   string
 	finished  bool
+	closed    bool // the files are no longer ours to write
 	lastSave  time.Time
 	lastAlive time.Time // when it last had a source
 
@@ -97,8 +97,13 @@ func blockCount(size int64, part int) int {
 // openDownload creates or reopens the part file.
 func openDownload(tempDir string, d *Download) error {
 	d.metaPath = filepath.Join(tempDir, d.Hash.String()+".part.json")
-	f, err := os.OpenFile(filepath.Join(tempDir, d.Hash.String()+".part"), os.O_RDWR|os.O_CREATE, 0o644)
+	path := filepath.Join(tempDir, d.Hash.String()+".part")
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
 	if err != nil {
+		return err
+	}
+	if err := os.Remove(path + removedMark); err != nil && !os.IsNotExist(err) { // it has a download again
+		f.Close()
 		return err
 	}
 	markSparse(f)
@@ -106,7 +111,7 @@ func openDownload(tempDir string, d *Download) error {
 		f.Close()
 		return err
 	}
-	d.file = f
+	d.file, d.closed = &partIO{f: f}, false
 	if len(d.Done) != ed2k.PartCount(d.Size) {
 		d.Done = make([]bool, ed2k.PartCount(d.Size))
 	}
@@ -127,12 +132,21 @@ func openDownload(tempDir string, d *Download) error {
 		d.sources = map[string]*source{}
 	}
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.save()
+	err = d.save()
+	d.mu.Unlock()
+	if err != nil {
+		d.close()
+	}
+	return err
 }
 
-// save writes the download's state. The caller holds d.mu.
+// save writes the download's state. The caller holds d.mu. Once the
+// download is closed there is nothing to write: it may be gone, or belong
+// to a KMule started again after this one.
 func (d *Download) save() error {
+	if d.closed {
+		return nil
+	}
 	d.Kept = nil
 	for part, states := range d.blocks {
 		bits := make([]byte, len(states))
@@ -421,16 +435,13 @@ func (d *Download) partBits() []bool {
 	return append([]bool(nil), d.Done...)
 }
 
-func (d *Download) close(remove bool) {
+// close ends the use of the files. Blocks that are still arriving are
+// refused from here on.
+func (d *Download) close() {
 	d.mu.Lock()
-	defer d.mu.Unlock()
+	d.closed = true
+	d.mu.Unlock()
 	if d.file != nil {
-		d.file.Sync()
 		d.file.Close()
-		d.file = nil
-	}
-	if remove && d.metaPath != "" {
-		os.Remove(d.metaPath)
-		os.Remove(strings.TrimSuffix(d.metaPath, ".json"))
 	}
 }

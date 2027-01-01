@@ -417,6 +417,10 @@ being silently empty.
   PeerGuardian text format, also zipped) is downloaded from
   `https://upd.emule-security.org/ipfilter.zip` and refreshed every seven days;
   the address, the level and the interval are in Settings.
+- **Sharing**: a file added to a shared folder is noticed within a minute or so, and
+  **Read again** looks at once. Between one full reading and the next (ten minutes,
+  more where the folders are slow) only the folders' times are looked at, so large
+  shares do not keep the disks busy.
 - Every table sorts by its columns. Long tables draw only the rows on screen, and
   the page receives only the downloads that changed, so thousands of downloads do
   not slow the page down. The engine never waits for the interface: they are
@@ -1022,6 +1026,10 @@ Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
   formato testo PeerGuardian, anche zippata) viene scaricata da
   `https://upd.emule-security.org/ipfilter.zip` e aggiornata ogni sette giorni;
   indirizzo, livello e intervallo sono nelle Impostazioni.
+- **Condivisione**: un file aggiunto a una cartella condivisa viene notato entro un
+  minuto circa, e **Rileggi** guarda subito. Tra una lettura completa e l'altra (dieci
+  minuti, di più dove le cartelle sono lente) si guardano solo gli orari delle
+  cartelle, così le condivisioni grandi non tengono occupati i dischi.
 - Ogni tabella si ordina per colonna. Le tabelle lunghe disegnano solo le righe a
   schermo e la pagina riceve solo i download cambiati, quindi migliaia di
   download non la rallentano. Il motore non aspetta mai l'interfaccia: sono

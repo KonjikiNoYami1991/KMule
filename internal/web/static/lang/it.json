@@ -549,5 +549,8 @@
  "err_arr_client": "client di download: {0}",
  "err_arr_cat": "nome della categoria non valido",
  "err_arr_abs": "la cartella va scritta con il percorso completo",
- "err_net_none": "non connesso a un server né a Kad"
+ "err_net_none": "non connesso a un server né a Kad",
+ "rescan": "Rileggi",
+ "rescan_hint": "I file nuovi vengono notati da soli entro un minuto circa; così si guarda subito.",
+ "rescan_started": "Rileggo le cartelle condivise"
 }

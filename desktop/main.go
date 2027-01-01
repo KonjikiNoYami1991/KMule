@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -291,7 +292,11 @@ func (d *desk) PickFolder(title, start string) (string, error) {
 	if st, err := os.Stat(start); err == nil && st.IsDir() {
 		dlg.SetDirectory(start)
 	}
-	return dlg.PromptForSingleSelection()
+	path, err := dlg.PromptForSingleSelection()
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "cancel") { // on Windows the toolkit calls it an error
+		return "", nil
+	}
+	return path, err
 }
 
 func (d *desk) Reveal(path string) error { return d.app.Env.OpenFileManager(path, true) }

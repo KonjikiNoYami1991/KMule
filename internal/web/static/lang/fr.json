@@ -310,5 +310,8 @@
  "err_arr_client": "client de téléchargement : {0}",
  "err_arr_cat": "nom de catégorie non valide",
  "err_arr_abs": "le dossier doit être un chemin absolu",
- "err_net_none": "connecté ni à un serveur ni à Kad"
+ "err_net_none": "connecté ni à un serveur ni à Kad",
+ "rescan": "Relire",
+ "rescan_hint": "Les nouveaux fichiers sont repérés d'eux-mêmes en une minute environ ; ceci regarde tout de suite.",
+ "rescan_started": "Relecture des dossiers partagés"
 }

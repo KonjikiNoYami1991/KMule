@@ -809,7 +809,8 @@ const VIEWS = {
       h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests), h("td", { class: "num hide-s" }, f.complete < 0 ? "—" : f.complete), h("td", {}, prioSel(f)), h("td", {}, psSel(f)),
       h("td", {}, h("div", { class: "actions" }, desk ? desk.fileButtons(f) : null, h("button", { class: "btn small", onclick: guard(() => openPreview(f.hash)) }, t("preview")), h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
     return h("div", {}, desk ? desk.folderNote() : null,
-      h("div", { class: "panel" }, h("header", {}, t("shared_folders"), state.ov && state.ov.scanning ? h("span", { class: "tag" }, t("scanning")) : null), h("table", {}, h("tbody", {}, folders)), addForm),
+      h("div", { class: "panel" }, h("header", {}, t("shared_folders"), state.ov && state.ov.scanning ? h("span", { class: "tag" }, t("scanning")) : null,
+        h("button", { class: "btn small push", title: t("rescan_hint"), onclick: guard(async () => { await api("POST", "shares/rescan"); toast(t("rescan_started")); setTimeout(refresh, 600); }) }, t("rescan"))), h("table", {}, h("tbody", {}, folders)), addForm),
       h("div", { class: "panel" }, h("header", {}, t("shared_files"), h("span", { class: "tag" }, data.files.length)), data.files.length ? h("div", { class: "body hint" }, t("ps_hint")) : null, data.files.length ? bulkBar : null, files.length
         ? h("table", { class: "vt" }, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num"), so.th("uploaded", t("uploaded"), "num hide-s"), so.th("requests", t("requests"), "num hide-s"), so.th("complete", t("complete_src"), "num hide-s"), so.th("priority", t("priority")), so.th("powershare", "PowerShare"), h("th", {}))), vrows("shared", files, 48, makeFile))
         : h("div", { class: "empty" }, t("no_shared"))));

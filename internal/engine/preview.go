@@ -146,16 +146,14 @@ func (p *PreviewFile) ReadAt(b []byte, off int64) (int, error) {
 	if n == 0 {
 		return 0, ErrNotThere
 	}
-	f := p.f
-	if f == nil {
-		p.d.mu.Lock()
+	var f io.ReaderAt = p.f
+	if p.f == nil {
 		f = p.d.file
-		p.d.mu.Unlock()
-		if f == nil { // the download was just completed or removed
-			return 0, ErrNotThere
-		}
 	}
 	got, err := f.ReadAt(b[:n], off)
+	if errors.Is(err, os.ErrClosed) { // the download was just completed or removed
+		return 0, ErrNotThere
+	}
 	if err == io.EOF && int64(got) == n {
 		err = nil
 	}

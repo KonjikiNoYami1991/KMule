@@ -189,6 +189,10 @@ func (s *Server) handler(owner bool) http.Handler {
 	})
 	a("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.GetSettings()) })
 	a("PUT /api/settings", s.putSettings)
+	a("POST /api/shares/rescan", func(w http.ResponseWriter, r *http.Request) {
+		s.eng.RescanShares()
+		reply(w, map[string]any{"ok": true})
+	})
 	a("POST /api/shares/add", s.changeShare(true))
 	a("POST /api/shares/remove", s.changeShare(false))
 	a("GET /api/serverlists", func(w http.ResponseWriter, r *http.Request) { reply(w, engine.ServerListSources) })

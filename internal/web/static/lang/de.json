@@ -310,5 +310,8 @@
  "err_arr_client": "Download-Client: {0}",
  "err_arr_cat": "ungültiger Kategoriename",
  "err_arr_abs": "der Ordner muss ein absoluter Pfad sein",
- "err_net_none": "weder mit einem Server noch mit Kad verbunden"
+ "err_net_none": "weder mit einem Server noch mit Kad verbunden",
+ "rescan": "Neu einlesen",
+ "rescan_hint": "Neue Dateien werden von selbst nach etwa einer Minute bemerkt; hiermit sofort.",
+ "rescan_started": "Freigegebene Ordner werden neu eingelesen"
 }

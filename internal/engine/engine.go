@@ -71,12 +71,15 @@ type Engine struct {
 	dataDir string
 	set     Settings
 
-	downloads map[ed2k.Hash]*Download
-	shared    map[ed2k.Hash]*SharedFile
-	known     map[string]knownFile
-	folders   []FolderStatus
-	scanning  bool
-	rescan    chan struct{}
+	downloads  map[ed2k.Hash]*Download
+	shared     map[ed2k.Hash]*SharedFile
+	known      map[string]knownFile
+	folders    []FolderStatus
+	scanning   bool
+	rescan     chan struct{}
+	trash      []string         // files of removed downloads the system did not let go
+	glanceTook time.Duration    // the shares' loop only: how long the last look at the folders took
+	shareDirs  map[string]int64 // folders read by the last scan, with their times
 
 	peers                         map[*peer]struct{}
 	upQueue                       []*upEntry
@@ -247,6 +250,7 @@ func (e *Engine) Start() error {
 			e.Logf("cannot create %s: %v", dir, err)
 		}
 	}
+	e.cleanTemp()
 	e.loadDownloads()
 	e.credits.load(e.path("credits.json"))
 	e.loadSharePrefs()
@@ -287,12 +291,14 @@ func (e *Engine) Stop() {
 		p.c.Close()
 	}
 	for _, d := range e.downloads {
+		// The blocks written down here must be on disk, and nothing may
+		// stay open: the desktop client can start another KMule in this
+		// same process.
+		d.file.Close()
 		d.mu.Lock()
-		if d.file != nil {
-			d.file.Sync() // the blocks written down below must be on disk
-		}
 		d.save()
 		d.mu.Unlock()
+		d.close()
 	}
 	e.mu.Unlock()
 	e.credits.save(e.path("credits.json"))
@@ -423,7 +429,8 @@ func (e *Engine) Remove(h ed2k.Hash) error {
 	d.finished = true
 	d.mu.Unlock()
 	e.dropPeersOf(d)
-	d.close(true)
+	d.close()
+	e.discard(d.metaPath)
 	e.Logf("download removed: %s", d.Name)
 	return nil
 }
@@ -449,7 +456,7 @@ func (e *Engine) completeDownload(d *Download) {
 	d.finished = true
 	d.mu.Unlock()
 	e.dropPeersOf(d)
-	src := filepath.Join(e.set.TempDir, d.Hash.String()+".part")
+	src := strings.TrimSuffix(d.metaPath, ".json")
 	dir := e.set.IncomingDir
 	d.mu.Lock()
 	forArr, ownDir := d.Arr, false
@@ -466,12 +473,11 @@ func (e *Engine) completeDownload(d *Download) {
 		}
 	}
 	dst := uniquePath(filepath.Join(dir, d.Name))
-	d.close(false)
+	d.close()
 	if err := moveFile(src, dst); err != nil {
 		e.Logf("download complete, but %s could not be moved to %s: %v", d.Name, dir, err)
 		return
 	}
-	os.Remove(d.metaPath)
 	e.mu.Lock()
 	delete(e.downloads, d.Hash)
 	e.shared[d.Hash] = &SharedFile{Hash: d.Hash, Name: filepath.Base(dst), Path: dst, Size: d.Size, Hashset: d.Hashset}
@@ -482,6 +488,7 @@ func (e *Engine) completeDownload(d *Download) {
 	if forArr {
 		e.arrCompleted(d, dst, ownDir)
 	}
+	e.discard(d.metaPath)
 	e.Logf("download complete: %s", dst)
 	e.events.add(Event{Kind: "completed", Hash: d.Hash.String(), Name: filepath.Base(dst), Size: d.Size})
 	e.offerFiles()
@@ -505,7 +512,8 @@ func uniquePath(path string) string {
 	}
 }
 
-// moveFile renames, or copies when the folders are on different file systems.
+// moveFile renames, or copies when the folders are on different file
+// systems: then the original stays, for the caller to delete.
 func moveFile(src, dst string) error {
 	if err := os.Rename(src, dst); err == nil {
 		return nil
@@ -532,7 +540,7 @@ func moveFile(src, dst string) error {
 	if err := os.Rename(dst+".kmule-tmp", dst); err != nil {
 		return err
 	}
-	return os.Remove(src)
+	return nil
 }
 
 // tickLoop computes speeds once a second and starts source connections.
@@ -581,6 +589,11 @@ func (e *Engine) tickLoop() {
 			}
 			d.mu.Unlock()
 			e.connectSources(d)
+		}
+		if n%15 == 0 {
+			e.mu.Lock()
+			e.emptyTrashLocked()
+			e.mu.Unlock()
 		}
 		if n%10 == 0 {
 			e.purgeQueue()

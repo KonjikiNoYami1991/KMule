@@ -22,7 +22,7 @@ func TestRepairPart(t *testing.T) {
 	if err := openDownload(t.TempDir(), d); err != nil {
 		t.Fatal(err)
 	}
-	defer d.close(true)
+	defer d.close()
 	damaged := append([]byte{}, data...)
 	damaged[5*ed2k.BlockSize+17] ^= 1 // inside block 5 of part 0
 	if err := d.write(0, damaged); err != nil {

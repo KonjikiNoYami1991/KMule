@@ -309,6 +309,7 @@ td.pc { width: 190px; }
 .nav { color: var(--muted); } .nav.on { color: var(--text); font-weight: 600; }
 th { color: var(--text); border-bottom-color: var(--line); }
 .panel > header { color: var(--text); }
+.panel > header .push { margin-inline-start: auto; text-transform: none; letter-spacing: 0; }
 tbody tr:hover td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 tr.vrow.sel > td { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .pbar { border-color: var(--muted); height: 10px; }

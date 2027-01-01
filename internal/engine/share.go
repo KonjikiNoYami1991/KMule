@@ -56,18 +56,88 @@ type FolderStatus struct {
 	Pending      int    `json:"pending"` // waiting to be hashed
 }
 
+// How often the shared folders are looked at. A folder's own time changes
+// when a file is added, renamed or deleted in it, so once a minute only the
+// folders are looked at, not their files; all is read again every ten
+// minutes, for what that cannot show (a file changed in place, file systems
+// that do not keep the time). Both slow down where they take long.
+var (
+	shareGlance = time.Minute
+	shareScan   = 10 * time.Minute
+)
+
+// shareRest is how much longer than the last look the pause after it is.
+const shareRest = 200
+
 func (e *Engine) shareLoop() {
-	t := time.NewTicker(10 * time.Minute)
-	defer t.Stop()
+	unsettled, scanned, took := 0, time.Time{}, time.Duration(0)
+	scan := func() {
+		start := time.Now()
+		if e.scanShares() {
+			unsettled++
+		} else {
+			unsettled = 0
+		}
+		scanned = time.Now()
+		took = scanned.Sub(start)
+	}
+	scan()
 	for {
-		e.scanShares()
+		glance := shareGlance
+		if took := e.glanceTook; took*shareRest > glance {
+			glance = min(took*shareRest, shareScan)
+		}
+		t := time.NewTimer(glance)
 		select {
 		case <-e.stop:
+			t.Stop()
 			return
-		case <-t.C:
 		case <-e.rescan:
+			t.Stop()
+			unsettled = 0
+			scan()
+			continue
+		case <-t.C:
+		}
+		// Files still being copied are looked at again soon, then more
+		// and more rarely.
+		soon := unsettled > 0 && time.Since(scanned) >= shareGlance<<min(unsettled-1, 4)
+		if soon || time.Since(scanned) >= max(shareScan, took) || time.Since(scanned) >= min(took*shareRest/10, shareScan) && e.sharesMoved() {
+			scan()
 		}
 	}
+}
+
+// RescanShares reads the shared folders again now.
+func (e *Engine) RescanShares() {
+	select {
+	case e.rescan <- struct{}{}:
+	default:
+	}
+}
+
+// folderTime is when something was last added to or taken from a folder.
+func folderTime(path string) int64 {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return fi.ModTime().UnixNano()
+}
+
+// sharesMoved says whether a folder read by the last scan has changed.
+func (e *Engine) sharesMoved() bool {
+	e.mu.Lock()
+	dirs := e.shareDirs
+	e.mu.Unlock()
+	start := time.Now()
+	defer func() { e.glanceTook = time.Since(start) }()
+	for path, was := range dirs {
+		if folderTime(path) != was {
+			return true
+		}
+	}
+	return false
 }
 
 type foundFile struct {
@@ -79,8 +149,10 @@ type foundFile struct {
 }
 
 // scanShares walks the shared folders, hashes new files and replaces the
-// list of shared files.
-func (e *Engine) scanShares() {
+// list of shared files. It says whether something was not ready to be
+// shared, such as a file that is still being copied.
+func (e *Engine) scanShares() (unsettled bool) {
+	dirs := map[string]int64{}
 	e.mu.Lock()
 	e.scanning = true
 	shares := []Share{{Path: e.set.IncomingDir, Recursive: false}}
@@ -97,6 +169,7 @@ func (e *Engine) scanShares() {
 	for i, sh := range shares {
 		st := &status[i]
 		st.Path, st.Recursive, st.Builtin = sh.Path, sh.Recursive, i < builtin
+		dirs[sh.Path] = folderTime(sh.Path)
 		info, err := os.Stat(sh.Path)
 		switch {
 		case os.IsNotExist(err):
@@ -128,6 +201,9 @@ func (e *Engine) scanShares() {
 				if path != sh.Path && (!sh.Recursive || strings.HasPrefix(d.Name(), ".")) {
 					return filepath.SkipDir
 				}
+				if path != sh.Path {
+					dirs[path] = folderTime(path) // before its files are read
+				}
 				return nil
 			}
 			fi, err := os.Stat(path) // follows symlinks
@@ -142,15 +218,21 @@ func (e *Engine) scanShares() {
 				return nil
 			}
 			seen[path] = true
-			f, err := os.Open(path)
-			if err != nil {
-				st.Unreadable++
-				if st.UnreadableEx == "" {
-					st.UnreadableEx = path
+			e.mu.Lock()
+			k, known := e.known[path]
+			e.mu.Unlock()
+			if !known || k.Size != fi.Size() || k.ModTime != fi.ModTime().UnixNano() {
+				f, err := os.Open(path)
+				if err != nil {
+					unsettled = true
+					st.Unreadable++
+					if st.UnreadableEx == "" {
+						st.UnreadableEx = path
+					}
+					return nil
 				}
-				return nil
+				f.Close()
 			}
-			f.Close()
 			st.Files++
 			found = append(found, foundFile{path: path, size: fi.Size(), mtime: fi.ModTime().UnixNano(), folder: i})
 			return nil
@@ -180,7 +262,7 @@ func (e *Engine) scanShares() {
 			status[f.folder].Pending++
 		}
 	}
-	e.shared, e.folders = shared, status
+	e.shared, e.folders, e.shareDirs = shared, status, dirs
 	e.mu.Unlock()
 	fresh := 0
 	for _, f := range todo {
@@ -197,7 +279,7 @@ func (e *Engine) scanShares() {
 	for _, f := range todo {
 		select {
 		case <-e.stop:
-			return
+			return false
 		default:
 		}
 		file, err := os.Open(f.path)
@@ -206,6 +288,10 @@ func (e *Engine) scanShares() {
 		}
 		hash, set, aich, n, err := ed2k.HashReaderAICH(file, nil)
 		file.Close()
+		changed := true // while it was read: it is still being written
+		if fi, err := os.Stat(f.path); err == nil {
+			changed = fi.Size() != f.size || fi.ModTime().UnixNano() != f.mtime
+		}
 		e.mu.Lock()
 		if f.rehash {
 			if err == nil && n == f.size {
@@ -214,6 +300,11 @@ func (e *Engine) scanShares() {
 					e.known[f.path] = knownFile{Size: f.size, ModTime: f.mtime, Hash: hash, Hashset: set, AICH: aich}
 				}
 			}
+			e.mu.Unlock()
+			continue
+		}
+		if changed {
+			unsettled = true // it stays among the ones waiting
 			e.mu.Unlock()
 			continue
 		}
@@ -246,6 +337,7 @@ func (e *Engine) scanShares() {
 		e.Logf("shared files ready: %d", n)
 	}
 	e.offerFiles()
+	return unsettled
 }
 
 // SharedInfo is one shared file as the interface shows it.
@@ -317,13 +409,7 @@ func (e *Engine) lookupOffered(h ed2k.Hash) *offered {
 	}
 	if d != nil && !d.needsHashset() {
 		return &offered{name: d.Name, size: d.Size, hashset: d.Hashset, parts: d.partBits(), read: func(buf []byte, off int64) error {
-			d.mu.Lock()
-			f := d.file
-			d.mu.Unlock()
-			if f == nil {
-				return os.ErrClosed
-			}
-			_, err := f.ReadAt(buf, off)
+			_, err := d.file.ReadAt(buf, off)
 			return err
 		}}
 	}

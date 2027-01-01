@@ -549,5 +549,8 @@
  "err_arr_client": "download client: {0}",
  "err_arr_cat": "bad category name",
  "err_arr_abs": "the folder must be an absolute path",
- "err_net_none": "not connected to a server or to Kad"
+ "err_net_none": "not connected to a server or to Kad",
+ "rescan": "Read again",
+ "rescan_hint": "New files are noticed by themselves within a minute or so; this looks at once.",
+ "rescan_started": "Reading the shared folders again"
 }

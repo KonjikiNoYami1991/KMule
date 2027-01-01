@@ -310,5 +310,8 @@
  "err_arr_client": "下载客户端：{0}",
  "err_arr_cat": "类别名称无效",
  "err_arr_abs": "文件夹必须是绝对路径",
- "err_net_none": "未连接到服务器或 Kad"
+ "err_net_none": "未连接到服务器或 Kad",
+ "rescan": "重新读取",
+ "rescan_hint": "新文件会在大约一分钟内自动发现；点此立即检查。",
+ "rescan_started": "正在重新读取共享文件夹"
 }

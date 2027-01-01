@@ -311,12 +311,7 @@ func (d *Download) repair(part int, hashes []ed2k.AICHHash) (bad, total int, ok 
 	if !d.isRecovering(part) {
 		return 0, 0, false
 	}
-	d.mu.Lock()
 	f := d.file
-	d.mu.Unlock()
-	if f == nil {
-		return 0, 0, false
-	}
 	buf := make([]byte, partLen(d.Size, part))
 	if _, err := f.ReadAt(buf, int64(part)*ed2k.PartSize); err != nil {
 		d.recoveryOver(part, nil)

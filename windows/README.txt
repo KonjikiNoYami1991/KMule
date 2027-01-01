@@ -2,7 +2,7 @@
 ================================
 
 This is a first build for trying KMule on Windows. It was compiled on Linux
-and has not been through real use on Windows yet.
+and has run for a day on one Windows machine, on the real network.
 
 Start
 -----

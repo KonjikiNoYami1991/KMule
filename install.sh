@@ -239,7 +239,7 @@ for spec in ${DISKS[@]+"${DISKS[@]}"}; do
 done
 mkdir -p "$DOWNLOADS/temp" "$DOWNLOADS/incoming"
 chown "$RUN_USER:$RUN_USER" "$DOWNLOADS" "$DOWNLOADS/temp" "$DOWNLOADS/incoming" 2>/dev/null \
-  || echo "WARNING: could not give $DOWNLOADS to the $RUN_USER user; see 'Folder permissions' in the README"
+  || echo "WARNING: could not give $DOWNLOADS to the $RUN_USER user; see 'Folder permissions' in docs/install.md"
 
 if [ ! -f "$STATE/engine.json" ]; then
   esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }

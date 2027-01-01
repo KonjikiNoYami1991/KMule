@@ -2,7 +2,7 @@
 =====================================
 
 Questa è una prima versione per provare KMule su Windows. È stata compilata
-su Linux e non è ancora passata da un uso reale su Windows.
+su Linux e ha girato per un giorno su una macchina Windows, sulla rete vera.
 
 Avvio
 -----

@@ -35,6 +35,7 @@ const (
 
 	srvStatEvery      = 2 * time.Hour
 	srvSourcesEvery   = 20 * time.Minute // between rounds of source requests
+	srvRoundGap       = 5 * time.Minute  // at least this long between rounds, also when downloads are new or still unasked
 	srvSearchPace     = 750 * time.Millisecond
 	srvSearchEnough   = 300 // results after which a global search stops asking
 	srvUDPMaxData     = 510 // bytes of file entries in one source request
@@ -134,7 +135,7 @@ func (e *Engine) srvUDPLoop() {
 	var round []*udpServer // servers still to ask in this round
 	var roundFiles []*Download
 	lastRound := time.Now().Add(-srvSourcesEvery + 30*time.Second) // first round soon after start
-	offset := 0
+	const offset = 0                                               // srvUDPWanted puts the files to ask first
 	for {
 		select {
 		case <-e.stop:
@@ -162,7 +163,7 @@ func (e *Engine) srvUDPLoop() {
 		}
 		// Source requests.
 		if len(round) == 0 {
-			if time.Since(lastRound) < time.Minute {
+			if time.Since(lastRound) < srvRoundGap {
 				continue
 			}
 			// A round is due every so often, and sooner when a download
@@ -177,6 +178,16 @@ func (e *Engine) srvUDPLoop() {
 			}
 			lastRound = time.Now()
 			roundFiles = wanted
+			// One packet holds about 25 files. Those are asked now; the
+			// rest come first in the next rounds.
+			for i, d := range wanted {
+				if i == srvUDPMaxData/20 {
+					break
+				}
+				d.mu.Lock()
+				d.udpAskedAt = lastRound
+				d.mu.Unlock()
+			}
 			u.mu.Lock()
 			if u.found > 0 {
 				e.Logf("the other servers knew %d sources in the last round", u.found)
@@ -184,7 +195,6 @@ func (e *Engine) srvUDPLoop() {
 			u.found = 0
 			u.mu.Unlock()
 			round = servers
-			offset++
 			continue
 		}
 		s := round[0]
@@ -230,16 +240,34 @@ func (e *Engine) srvUDPWanted() []*Download {
 		list = append(list, d)
 	}
 	e.mu.Unlock()
-	out := list[:0]
+	type entry struct {
+		d     *Download
+		at    time.Time
+		empty bool
+	}
+	var want []entry
 	for _, d := range list {
 		d.mu.Lock()
-		want := !d.Paused && !d.finished && len(d.sources) < srvWantSources
-		d.mu.Unlock()
-		if want {
-			out = append(out, d)
+		if !d.Paused && !d.finished && len(d.sources) < srvWantSources {
+			want = append(want, entry{d, d.udpAskedAt, len(d.sources) == 0})
 		}
+		d.mu.Unlock()
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Hash.String() < out[j].Hash.String() })
+	// Asked longest ago first (never asked before all), and among those the
+	// downloads without any source.
+	sort.SliceStable(want, func(i, j int) bool {
+		if !want[i].at.Equal(want[j].at) {
+			return want[i].at.Before(want[j].at)
+		}
+		if want[i].empty != want[j].empty {
+			return want[i].empty
+		}
+		return want[i].d.Hash.String() < want[j].d.Hash.String()
+	})
+	out := list[:0]
+	for _, w := range want {
+		out = append(out, w.d)
+	}
 	return out
 }
 

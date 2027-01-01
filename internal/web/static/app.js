@@ -489,8 +489,8 @@ const VIEWS = {
         col("size") ? h("td", { class: "num hide-s" }, bytes(d.size)) : null,
         col("speed") ? h("td", { class: "num hide-s" }, d.speed ? rate(d.speed) : "—") : null,
         col("sources") ? h("td", { class: "num hide-s" }, d.transferring + " / " + d.sources) : null,
-        col("rank") ? h("td", { class: "num hide-s" }, d.best_rank || "—") : null,
-        col("priority") ? h("td", { class: "hide-s" }, h("span", { class: "prio " + d.priority }, t("prio_" + d.priority))) : null,
+        col("rank") ? h("td", { class: "num hide-s hide-m" }, d.best_rank || "—") : null,
+        col("priority") ? h("td", { class: "hide-s hide-m" }, h("span", { class: "prio " + d.priority }, t("prio_" + d.priority))) : null,
         h("td", { class: "act" }, h("div", { class: "actions" },
           dense ? null : h("button", { class: "btn small", onclick: act(d, d.paused ? "resume" : "pause") }, d.paused ? t("resume") : t("pause")),
           h("button", { class: "btn small more", title: t("actions"), "aria-label": t("actions"), "aria-haspopup": "menu", onclick: (ev) => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); menuFor(r.right - 200, r.bottom + 2); } }, "⋯"))));
@@ -530,7 +530,7 @@ const VIEWS = {
     headBox.checked = all; headBox.indeterminate = state.sel.size > 0 && !all;
     const head = h("tr", {}, h("th", { class: "ck" }, headBox), so.th("name", t("name")), dense && col("state") ? so.th("reason", t("state"), "hide-s") : null, so.th("progress", t("progress"), dense ? "" : "num"),
       col("size") ? so.th("size", t("size"), "num hide-s") : null, col("speed") ? so.th("speed", t("speed"), "num hide-s") : null, col("sources") ? so.th("sources", t("sources"), "num hide-s") : null,
-      col("rank") ? so.th("rank", t("queue_rank"), "num hide-s") : null, col("priority") ? so.th("priority", t("priority"), "hide-s") : null, h("th", {}));
+      col("rank") ? so.th("rank", t("queue_rank"), "num hide-s hide-m") : null, col("priority") ? so.th("priority", t("priority"), "hide-s hide-m") : null, h("th", {}));
     const picked = sorted.filter((d) => state.sel.has(d.hash));
     const selPrio = h("select", { "aria-label": t("priority") }, [["", t("priority") + "…"], ["high", t("prio_high")], ["normal", t("prio_normal")], ["low", t("prio_low")]].map(([v, label]) => h("option", { value: v }, label)));
     selPrio.addEventListener("change", () => { if (selPrio.value) guard(bulk)("priority", selPrio.value); });

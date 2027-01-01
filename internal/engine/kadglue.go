@@ -15,7 +15,7 @@ const (
 	kadSourceEvery  = 30 * time.Minute // per download
 	kadPublishEvery = 5 * time.Hour    // per shared file, as long as Kad keeps a source
 	kadKeywordEvery = 24 * time.Hour
-	kadSearches     = 3 // source searches at once
+	kadSearches     = 5 // source searches at once, as in eMule
 )
 
 // startKad opens the Kad node. Kad failing to start is not fatal: servers

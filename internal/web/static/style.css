@@ -339,3 +339,10 @@ tr.vrow .tail { flex: none; white-space: pre; }
 [dir=rtl] .statusbar, [dir=rtl] input[type=text], [dir=rtl] textarea { font-family: inherit; }
 
 select.auto { width: auto; }
+
+/* Between a phone and a wide window the name keeps its room: the two least
+   needed columns go, the others narrow. */
+@media (min-width: 761px) and (max-width: 1240px) {
+  .hide-m { display: none; }
+  td.stc { max-width: 130px; } td.pc { width: 120px; }
+}

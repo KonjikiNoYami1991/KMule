@@ -233,6 +233,12 @@ func (e *Engine) Log() []string {
 
 // Start opens the listening port and starts the background work.
 func (e *Engine) Start() error {
+	// The port comes first: a second KMule on the same folder stops here,
+	// before it touches the files of the one that is running.
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", e.set.TCPPort))
+	if err != nil {
+		return fmt.Errorf("cannot listen on TCP port %d: %w", e.set.TCPPort, err)
+	}
 	for _, dir := range []string{e.set.TempDir, e.set.IncomingDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			e.Logf("cannot create %s: %v", dir, err)
@@ -247,10 +253,6 @@ func (e *Engine) Start() error {
 	} else {
 		e.identity = id
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", e.set.TCPPort))
-	if err != nil {
-		return fmt.Errorf("cannot listen on TCP port %d: %w", e.set.TCPPort, err)
-	}
 	e.ln = ln
 	e.Logf("KMule %s listening for peers on TCP port %d", Version, e.set.TCPPort)
 	go e.vpnLoop()
@@ -258,6 +260,7 @@ func (e *Engine) Start() error {
 	e.startServerUDP()
 	go e.shareLoop()
 	go e.serverLoop()
+	go e.srvSourceLoop()
 	go e.tickLoop()
 	go e.ipfilterLoop()
 	go e.creditsLoop()
@@ -379,8 +382,7 @@ func (e *Engine) addDownload(l ed2k.Link) error {
 		e.addSource(d, src, 0, "link", 0, ed2k.Hash{})
 	}
 	if !exists {
-		e.Logf("download added: %s (%d bytes)", l.Name, l.Size)
-		e.askServerForSources(d)
+		e.Logf("download added: %s (%d bytes)", l.Name, l.Size) // srvSourceLoop asks the server
 	}
 	return nil
 }
@@ -558,11 +560,6 @@ func (e *Engine) tickLoop() {
 		}
 		if n%10 == 0 || moreSlots {
 			e.fillSlots()
-		}
-		if n%1200 == 0 { // every 20 minutes
-			for _, d := range list {
-				e.askServerForSources(d)
-			}
 		}
 	}
 }

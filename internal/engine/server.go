@@ -258,13 +258,8 @@ func (e *Engine) runServer(addr string) {
 			} else {
 				e.Logf("connected to server %s with a LOW ID: TCP port %d is not reachable from the internet", addr, port)
 			}
-			go func() {
-				e.offerFiles()
-				for _, d := range list {
-					e.askServerForSources(d)
-					time.Sleep(2 * time.Second)
-				}
-			}()
+			_ = list
+			go e.offerFiles() // srvSourceLoop asks this server for sources, at its pace
 		case ed2k.OpServerStatus:
 			users, files := r.U32(), r.U32()
 			e.mu.Lock()
@@ -454,4 +449,88 @@ func (e *Engine) answerCallback(addr string, crypt byte, hash ed2k.Hash) {
 	p := e.newPeer(conn, true)
 	p.obfuscated = obf
 	p.run()
+}
+
+// Servers give each client a credit for source requests and ignore, or drop,
+// a client that asks faster. KMule keeps eMule's pace: a request costs 20
+// seconds of credit and up to 15 may be sent in a row. A download is asked
+// again after srvSourcesEvery.
+const (
+	srvAskCost  = 20 * time.Second
+	srvAskBurst = 15
+)
+
+// srvSourceLoop asks the connected server for sources, one download at a
+// time: first those it was never asked about and that have no source, then
+// the ones asked longest ago.
+func (e *Engine) srvSourceLoop() {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	var conn *serverConn
+	credit := time.Duration(0)
+	last := time.Now()
+	for {
+		select {
+		case <-e.stop:
+			return
+		case <-tick.C:
+		}
+		now := time.Now()
+		e.mu.Lock()
+		s, loggedIn := e.srv, e.srvState.Connected
+		list := make([]*Download, 0, len(e.downloads))
+		for _, d := range e.downloads {
+			list = append(list, d)
+		}
+		e.mu.Unlock()
+		if s == nil || !loggedIn || !e.online() {
+			conn, last = nil, now
+			continue
+		}
+		if s != conn { // a new connection starts with full credit
+			conn, credit = s, srvAskBurst*srvAskCost
+		} else {
+			credit = min(credit+now.Sub(last), srvAskBurst*srvAskCost)
+		}
+		last = now
+		for credit >= srvAskCost {
+			d := nextForServer(list, s, now)
+			if d == nil {
+				break
+			}
+			d.mu.Lock()
+			d.srvAsked, d.srvAskedAt = s, now
+			d.mu.Unlock()
+			e.askServerForSources(d)
+			credit -= srvAskCost
+		}
+	}
+}
+
+// nextForServer picks the download that most needs asking, or nil.
+func nextForServer(list []*Download, s *serverConn, now time.Time) *Download {
+	var best *Download
+	bestRank, bestAt := 3, time.Time{}
+	for _, d := range list {
+		d.mu.Lock()
+		idle := d.Paused || d.finished || len(d.sources) >= srvWantSources
+		never := d.srvAsked != s
+		rank, at := 2, d.srvAskedAt
+		switch {
+		case never && len(d.sources) == 0:
+			rank, at = 0, d.Added
+		case never:
+			rank, at = 1, d.Added
+		case now.Sub(d.srvAskedAt) < srvSourcesEvery:
+			idle = true
+		}
+		d.mu.Unlock()
+		if idle {
+			continue
+		}
+		if best == nil || rank < bestRank || (rank == bestRank && at.Before(bestAt)) {
+			best, bestRank, bestAt = d, rank, at
+		}
+	}
+	return best
 }

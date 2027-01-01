@@ -70,6 +70,10 @@ type Download struct {
 	mapText  string
 	finished bool
 	lastSave time.Time
+
+	srvAsked   *serverConn // the server connection that was last asked for sources
+	srvAskedAt time.Time
+	udpAskedAt time.Time // last time the other servers were asked
 }
 
 func partLen(size int64, part int) int64 {

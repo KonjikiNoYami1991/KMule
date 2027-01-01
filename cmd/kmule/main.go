@@ -39,6 +39,7 @@ func main() {
 	}
 	if err := run(*data, *listen); err != nil {
 		fmt.Fprintln(os.Stderr, "kmule:", err)
+		startFailed(*listen)
 		os.Exit(1)
 	}
 }

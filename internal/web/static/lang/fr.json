@@ -313,5 +313,13 @@
  "err_net_none": "connecté ni à un serveur ni à Kad",
  "rescan": "Relire",
  "rescan_hint": "Les nouveaux fichiers sont repérés d'eux-mêmes en une minute environ ; ceci regarde tout de suite.",
- "rescan_started": "Relecture des dossiers partagés"
+ "rescan_started": "Relecture des dossiers partagés",
+ "delete": "Supprimer",
+ "orphans": "{0} {0|one:fichier partiel n'appartient|other:fichiers partiels n'appartiennent} à aucun téléchargement ({1})",
+ "orphans_text": "KMule n'y a pas touché. Ajoutez de nouveau le lien d'un fichier et ses bonnes parties sont gardées ; ou supprimez ce dont vous n'avez pas besoin.",
+ "orphans_show": "Afficher",
+ "orphans_hide": "Masquer",
+ "orphan_missing": "La fiche du téléchargement manque",
+ "orphan_damaged": "La fiche du téléchargement est endommagée",
+ "orphan_ask": "Supprimer {0} ({1}) ? Ses données ne pourront pas être récupérées."
 }

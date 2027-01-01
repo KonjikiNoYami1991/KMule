@@ -313,5 +313,13 @@
  "err_net_none": "sin conexión a un servidor ni a Kad",
  "rescan": "Releer",
  "rescan_hint": "Los archivos nuevos se detectan solos en un minuto más o menos; esto mira ahora mismo.",
- "rescan_started": "Releyendo las carpetas compartidas"
+ "rescan_started": "Releyendo las carpetas compartidas",
+ "delete": "Eliminar",
+ "orphans": "{0} {0|one:archivo parcial no pertenece|other:archivos parciales no pertenecen} a ninguna descarga ({1})",
+ "orphans_text": "KMule no los ha tocado. Si vuelves a añadir el enlace de un archivo, se conservan sus partes buenas; o elimina lo que no necesites.",
+ "orphans_show": "Mostrar",
+ "orphans_hide": "Ocultar",
+ "orphan_missing": "Falta el registro de la descarga",
+ "orphan_damaged": "El registro de la descarga está dañado",
+ "orphan_ask": "¿Eliminar {0} ({1})? Los datos que contiene no se pueden recuperar."
 }

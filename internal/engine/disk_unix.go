@@ -18,3 +18,11 @@ func freeSpace(dir string) int64 {
 
 // markSparse is for Windows: here a new file is sparse already.
 func markSparse(*os.File) {}
+
+// allocated is how many bytes of a file are on the disk, holes excluded.
+func allocated(_ string, fi os.FileInfo) int64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return int64(st.Blocks) * 512
+	}
+	return fi.Size()
+}

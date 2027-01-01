@@ -552,5 +552,13 @@
  "err_net_none": "non connesso a un server né a Kad",
  "rescan": "Rileggi",
  "rescan_hint": "I file nuovi vengono notati da soli entro un minuto circa; così si guarda subito.",
- "rescan_started": "Rileggo le cartelle condivise"
+ "rescan_started": "Rileggo le cartelle condivise",
+ "delete": "Elimina",
+ "orphans": "{0} {0|one:file parziale non appartiene|other:file parziali non appartengono} a nessun download ({1})",
+ "orphans_text": "KMule non li ha toccati. Se aggiungi di nuovo il link di un file, le sue parti buone vengono tenute; oppure elimina quello che non ti serve.",
+ "orphans_show": "Mostra",
+ "orphans_hide": "Nascondi",
+ "orphan_missing": "Manca la scheda del download",
+ "orphan_damaged": "La scheda del download è danneggiata",
+ "orphan_ask": "Eliminare {0} ({1})? I dati che contiene non si possono recuperare."
 }

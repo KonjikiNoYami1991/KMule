@@ -189,6 +189,18 @@ func (s *Server) handler(owner bool) http.Handler {
 	})
 	a("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.GetSettings()) })
 	a("PUT /api/settings", s.putSettings)
+	a("POST /api/orphans/delete", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Name string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		if err := s.eng.DeleteOrphan(in.Name); err != nil {
+			fail(w, 404, err.Error())
+			return
+		}
+		reply(w, nil)
+	})
 	a("POST /api/shares/rescan", func(w http.ResponseWriter, r *http.Request) {
 		s.eng.RescanShares()
 		reply(w, map[string]any{"ok": true})

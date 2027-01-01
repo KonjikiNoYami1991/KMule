@@ -552,5 +552,13 @@
  "err_net_none": "not connected to a server or to Kad",
  "rescan": "Read again",
  "rescan_hint": "New files are noticed by themselves within a minute or so; this looks at once.",
- "rescan_started": "Reading the shared folders again"
+ "rescan_started": "Reading the shared folders again",
+ "delete": "Delete",
+ "orphans": "{0} {0|one:part file belongs|other:part files belong} to no download ({1})",
+ "orphans_text": "KMule has not touched them. Add the link of a file again and its good parts are kept; or delete what you do not need.",
+ "orphans_show": "Show",
+ "orphans_hide": "Hide",
+ "orphan_missing": "The record of the download is missing",
+ "orphan_damaged": "The record of the download is damaged",
+ "orphan_ask": "Delete {0} ({1})? The data in it cannot be recovered."
 }

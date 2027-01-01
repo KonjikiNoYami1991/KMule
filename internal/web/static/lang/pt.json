@@ -313,5 +313,13 @@
  "err_net_none": "sem ligação a um servidor nem à Kad",
  "rescan": "Reler",
  "rescan_hint": "Os ficheiros novos são detetados sozinhos em cerca de um minuto; isto verifica já.",
- "rescan_started": "A reler as pastas partilhadas"
+ "rescan_started": "A reler as pastas partilhadas",
+ "delete": "Eliminar",
+ "orphans": "{0} {0|one:ficheiro parcial não pertence|other:ficheiros parciais não pertencem} a nenhuma transferência ({1})",
+ "orphans_text": "O KMule não lhes mexeu. Adicione de novo o link de um ficheiro e as partes boas são mantidas; ou elimine o que não precisa.",
+ "orphans_show": "Mostrar",
+ "orphans_hide": "Ocultar",
+ "orphan_missing": "Falta o registo da transferência",
+ "orphan_damaged": "O registo da transferência está danificado",
+ "orphan_ask": "Eliminar {0} ({1})? Os dados que contém não podem ser recuperados."
 }

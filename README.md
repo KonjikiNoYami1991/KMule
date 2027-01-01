@@ -421,6 +421,10 @@ being silently empty.
   **Read again** looks at once. Between one full reading and the next (ten minutes,
   more where the folders are slow) only the folders' times are looked at, so large
   shares do not keep the disks busy.
+- **Temporary folder**: KMule deletes the part files of downloads you remove and
+  nothing else. A part file whose `.part.json` is lost or damaged is left alone and
+  shown on the Overview page: add its link again and the good parts are kept, or
+  delete it there. Files of other programs in that folder are not touched.
 - Every table sorts by its columns. Long tables draw only the rows on screen, and
   the page receives only the downloads that changed, so thousands of downloads do
   not slow the page down. The engine never waits for the interface: they are
@@ -1026,6 +1030,11 @@ Una condivisione che KMule non riesce a leggere viene segnalata nella pagina
   formato testo PeerGuardian, anche zippata) viene scaricata da
   `https://upd.emule-security.org/ipfilter.zip` e aggiornata ogni sette giorni;
   indirizzo, livello e intervallo sono nelle Impostazioni.
+- **Cartella temporanea**: KMule cancella i file parziali dei download che rimuovi e
+  nient'altro. Un file parziale che ha perso il suo `.part.json`, o lo ha danneggiato,
+  resta dov'è e compare nella Panoramica: aggiungi di nuovo il link e le parti buone
+  vengono tenute, oppure eliminalo da lì. I file di altri programmi in quella cartella
+  non vengono toccati.
 - **Condivisione**: un file aggiunto a una cartella condivisa viene notato entro un
   minuto circa, e **Rileggi** guarda subito. Tra una lettura completa e l'altra (dieci
   minuti, di più dove le cartelle sono lente) si guardano solo gli orari delle

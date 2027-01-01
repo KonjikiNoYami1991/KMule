@@ -77,6 +77,7 @@ type Engine struct {
 	folders    []FolderStatus
 	scanning   bool
 	rescan     chan struct{}
+	orphans    []Orphan         // part files that belong to no download
 	trash      []string         // files of removed downloads the system did not let go
 	glanceTook time.Duration    // the shares' loop only: how long the last look at the folders took
 	shareDirs  map[string]int64 // folders read by the last scan, with their times
@@ -343,15 +344,24 @@ func (e *Engine) loadDownloads() {
 			continue
 		}
 		d := &Download{}
-		if json.Unmarshal(b, d) != nil || d.Size <= 0 {
-			e.Logf("skipping unreadable download state %s", m)
+		// The name must be the one the file's hash gives: otherwise this is
+		// not ours, or not any more, and another file would be opened.
+		if json.Unmarshal(b, d) != nil || d.Size <= 0 || filepath.Base(m) != d.Hash.String()+".part.json" {
+			part := strings.TrimSuffix(m, ".json")
+			if fi, err := os.Lstat(part); err == nil && partName.MatchString(filepath.Base(part)) {
+				e.addOrphan(Orphan{Name: filepath.Base(part), Size: diskUse(part, fi), Damaged: true})
+			} else {
+				e.Logf("skipping unreadable download state %s", m)
+			}
 			continue
 		}
+		e.trustPart(d)
 		if err := openDownload(e.set.TempDir, d); err != nil {
 			e.Logf("cannot reopen %s: %v", d.Name, err)
 			continue
 		}
 		e.downloads[d.Hash] = d
+		go e.recheck(d)
 	}
 	if n := len(e.downloads); n > 0 {
 		e.Logf("resumed %d downloads", n)
@@ -376,7 +386,11 @@ func (e *Engine) addDownload(l ed2k.Link) error {
 	d, exists := e.downloads[l.Hash]
 	if !exists {
 		d = &Download{Hash: l.Hash, Name: l.Name, Size: l.Size, Added: time.Now(), AICH: l.AICH, AICHTrusted: l.AICH != nil}
-		if err := openDownload(e.set.TempDir, d); err != nil {
+		err := e.takeOrphanLocked(d)
+		if err == nil {
+			err = openDownload(e.set.TempDir, d)
+		}
+		if err != nil {
 			e.mu.Unlock()
 			return fmt.Errorf("cannot create the part file in %s: %w", e.set.TempDir, err)
 		}
@@ -393,6 +407,7 @@ func (e *Engine) addDownload(l ed2k.Link) error {
 		e.addSource(d, src, 0, "link", 0, ed2k.Hash{})
 	}
 	if !exists {
+		go e.recheck(d)
 		e.Logf("download added: %s (%d bytes)", l.Name, l.Size) // srvSourceLoop asks the server
 	}
 	return nil
@@ -466,7 +481,7 @@ func (e *Engine) completeDownload(d *Download) {
 		dir = e.arrDirLocked(d.Category)
 		e.mu.Unlock()
 		if ownDir = arrOwnDir(d.Name); ownDir {
-			dir = filepath.Join(dir, arrBase(d.Name))
+			dir = uniquePath(filepath.Join(dir, arrBase(d.Name))) // its own: it may be deleted as a whole later
 		}
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			e.Logf("cannot create %s: %v", dir, err)
@@ -719,6 +734,7 @@ type Overview struct {
 	IncomingOK    bool           `json:"incoming_ok"`
 	IPFilter      IPFilterStatus `json:"ipfilter"`
 	VPN           VPNBrief       `json:"vpn"`
+	Orphans       []Orphan       `json:"orphans"` // part files no download uses
 }
 
 // Overview returns the status summary.
@@ -732,6 +748,7 @@ func (e *Engine) Overview() Overview {
 		o.DownloadSpeed += d.speed
 		d.mu.Unlock()
 	}
+	o.Orphans = append([]Orphan{}, e.orphans...)
 	temp, incoming := e.set.TempDir, e.set.IncomingDir
 	e.mu.Unlock()
 	o.Kad = e.KadStatus()

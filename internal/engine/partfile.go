@@ -53,6 +53,9 @@ type Download struct {
 	// for a block that is on disk. The part is still verified as a whole
 	// when its last block arrives.
 	Kept map[int]string `json:"blocks,omitempty"`
+	// Recheck: the part file was there before this record of it, so its
+	// parts are to be checked before anything is written.
+	Recheck bool `json:"recheck,omitempty"`
 
 	mu       sync.Mutex
 	file     *partIO
@@ -76,6 +79,7 @@ type Download struct {
 	mapKey    [3]int
 	mapText   string
 	finished  bool
+	checking  bool // recheck is at work
 	closed    bool // the files are no longer ours to write
 	lastSave  time.Time
 	lastAlive time.Time // when it last had a source
@@ -232,7 +236,7 @@ type blockRef struct{ part, block int }
 func (d *Download) reserve(peerParts []bool, n int, who *source) []blockRef {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.needsHashset() || d.Paused || d.finished {
+	if d.needsHashset() || d.Recheck || d.Paused || d.finished {
 		return nil
 	}
 	if d.owner == nil {
@@ -309,7 +313,7 @@ const (
 func (d *Download) takeOver(peerParts []bool, n int, who *source) []blockRef {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if who == nil || d.Paused || d.finished || who.speed <= 0 {
+	if who == nil || d.Recheck || d.Paused || d.finished || who.speed <= 0 {
 		return nil
 	}
 	var out []blockRef

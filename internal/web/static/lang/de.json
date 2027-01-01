@@ -313,5 +313,13 @@
  "err_net_none": "weder mit einem Server noch mit Kad verbunden",
  "rescan": "Neu einlesen",
  "rescan_hint": "Neue Dateien werden von selbst nach etwa einer Minute bemerkt; hiermit sofort.",
- "rescan_started": "Freigegebene Ordner werden neu eingelesen"
+ "rescan_started": "Freigegebene Ordner werden neu eingelesen",
+ "delete": "Löschen",
+ "orphans": "{0} {0|one:Teildatei gehört|other:Teildateien gehören} zu keinem Download ({1})",
+ "orphans_text": "KMule hat sie nicht angerührt. Füge den Link einer Datei erneut hinzu, dann bleiben ihre guten Teile erhalten; oder lösche, was du nicht brauchst.",
+ "orphans_show": "Zeigen",
+ "orphans_hide": "Ausblenden",
+ "orphan_missing": "Die Beschreibung des Downloads fehlt",
+ "orphan_damaged": "Die Beschreibung des Downloads ist beschädigt",
+ "orphan_ask": "{0} ({1}) löschen? Die Daten darin lassen sich nicht wiederherstellen."
 }

@@ -31,3 +31,19 @@ func markSparse(f *os.File) {
 	var n uint32
 	syscall.DeviceIoControl(syscall.Handle(f.Fd()), fsctlSetSparse, nil, 0, nil, 0, &n, nil)
 }
+
+var getCompressedFileSize = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCompressedFileSizeW")
+
+// allocated is how many bytes of a file are on the disk, holes excluded.
+func allocated(path string, fi os.FileInfo) int64 {
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return fi.Size()
+	}
+	var high uint32
+	low, _, callErr := getCompressedFileSize.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&high)))
+	if uint32(low) == 0xFFFFFFFF && callErr != syscall.Errno(0) {
+		return fi.Size()
+	}
+	return int64(high)<<32 | int64(uint32(low))
+}

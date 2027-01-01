@@ -313,5 +313,13 @@
  "err_net_none": "未连接到服务器或 Kad",
  "rescan": "重新读取",
  "rescan_hint": "新文件会在大约一分钟内自动发现；点此立即检查。",
- "rescan_started": "正在重新读取共享文件夹"
+ "rescan_started": "正在重新读取共享文件夹",
+ "delete": "删除",
+ "orphans": "{0} 个临时文件不属于任何下载（{1}）",
+ "orphans_text": "KMule 没有动过它们。重新添加某个文件的链接即可保留其完好的部分；也可以删除不需要的文件。",
+ "orphans_show": "显示",
+ "orphans_hide": "隐藏",
+ "orphan_missing": "缺少下载记录",
+ "orphan_damaged": "下载记录已损坏",
+ "orphan_ask": "删除 {0}（{1}）？其中的数据无法恢复。"
 }

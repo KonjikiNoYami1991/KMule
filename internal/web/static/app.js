@@ -518,6 +518,12 @@ const VIEWS = {
     if (ov.temp_ok && ov.temp_free >= 0 && ov.temp_free < low) note("warn", t("p_space", t("temp")), bytes(ov.temp_free));
     const folders = (state.data.shared || {}).folders || [];
     if (folders.some((f) => f.problem || f.unreadable)) note("warn", t("p_share"), t("p_share_text"), h("button", { class: "btn small", onclick: () => go("sharing") }, t("sharing")));
+    const lone = ov.orphans || [];
+    if (lone.length) {
+      const drop = (o) => guard(async () => { if (await ask(t("orphan_ask", o.name, bytes(o.size)), { ok: t("delete"), danger: true })) { await api("POST", "orphans/delete", { name: o.name }); refresh(); } });
+      note("warn", t("orphans", lone.length, bytes(lone.reduce((n, o) => n + o.size, 0))), t("orphans_text"), h("button", { class: "btn small", onclick: () => { state.orphans = !state.orphans; render(); } }, t(state.orphans ? "orphans_hide" : "orphans_show")));
+      if (state.orphans) notes.push(h("div", { class: "panel" }, h("table", {}, h("tbody", {}, lone.map((o) => h("tr", {}, h("td", {}, h("div", { class: "mono" }, o.name), h("div", { class: "why" }, t(o.damaged ? "orphan_damaged" : "orphan_missing"))), h("td", { class: "num" }, bytes(o.size)), h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small danger", onclick: drop(o) }, t("delete"))))))))));
+    }
     if (!notes.length) note("ok", t("all_good"), t("all_good_text"));
     const card = (title, big, sub) => h("div", { class: "card" }, h("h3", {}, title), h("div", { class: "big" }, big), h("div", { class: "sub" }, sub));
     return h("div", {}, notes, h("div", { class: "grid" },

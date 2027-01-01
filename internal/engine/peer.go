@@ -464,6 +464,7 @@ func (p *peer) handle(pkt ed2k.Packet) error {
 			if err := p.dl.setHashset(set); err != nil {
 				return err
 			}
+			p.e.recheck(p.dl) // now there is something to compare with
 		}
 		return p.askForSlot()
 	case ed2k.OpFileReqAnsNoFile:

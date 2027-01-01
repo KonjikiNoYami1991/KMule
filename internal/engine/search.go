@@ -24,6 +24,9 @@ type SearchParams struct {
 	MaxSize    int64  `json:"max_size"`
 	MinSources int    `json:"min_sources"`
 	Ext        string `json:"ext"`
+	// Any holds words of which one is enough, beside the query's words that
+	// must all be there: the ways an episode is written, for instance.
+	Any []string `json:"-"`
 }
 
 // SearchResult is one file found by a search.
@@ -103,10 +106,10 @@ func (p *SearchParams) matches(r *SearchResult) bool {
 func (p *SearchParams) serverExpr(words []string) []byte {
 	var terms [][]byte
 	for _, word := range words {
-		var w ed2k.Writer
-		w.U8(0x01)
-		w.Str(word)
-		terms = append(terms, w.Bytes())
+		terms = append(terms, ed2k.WordTerm(word))
+	}
+	if len(p.Any) > 0 {
+		terms = append(terms, ed2k.AnyOf(p.Any))
 	}
 	str := func(tag byte, v string) {
 		var w ed2k.Writer
@@ -148,14 +151,7 @@ func (p *SearchParams) serverExpr(words []string) []byte {
 	if p.Ext != "" {
 		str(0x04, p.Ext)
 	}
-	var w ed2k.Writer
-	for i, term := range terms {
-		if i < len(terms)-1 {
-			w.U16(0) // AND
-		}
-		w.Write(term)
-	}
-	return w.Bytes()
+	return ed2k.AllOf(terms)
 }
 
 // StartSearch opens a new search on the server, on Kad, or on both.
@@ -319,22 +315,33 @@ func readSearchItem(r *ed2k.Reader) (SearchResult, bool) {
 	return res, true
 }
 
-// kadSearch asks Kad for the longest word and keeps the files whose names
-// hold all the others.
+// kadSearch asks Kad for the longest word, telling the nodes which other
+// words the names must hold, and checks the answers itself as well.
 func (e *Engine) kadSearch(node *kad.Node, words []string, search *Search) {
-	best := ""
+	best := 0
 	for i, w := range words {
 		words[i] = strings.ToLower(w)
-		if len(w) > len(best) {
-			best = words[i]
+		if len(w) > len(words[best]) {
+			best = i
 		}
 	}
-	node.SearchKeyword(best, func(f kad.KeyFile) {
-		name := strings.ToLower(f.Name)
-		for _, w := range words {
-			if !strings.Contains(name, w) {
-				return
-			}
+	var terms [][]byte
+	for i, w := range words {
+		if i != best {
+			terms = append(terms, ed2k.WordTerm(w))
+		}
+	}
+	any := search.Any
+	if len(any) > 0 {
+		terms = append(terms, ed2k.AnyOf(any))
+	}
+	var expr *ed2k.Expr
+	if len(terms) > 0 {
+		expr = ed2k.ParseExpr(ed2k.NewReader(ed2k.AllOf(terms)))
+	}
+	node.SearchKeyword(words[best], ed2k.AllOf(terms), func(f kad.KeyFile) {
+		if expr != nil && !expr.Match(ed2k.WordSet(f.Name)) {
+			return
 		}
 		res := SearchResult{Hash: f.Hash.String(), Name: ed2k.SafeName(f.Name), Size: f.Size, Sources: f.Sources, Network: "kad"}
 		if res.Name == "" || res.Size <= 0 {

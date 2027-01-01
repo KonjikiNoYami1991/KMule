@@ -192,6 +192,9 @@ func categoriesOf(r engine.SearchResult, family int) []int {
 	return out
 }
 
+// seasonEpisodes is how many episodes a search for a whole season names.
+const seasonEpisodes = 32
+
 const placeholderHash = "00000000000000000000000000000000"
 
 // btih dresses an eD2K hash as the hash of a torrent, which is what those
@@ -241,39 +244,51 @@ func (s *Server) torznab(w http.ResponseWriter, r *http.Request) {
 			results = []engine.SearchResult{{Hash: placeholderHash, Name: "KMule is connected - eD2K has no feed of new files", Size: 1}}
 		}
 	} else {
-		var queries [][]string
+		type query struct {
+			words []string
+			any   []string // one of these is enough
+		}
+		var queries []query
 		var keep *regexp.Regexp
 		season, errS := strconv.Atoi(strings.TrimLeft(strings.ToLower(q.Get("season")), "s"))
 		ep := q.Get("ep")
+		// The two ways episodes are written on eD2K. Each is one word for
+		// a server or a Kad node, so they are asked as "one of these".
+		episode := func(n int) []string {
+			return []string{fmt.Sprintf("s%02de%02d", season, n), fmt.Sprintf("%dx%02d", season, n)}
+		}
 		switch {
 		case t == "tvsearch" && errS == nil && strings.Contains(ep, "/"): // a daily show: year and month/day
-			queries = [][]string{append(append([]string{}, title...), append([]string{strconv.Itoa(season)}, strings.Split(ep, "/")...)...)}
+			queries = []query{{words: append(append([]string{}, title...), append([]string{strconv.Itoa(season)}, strings.Split(ep, "/")...)...)}}
 		case t == "tvsearch" && errS == nil && ep != "":
 			n, err := strconv.Atoi(ep)
 			if err != nil {
 				torznabError(w, 201, "Incorrect parameter")
 				return
 			}
-			// The two ways episodes are written on eD2K; each is one word
-			// for a server, so each needs its own search.
-			queries = [][]string{
-				append(append([]string{}, title...), fmt.Sprintf("s%02de%02d", season, n)),
-				append(append([]string{}, title...), fmt.Sprintf("%dx%02d", season, n)),
-			}
+			queries = []query{{words: title, any: episode(n)}}
 			keep = episodeMatch(season, n)
 		case t == "tvsearch" && errS == nil:
-			queries = [][]string{title}
+			// A search for the title alone is cut short by the server at a
+			// few hundred files of any season, so the season's episodes
+			// are asked by name as well; the title alone still finds the
+			// season packs.
+			var all []string
+			for n := 1; n <= seasonEpisodes; n++ {
+				all = append(all, episode(n)...)
+			}
+			queries = []query{{words: title, any: all}, {words: title}}
 			keep = seasonMatch(season)
 		case yearWord.MatchString(title[len(title)-1]) && len(title) > 1:
-			queries = [][]string{title, title[:len(title)-1]} // many names on eD2K leave the year out
+			queries = []query{{words: title}, {words: title[:len(title)-1]}} // many names on eD2K leave the year out
 		default:
-			queries = [][]string{title}
+			queries = []query{{words: title}}
 		}
 		seen := map[string]bool{}
 		var lastErr error
 		answered := false
-		for _, words := range queries {
-			found, err := s.eng.ArrSearch(r.Context(), strings.Join(words, " "))
+		for _, one := range queries {
+			found, err := s.eng.ArrSearch(r.Context(), strings.Join(one.words, " "), one.any)
 			if err != nil {
 				lastErr = err
 				continue

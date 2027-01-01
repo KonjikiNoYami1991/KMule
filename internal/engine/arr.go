@@ -569,11 +569,14 @@ type ArrQuery struct {
 // ArrSearch runs one search on the server and on Kad and waits for the
 // answers. Answers are remembered for a while, since those programs ask
 // the same thing again and again and servers ban who searches too often.
-func (e *Engine) ArrSearch(ctx context.Context, words string) ([]SearchResult, error) {
-	key := strings.Join(strings.Fields(strings.ToLower(words)), " ")
-	if key == "" {
+//
+// any holds words of which one is enough: the ways an episode is written.
+func (e *Engine) ArrSearch(ctx context.Context, words string, any []string) ([]SearchResult, error) {
+	query := strings.Join(strings.Fields(strings.ToLower(words)), " ")
+	if query == "" {
 		return nil, errors.New("empty search")
 	}
+	key := query + "\x00" + strings.Join(any, " ")
 	e.mu.Lock()
 	e.arrInitLocked()
 	for k, c := range e.arr.cache {
@@ -628,7 +631,7 @@ func (e *Engine) ArrSearch(ctx context.Context, words string) ([]SearchResult, e
 			return finish(nil, ctx.Err())
 		}
 	}
-	s, err := e.startSearch(SearchParams{Query: key, Method: "auto"}, true)
+	s, err := e.startSearch(SearchParams{Query: query, Method: "auto", Any: any}, true)
 	if s == nil {
 		return finish(nil, err)
 	}
@@ -732,7 +735,11 @@ func (e *Engine) ArrFilter(results []SearchResult, kinds []string) []SearchResul
 		for _, k := range kinds {
 			ok = ok || r.Type == k
 		}
-		if !ok || r.Sources < a.minSources() || fakes[r.Hash] {
+		// Kad counts the sources each node heard of, which is often one
+		// even for a file that many have: there the limit would hide
+		// nearly everything, so it holds for what servers report.
+		enough := r.Sources >= a.minSources() || (r.Network == "kad" && r.Sources >= 1)
+		if !ok || !enough || fakes[r.Hash] || notOnED2K(r.Hash) {
 			continue
 		}
 		if r.Type == "video" && r.Size < a.minSize() {
@@ -752,6 +759,12 @@ func (e *Engine) ArrFilter(results []SearchResult, kinds []string) []SearchResul
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Sources > out[j].Sources })
 	return out
 }
+
+// notOnED2K recognises entries that only advertise a file of another
+// network, as the "[torrent ...]" and "[usenet ...]" ones seen on the real
+// network do: their hashes all begin with ed2b01, which the hash of a real
+// file does once in sixteen million. Nothing can be downloaded from them.
+func notOnED2K(hash string) bool { return strings.HasPrefix(strings.ToLower(hash), "ed2b01") }
 
 // ArrRemember keeps what was offered, for the feeds those programs read
 // when they are not searching for anything in particular.

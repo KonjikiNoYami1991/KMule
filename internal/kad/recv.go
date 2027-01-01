@@ -2,6 +2,7 @@ package kad
 
 import (
 	"net"
+	"slices"
 	"time"
 
 	"kmule/internal/ed2k"
@@ -219,10 +220,25 @@ func (n *Node) handle(addr *net.UDPAddr, opcode byte, data []byte, senderKey uin
 	case opSearchKeyReq:
 		var target ID
 		copy(target[:], r.Bytes(16))
-		start := int(r.U16() & 0x7FFF)
-		if r.Err == nil {
-			n.sendResults(reply, target, n.index.keywords(target), start)
+		start := r.U16()
+		if r.Err != nil {
+			return
 		}
+		entries := n.index.keywords(target)
+		if start&0x8000 != 0 { // the names must also satisfy an expression
+			expr := ed2k.ParseExpr(r)
+			if expr == nil {
+				return
+			}
+			kept := entries[:0]
+			for _, e := range entries {
+				if expr.Match(ed2k.WordSet(tagStr(e.tags, tagFileName))) {
+					kept = append(kept, e)
+				}
+			}
+			entries, start = kept, 0
+		}
+		n.sendResults(reply, target, entries, int(start&0x7FFF))
 
 	case opSearchRes:
 		r.Bytes(16) // the sender's ID
@@ -230,9 +246,9 @@ func (n *Node) handle(addr *net.UDPAddr, opcode byte, data []byte, senderKey uin
 		copy(target[:], r.Bytes(16))
 		count := int(r.U16())
 		n.mu.Lock()
-		cb := n.searches[target]
+		cbs := slices.Clone(n.searches[target])
 		n.mu.Unlock()
-		if cb == nil || !(n.asked(addr.IP, opSearchSrcReq) || n.asked(addr.IP, opSearchKeyReq)) {
+		if len(cbs) == 0 || !(n.asked(addr.IP, opSearchSrcReq) || n.asked(addr.IP, opSearchKeyReq)) {
 			return
 		}
 		for i := 0; i < count && r.Err == nil; i++ {
@@ -240,7 +256,9 @@ func (n *Node) handle(addr *net.UDPAddr, opcode byte, data []byte, senderKey uin
 			copy(id[:], r.Bytes(16))
 			tags := readTags(r)
 			if r.Err == nil {
-				cb(id, tags)
+				for _, cb := range cbs {
+					(*cb)(id, tags)
+				}
 			}
 		}
 

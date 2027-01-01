@@ -226,17 +226,13 @@ func serve(c net.Conn) {
 			log.Printf("%s asks a callback from %d: relayed", host, id)
 			send(target, ed2k.OpCallbackReqd, w.Bytes())
 		case ed2k.OpSearchRequest:
-			words := searchWords(pkt.Data)
+			words, match := searchWords(pkt.Data)
 			var w ed2k.Writer
 			var body ed2k.Writer
 			count := uint32(0)
 			mu.Lock()
 			for h, f := range files {
-				ok := len(words) > 0
-				for _, word := range words {
-					ok = ok && strings.Contains(strings.ToLower(f.name), word)
-				}
-				if !ok {
+				if !match(f.name) {
 					continue
 				}
 				count++
@@ -267,21 +263,27 @@ func serve(c net.Conn) {
 	}
 }
 
-// searchWords pulls the plain keywords out of a search tree.
-func searchWords(b []byte) []string {
+// searchWords reads a search tree: the words to show in the log, and a
+// test for names. Like real servers it matches whole words and understands
+// AND, OR and NOT.
+func searchWords(b []byte) ([]string, func(name string) bool) {
+	expr := ed2k.ParseExpr(ed2k.NewReader(b))
+	if expr == nil {
+		return nil, func(string) bool { return false }
+	}
 	var words []string
-	r := ed2k.NewReader(b)
-	for r.Len() > 0 && r.Err == nil {
-		switch r.U8() {
-		case 0x00:
-			r.U8()
-		case 0x01:
-			words = append(words, strings.ToLower(r.Str()))
-		default:
-			return words // typed terms are not needed for tests
+	var walk func(e *ed2k.Expr)
+	walk = func(e *ed2k.Expr) {
+		if e.Op == 'w' && len(words) < 6 {
+			words = append(words, e.Words...)
+		}
+		if e.L != nil {
+			walk(e.L)
+			walk(e.R)
 		}
 	}
-	return words
+	walk(expr)
+	return words, func(name string) bool { return expr.Match(ed2k.WordSet(name)) }
 }
 
 // serveUDP answers the requests that clients send to servers they are not
@@ -355,15 +357,11 @@ func serveUDP(listen string) {
 			if op == 0x90 {
 				r.Tags()
 			}
-			words := searchWords(r.Rest())
+			words, match := searchWords(r.Rest())
 			count := 0
 			mu.Lock()
 			for h, f := range files {
-				ok := len(words) > 0
-				for _, word := range words {
-					ok = ok && strings.Contains(strings.ToLower(f.name), word)
-				}
-				if !ok || count >= 20 {
+				if !match(f.name) || count >= 20 {
 					continue
 				}
 				count++

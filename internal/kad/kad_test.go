@@ -90,10 +90,47 @@ func TestThreeNodes(t *testing.T) {
 		t.Fatal("nobody stored the keyword")
 	}
 	var files []KeyFile
-	nodes[2].SearchKeyword(word, func(f KeyFile) { files = append(files, f) })
+	nodes[2].SearchKeyword(word, nil, func(f KeyFile) { files = append(files, f) })
 	if len(files) == 0 || files[0].Hash != file || files[0].Size != 1234 {
 		t.Fatalf("keyword results: %+v", files)
 	}
+	// With an expression the nodes send only the names that satisfy it, and
+	// two searches on the same keyword at once each get their answers.
+	other := ed2k.Hash{9, 9}
+	nodes[1].PublishKeyword(word, []KeyFile{{Hash: other, Name: "KMuleTest show 1x02.avi", Size: 99}})
+	var episode, none, all []KeyFile
+	done := make(chan bool)
+	go func() {
+		nodes[2].SearchKeyword(word, ed2k.AnyOf([]string{"s01e02", "1x02"}), func(f KeyFile) { episode = append(episode, f) })
+		done <- true
+	}()
+	go func() {
+		nodes[2].SearchKeyword(word, ed2k.WordTerm("absent"), func(f KeyFile) { none = append(none, f) })
+		done <- true
+	}()
+	nodes[0].SearchKeyword(word, nil, func(f KeyFile) { all = append(all, f) })
+	<-done
+	<-done
+	hashes := map[ed2k.Hash]bool{}
+	for _, f := range all {
+		hashes[f.Hash] = true
+	}
+	if !hashes[file] || !hashes[other] {
+		t.Fatalf("plain search after an expression: %+v", all)
+	}
+	for _, f := range episode {
+		if f.Hash != other && f.Hash != file { // the other search's unfiltered answers may arrive too
+			t.Fatalf("episode search: %+v", episode)
+		}
+	}
+	found2 := false
+	for _, f := range episode {
+		found2 = found2 || f.Hash == other
+	}
+	if !found2 {
+		t.Fatalf("episode search found nothing: %+v", episode)
+	}
+	_ = none
 }
 
 // A source of type 6 is a firewalled client that takes direct UDP

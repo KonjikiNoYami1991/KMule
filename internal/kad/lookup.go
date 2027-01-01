@@ -169,12 +169,11 @@ type Source struct {
 // onResults registers a handler for search results about target while fn
 // runs, and for a short time after, since answers trickle in.
 func (n *Node) onResults(target ID, cb func(ID, []Tag), fn func() int) int {
+	// Several searches may wait on one target: two keyword searches that
+	// share their longest word. Each gets every answer and keeps its own.
+	mine := &cb
 	n.mu.Lock()
-	if n.searches[target] != nil {
-		n.mu.Unlock()
-		return 0 // the same search is already running
-	}
-	n.searches[target] = cb
+	n.searches[target] = append(n.searches[target], mine)
 	n.mu.Unlock()
 	asked := fn()
 	if asked > 0 {
@@ -184,7 +183,17 @@ func (n *Node) onResults(target ID, cb func(ID, []Tag), fn func() int) int {
 		}
 	}
 	n.mu.Lock()
-	delete(n.searches, target)
+	left := n.searches[target][:0:0]
+	for _, one := range n.searches[target] {
+		if one != mine {
+			left = append(left, one)
+		}
+	}
+	if len(left) == 0 {
+		delete(n.searches, target)
+	} else {
+		n.searches[target] = left
+	}
 	n.mu.Unlock()
 	return asked
 }
@@ -313,8 +322,11 @@ func Keywords(text string) []string {
 	return out
 }
 
-// SearchKeyword finds files published under a keyword.
-func (n *Node) SearchKeyword(word string, found func(KeyFile)) int {
+// SearchKeyword finds files published under a keyword. terms, when not
+// empty, is a search expression the names must also satisfy: the nodes
+// apply it, so that a common keyword does not fill the answer with
+// other files.
+func (n *Node) SearchKeyword(word string, terms []byte, found func(KeyFile)) int {
 	target := KeywordID(word)
 	return n.onResults(target, func(id ID, tags []Tag) {
 		name, size := tagStr(tags, tagFileName), tagInt(tags, tagFileSize)
@@ -325,7 +337,12 @@ func (n *Node) SearchKeyword(word string, found func(KeyFile)) int {
 		return n.lookup(target, findValue, func(c *contact) {
 			var w ed2k.Writer
 			w.Write(target[:])
-			w.U16(0)
+			if len(terms) > 0 {
+				w.U16(0x8000) // an expression follows
+				w.Write(terms)
+			} else {
+				w.U16(0)
+			}
 			n.sendTo(c, opSearchKeyReq, w.Bytes())
 		})
 	})

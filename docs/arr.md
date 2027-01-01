@@ -52,6 +52,10 @@ a tool such as Unpackerr.
 
 - **No fakes on purpose.** Only files of the right kind are offered (no
   programs among films), with at least 2 sources, and videos of at least 20 MB.
+  Files found only on Kad need one source, because each Kad node counts only
+  the sources it heard of. Entries that only advertise a file of another
+  network ("[torrent …]", "[usenet …]", whose hashes begin with `ed2b01`) are
+  left out: nothing can be downloaded from them on eD2K.
   Once per server KMule also searches for words no file can have: a server
   that answers is inventing results, and what it adds to the names is used to
   discard its fakes. All three limits are in the panel.
@@ -86,7 +90,8 @@ Not tried: Whisparr, Mylar3, LazyLibrarian and the Readarr forks. They use the
 same Torznab and qBittorrent interfaces, so they should work, but nobody has
 seen it yet. Bazarr has nothing to connect: it only fetches subtitles.
 
-Not tried on the real eD2K network yet.
+On the real network the two interfaces were tried by hand, without the
+programs: searches, episode filter, adding, unpacking, removing.
 
 ---
 
@@ -145,6 +150,10 @@ uno strumento come Unpackerr.
 
 - **Niente falsi, per scelta.** Vengono proposti solo file del tipo giusto
   (niente programmi tra i film), con almeno 2 fonti, e video di almeno 20 MB.
+  Ai file trovati solo su Kad basta una fonte, perché ogni nodo Kad conta solo
+  le fonti di cui ha sentito parlare. Le voci che pubblicizzano soltanto un
+  file di un'altra rete ("[torrent …]", "[usenet …]", con hash che iniziano
+  per `ed2b01`) vengono escluse: su eD2K non c'è nulla da scaricare.
   Una volta per server KMule cerca anche parole che nessun file può avere: un
   server che risponde sta inventando i risultati, e ciò che aggiunge ai nomi
   serve a scartare i suoi falsi. I tre limiti sono nel riquadro.
@@ -180,4 +189,5 @@ stesse interfacce Torznab e qBittorrent, quindi dovrebbero funzionare, ma
 nessuno l'ha ancora visto. Bazarr non ha nulla da collegare: scarica solo
 sottotitoli.
 
-Non ancora provato sulla rete eD2K vera.
+Sulla rete vera le due interfacce sono state provate a mano, senza i
+programmi: ricerche, filtro degli episodi, aggiunta, estrazione, rimozione.

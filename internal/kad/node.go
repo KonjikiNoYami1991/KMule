@@ -82,7 +82,7 @@ type Node struct {
 	subnets  map[string]int
 	tracked  map[string]time.Time // "ip/opcode" of requests we sent
 	lookups  map[ID][]*lookup
-	searches map[ID]func(answer ID, tags []Tag)
+	searches map[ID][]*func(answer ID, tags []Tag)
 	flood    map[string]int
 	extIP    net.IP
 	fwAcks   int
@@ -133,7 +133,7 @@ type savedContact struct {
 // New opens the UDP port. The node's own ID is kept in the state folder.
 func New(cfg Config) (*Node, error) {
 	n := &Node{cfg: cfg, byIP: map[string]*contact{}, subnets: map[string]int{}, tracked: map[string]time.Time{}, udpAsked: map[string]time.Time{},
-		lookups: map[ID][]*lookup{}, searches: map[ID]func(ID, []Tag){}, flood: map[string]int{}, stores: map[ID]int{},
+		lookups: map[ID][]*lookup{}, searches: map[ID][]*func(ID, []Tag){}, flood: map[string]int{}, stores: map[ID]int{},
 		index: newIndex(), stop: make(chan struct{}), fwNeed: 2}
 	rand.Read(n.secret[:])
 	var st savedState

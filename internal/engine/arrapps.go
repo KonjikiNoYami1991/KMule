@@ -1,14 +1,17 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -300,12 +303,25 @@ var arrHTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.
 
 // arrCall asks one of those programs. Errors never hold the key.
 func arrCall(ctx context.Context, app ArrApp, method, path string, out any) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, method, app.URL+path, nil)
+	return arrSend(ctx, app, method, path, nil, out)
+}
+
+// arrSend is arrCall with something to send.
+func arrSend(ctx context.Context, app ArrApp, method, path string, in, out any) (int, error) {
+	var send io.Reader
+	if in != nil {
+		b, _ := json.Marshal(in)
+		send = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, app.URL+path, send)
 	if err != nil {
 		return 0, errors.New(app.URL + ": bad address")
 	}
 	req.Header.Set("X-Api-Key", app.Key)
 	req.Header.Set("Accept", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	res, err := arrHTTP.Do(req)
 	if err != nil {
 		var ue *url.Error
@@ -320,6 +336,17 @@ func arrCall(ctx context.Context, app ArrApp, method, path string, out any) (int
 	case res.StatusCode == 401 || res.StatusCode == 403:
 		return res.StatusCode, errors.New(app.URL + " refuses the API key")
 	case res.StatusCode >= 300:
+		// What the program did not like, in its own words.
+		var why []struct {
+			ErrorMessage string `json:"errorMessage"`
+		}
+		if json.Unmarshal(body, &why) == nil && len(why) > 0 && why[0].ErrorMessage != "" {
+			msg := why[0].ErrorMessage
+			if len(msg) > 300 {
+				msg = msg[:300]
+			}
+			return res.StatusCode, fmt.Errorf("%s: %s", app.URL, msg)
+		}
 		return res.StatusCode, fmt.Errorf("%s answers %d", app.URL, res.StatusCode)
 	}
 	if out != nil && json.Unmarshal(body, out) != nil {
@@ -351,12 +378,22 @@ func arrAppInfo(ctx context.Context, app ArrApp) (api, name, version string, err
 	return "", "", "", err
 }
 
-// ArrTestApp tries the address and key of a program. An empty key means the
-// one stored for that address.
-func (e *Engine) ArrTestApp(ctx context.Context, rawURL, key string) (name, version string, err error) {
+// ArrAppState is what a program answers and how far it is tied to KMule.
+type ArrAppState struct {
+	URL     string `json:"url"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Indexer bool   `json:"indexer"` // KMule is among its indexers
+	Client  bool   `json:"client"`  // KMule is among its download clients
+	Queue   bool   `json:"queue"`   // it has a queue of downloads: it can be told to give one up
+}
+
+// arrAppKey is the key to use for an address: the one given, or else the
+// one stored.
+func (e *Engine) arrAppKey(rawURL, key string) (ArrApp, error) {
 	u, err := cleanAppURL(rawURL)
 	if err != nil {
-		return "", "", err
+		return ArrApp{}, err
 	}
 	key = strings.TrimSpace(key)
 	if key == "" {
@@ -369,18 +406,167 @@ func (e *Engine) ArrTestApp(ctx context.Context, rawURL, key string) (name, vers
 		e.mu.Unlock()
 	}
 	if key == "" {
-		return "", "", errors.New("the API key is missing")
+		return ArrApp{}, errors.New("the API key of " + u + " is missing")
 	}
-	api, name, version, err := arrAppInfo(ctx, ArrApp{URL: u, Key: key})
+	return ArrApp{URL: u, Key: key}, nil
+}
+
+// arrEntry is an indexer or a download client as those programs describe
+// it: only what KMule reads; the rest goes back as it came.
+type arrEntry = map[string]any
+
+func arrField(entry arrEntry, name string) any {
+	fields, _ := entry["fields"].([]any)
+	for _, f := range fields {
+		if m, _ := f.(map[string]any); m != nil && m["name"] == name {
+			return m["value"]
+		}
+	}
+	return nil
+}
+
+func arrSetField(entry arrEntry, name string, value any) {
+	fields, _ := entry["fields"].([]any)
+	for _, f := range fields {
+		if m, _ := f.(map[string]any); m != nil && m["name"] == name {
+			m["value"] = value
+		}
+	}
+}
+
+// arrOurs finds KMule among the indexers or download clients of a program:
+// by its name, or by the paths only KMule has.
+func arrOurs(list []arrEntry) arrEntry {
+	for _, entry := range list {
+		base, _ := arrField(entry, "baseUrl").(string)
+		urlBase, _ := arrField(entry, "urlBase").(string)
+		if entry["name"] == "KMule" || strings.HasSuffix(strings.TrimRight(base, "/"), "/arr/torznab") || strings.Trim(urlBase, "/") == "arr/qbit" {
+			return entry
+		}
+	}
+	return nil
+}
+
+func arrAppState(ctx context.Context, app ArrApp) (st ArrAppState, api string, err error) {
+	st.URL = app.URL
+	if api, st.Name, st.Version, err = arrAppInfo(ctx, app); err != nil {
+		return st, "", err
+	}
+	var list []arrEntry
+	if _, err := arrCall(ctx, app, "GET", "/api/"+api+"/indexer", &list); err == nil {
+		st.Indexer = arrOurs(list) != nil
+	}
+	list = nil
+	if _, err := arrCall(ctx, app, "GET", "/api/"+api+"/downloadclient", &list); err == nil {
+		st.Client = arrOurs(list) != nil
+	}
+	_, err = arrCall(ctx, app, "GET", "/api/"+api+"/queue?page=1&pageSize=1", nil)
+	st.Queue = err == nil
+	return st, api, nil
+}
+
+// ArrTestApp tries the address and key of a program and tells how far it
+// is tied to KMule. An empty key means the one stored for that address.
+func (e *Engine) ArrTestApp(ctx context.Context, rawURL, key string) (ArrAppState, error) {
+	app, err := e.arrAppKey(rawURL, key)
 	if err != nil {
-		return "", "", err
+		return ArrAppState{}, err
 	}
-	// The queue is what KMule needs: a program without one, like Prowlarr,
-	// has nothing to discard.
-	if _, err := arrCall(ctx, ArrApp{URL: u, Key: key}, "GET", "/api/"+api+"/queue?page=1&pageSize=1", nil); err != nil {
-		return "", "", errors.New(name + " has no queue of downloads: nothing to tell it")
+	st, _, err := arrAppState(ctx, app)
+	return st, err
+}
+
+// ArrLinkApp ties a program and KMule both ways: KMule is added to the
+// program as indexer and as download client, or put right there if it is
+// already, and the program is added to the ones KMule knows. own is the
+// address at which the program reaches KMule.
+func (e *Engine) ArrLinkApp(ctx context.Context, rawURL, key, own string) (ArrAppState, error) {
+	app, err := e.arrAppKey(rawURL, key)
+	if err != nil {
+		return ArrAppState{}, err
 	}
-	return name, version, nil
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(own), "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return ArrAppState{}, errors.New("the address of KMule must look like http://host:4711")
+	}
+	host, port := u.Hostname(), 80
+	if u.Scheme == "https" {
+		port = 443
+	}
+	if p := u.Port(); p != "" {
+		port, _ = strconv.Atoi(p)
+	}
+	prefix := strings.TrimRight(u.Path, "/") // behind a reverse proxy
+	own = u.Scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port)) + prefix
+	e.mu.Lock()
+	a := e.set.Arr
+	e.mu.Unlock()
+	if !a.Enabled || a.Key == "" {
+		return ArrAppState{}, errors.New("turn the link with those programs on and save first")
+	}
+	st, api, err := arrAppState(ctx, app)
+	if err != nil {
+		return st, err
+	}
+	put := func(kind, implementation string, values map[string]any) error {
+		var list, schema []arrEntry
+		if _, err := arrCall(ctx, app, "GET", "/api/"+api+"/"+kind, &list); err != nil {
+			return err
+		}
+		entry := arrOurs(list)
+		method, path := "PUT", ""
+		if entry == nil {
+			if _, err := arrCall(ctx, app, "GET", "/api/"+api+"/"+kind+"/schema", &schema); err != nil {
+				return err
+			}
+			for _, one := range schema {
+				if one["implementation"] == implementation && entry == nil {
+					entry = one
+				}
+			}
+			if entry == nil {
+				return errors.New(st.Name + " does not know " + implementation)
+			}
+			delete(entry, "presets")
+			entry["name"], entry["enable"] = "KMule", true
+			if kind == "indexer" {
+				entry["enableRss"], entry["enableAutomaticSearch"], entry["enableInteractiveSearch"] = true, true, true
+				if _, has := entry["appProfileId"]; has { // Prowlarr
+					entry["appProfileId"] = 1
+				}
+			}
+			method = "POST"
+		} else {
+			id, _ := entry["id"].(float64)
+			path = "/" + strconv.Itoa(int(id))
+		}
+		for name, value := range values {
+			arrSetField(entry, name, value)
+		}
+		_, err := arrSend(ctx, app, method, "/api/"+api+"/"+kind+path, entry, nil)
+		return err
+	}
+	if err := put("indexer", "Torznab", map[string]any{"baseUrl": own + "/arr/torznab", "apiPath": "/api", "apiKey": a.Key}); err != nil {
+		return st, fmt.Errorf("indexer: %w", err)
+	}
+	st.Indexer = true
+	if err := put("downloadclient", "QBittorrent", map[string]any{"host": host, "port": port, "useSsl": u.Scheme == "https", "urlBase": prefix + "/arr/qbit", "username": "kmule", "password": a.Key}); err != nil {
+		return st, fmt.Errorf("download client: %w", err)
+	}
+	st.Client = true
+	e.mu.Lock()
+	known := false
+	for i, was := range e.set.Arr.Apps {
+		if was.URL == app.URL {
+			e.set.Arr.Apps[i].Key, known = app.Key, true
+		}
+	}
+	if !known {
+		e.set.Arr.Apps = append(e.set.Arr.Apps, app)
+	}
+	err = e.saveSettings()
+	e.mu.Unlock()
+	return st, err
 }
 
 // arrDiscard looks for a download on the queues of the programs and has the

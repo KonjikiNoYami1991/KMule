@@ -263,12 +263,25 @@ func (s *Server) handler(owner bool) http.Handler {
 			fail(w, 400, "bad request")
 			return
 		}
-		name, version, err := s.eng.ArrTestApp(r.Context(), in.URL, in.Key)
+		st, err := s.eng.ArrTestApp(r.Context(), in.URL, in.Key)
 		if err != nil {
 			fail(w, 400, err.Error())
 			return
 		}
-		reply(w, map[string]string{"name": name, "version": version})
+		reply(w, st)
+	})
+	a("POST /api/arr/apps/link", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ URL, Key, Own string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		st, err := s.eng.ArrLinkApp(r.Context(), in.URL, in.Key, in.Own)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		reply(w, st)
 	})
 	a("GET /api/arr/givenup", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.ArrGivenUp()) })
 	a("GET /api/log", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Log()) })

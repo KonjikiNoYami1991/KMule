@@ -1,6 +1,6 @@
 {
  "overview": "نظرة عامة", "downloads": "التنزيلات", "transfers": "النقل", "search": "بحث", "sharing": "المشاركة", "settings": "الإعدادات", "log": "السجل", "logout": "تسجيل الخروج",
- "setup_title": "مرحبًا", "setup_text": "اختر كلمة المرور لهذا الـ KMule. رمز الإعداد ظهر عند تثبيت KMule وهو موجود في سجله.",
+ "setup_title": "مرحبًا", "setup_text": "اختر كلمة المرور لهذا الـ KMule. رمز الإعداد موجود في سجل KMule: في نافذة الطرفية على Windows، وفي نهاية التثبيت على الخادم.",
  "setup_code": "رمز الإعداد", "password": "كلمة المرور", "password_new": "كلمة مرور جديدة (8 أحرف على الأقل)", "password_old": "كلمة المرور الحالية",
  "start": "ابدأ", "login": "تسجيل الدخول", "change_password": "تغيير كلمة المرور", "password_changed": "تم تغيير كلمة المرور",
  "server": "الخادم", "connected": "متصل", "high_id": "High ID", "low_id": "Low ID", "offline": "غير متصل", "connecting_to": "محاولة {0}", "users": "{0|one:مستخدم واحد|two:مستخدمان|few:# مستخدمين|many:# مستخدمًا|other:# مستخدم}", "files_n": "{0|one:ملف واحد|two:ملفان|few:# ملفات|many:# ملفًا|other:# ملف}",

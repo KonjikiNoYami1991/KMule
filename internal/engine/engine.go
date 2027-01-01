@@ -279,7 +279,12 @@ func (e *Engine) Stop() {
 		p.c.Close()
 	}
 	for _, d := range e.downloads {
+		d.mu.Lock()
+		if d.file != nil {
+			d.file.Sync() // the blocks written down below must be on disk
+		}
 		d.save()
+		d.mu.Unlock()
 	}
 	e.mu.Unlock()
 	e.credits.save(e.path("credits.json"))
@@ -714,7 +719,7 @@ func (e *Engine) GetSettings() Settings {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := e.set
-	s.Shares = append([]Share(nil), s.Shares...)
+	s.Shares = append([]Share{}, s.Shares...) // never null for the page
 	s.Servers = append([]string(nil), s.Servers...)
 	s.ServerLists = append([]string{}, s.ServerLists...)
 	return s

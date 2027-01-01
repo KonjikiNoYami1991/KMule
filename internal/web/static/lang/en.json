@@ -8,7 +8,7 @@
  "log": "Log",
  "logout": "Log out",
  "setup_title": "Welcome",
- "setup_text": "Choose the password for this KMule. The setup code was printed when KMule was installed and is in its log.",
+ "setup_text": "Choose the password for this KMule. The setup code is in KMule's log: in the console window on Windows, at the end of the installation on a server.",
  "setup_code": "Setup code",
  "password": "Password",
  "password_new": "New password (at least 8 characters)",

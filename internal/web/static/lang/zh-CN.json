@@ -1,6 +1,6 @@
 {
  "overview": "概览", "downloads": "下载", "transfers": "传输", "search": "搜索", "sharing": "共享", "settings": "设置", "log": "日志", "logout": "退出登录",
- "setup_title": "欢迎", "setup_text": "请为此 KMule 设置密码。设置码在安装 KMule 时已显示，也可在其日志中找到。",
+ "setup_title": "欢迎", "setup_text": "为这个 KMule 设置密码。设置代码在 KMule 的日志里：Windows 上在控制台窗口中，服务器上在安装结束时显示。",
  "setup_code": "设置码", "password": "密码", "password_new": "新密码（至少 8 个字符）", "password_old": "当前密码",
  "start": "开始", "login": "登录", "change_password": "修改密码", "password_changed": "密码已修改",
  "server": "服务器", "connected": "已连接", "high_id": "高 ID", "low_id": "低 ID", "offline": "未连接", "connecting_to": "正在尝试 {0}", "users": "{0} 位用户", "files_n": "{0} 个文件",

@@ -12,7 +12,7 @@ function h(tag, attrs, ...kids) {
     else if (v === true) el.setAttribute(k, "");
     else if (v !== false && v != null) el.setAttribute(k, v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
   return el;
 }
 
@@ -586,7 +586,7 @@ const VIEWS = {
     const makeRes = (r) => {
       const av = h("i"); av.style.width = Math.max(4, 100 * Math.log(1 + r.sources) / Math.log(1 + top)).toFixed(0) + "%";
       return h("tr", { class: "vrow" + (r.state ? " known" : "") },
-        h("td", {}, h("div", { class: "name", title: r.name }, r.name, r.state ? h("span", { class: "tag " + r.state }, t("rs_" + r.state)) : null)),
+        h("td", { class: "fill" }, h("div", { class: "name", title: r.name }, r.name, r.state ? h("span", { class: "tag " + r.state }, t("rs_" + r.state)) : null)),
         h("td", { class: "hide-s" }, r.type ? t("k_" + r.type) : "—"),
         h("td", { class: "hide-s" }, { ed2k: "eD2K", kad: "Kad", both: "eD2K + Kad" }[r.network]),
         h("td", { class: "num" }, bytes(r.size)),
@@ -605,9 +605,11 @@ const VIEWS = {
   sharing() {
     const data = state.data.shared, set = state.data.settings;
     if (!data || !set) return h("div", { class: "empty" }, "…");
-    const saveShares = guard(async (shares) => {
-      await api("PUT", "settings", Object.assign({}, set, { shares }));
-      state.data.settings = null; clearDraft("share-"); refresh();
+    // One folder is added or removed at a time, so a page that was left open
+    // cannot put back an old list.
+    const changeShare = guard(async (what, body) => {
+      await api("POST", "shares/" + what, body);
+      state.data.settings = null; state.data.shared = null; clearDraft("share-"); refresh();
     });
     const folders = data.folders.map((f) => {
       const lines = [];
@@ -621,12 +623,12 @@ const VIEWS = {
       }
       return h("tr", {}, h("td", {}, h("div", { class: "name" }, f.path, (f.builtin || f.recursive) ? h("span", { class: "tag" }, f.builtin ? t("builtin") : t("recursive")) : null),
         lines.map(([k, text]) => h("div", { class: "why " + k }, text))),
-        h("td", {}, h("div", { class: "actions" }, f.builtin ? null : h("button", { class: "btn small danger", onclick: () => saveShares(set.shares.filter((s) => s.path !== f.path)) }, t("remove")))));
+        h("td", {}, h("div", { class: "actions" }, f.builtin ? null : h("button", { class: "btn small danger", onclick: () => changeShare("remove", { path: f.path }) }, t("remove")))));
     });
     const addForm = h("div", { class: "body" }, h("label", { for: "share-path" }, t("folder_path")), h("div", { class: "row" },
-      h("div", { class: "grow" }, field("share-path", "text", "", { placeholder: "/srv/…", spellcheck: "false" })),
+      h("div", { class: "grow" }, field("share-path", "text", "", { placeholder: /^[A-Za-z]:/.test(set.temp_dir || "") ? "D:\\…" : "/srv/…", spellcheck: "false" })),
       h("label", { class: "check" }, field("share-rec", "checkbox", true), t("with_subfolders")),
-      h("button", { class: "btn primary", onclick: () => { const p = (val("share-path", "") || "").trim(); if (p) saveShares(set.shares.concat([{ path: p, recursive: val("share-rec", true) }])); } }, t("add_folder"))));
+      h("button", { class: "btn primary", onclick: () => { const p = (val("share-path", "") || "").trim(); if (p) changeShare("add", { path: p, recursive: val("share-rec", true) }); } }, t("add_folder"))));
     const copy = (f) => guard(async () => { await navigator.clipboard.writeText(f.link); toast(t("copied")); });
     const so = sorter("shared", "name", 1);
     const setPref = (f, body) => guard(async () => { await api("POST", "shared/bulk", Object.assign({ hashes: [f.hash] }, body)); state.data.shared = null; refresh(); })();
@@ -640,8 +642,8 @@ const VIEWS = {
     };
     const shq = String(val("shq", "") || "").trim().toLowerCase();
     const shown = shq ? data.files.filter((f) => f.name.toLowerCase().includes(shq) || f.path.toLowerCase().includes(shq)) : data.files;
-    const bulkPrio = h("select", { id: "bulk-prio", style: "width:auto", "aria-label": t("priority") }, h("option", { value: "" }, t("bulk_prio_keep")), ["release", "high", "normal", "low", "verylow"].map((p) => h("option", { value: p }, t("prio_" + p))));
-    const bulkPs = h("select", { id: "bulk-ps", style: "width:auto", "aria-label": "PowerShare" }, h("option", { value: "" }, t("bulk_ps_keep")), h("option", { value: "off" }, "PowerShare: " + t("ps_off")), h("option", { value: "on" }, "PowerShare: " + t("ps_on")), [1, 3, 5, 10].map((n) => h("option", { value: "r" + n }, "PowerShare: " + t("ps_rare", n))), [1, 2, 3, 5, 10].map((n) => h("option", { value: "u" + n }, "PowerShare: " + t("ps_until", n))));
+    const bulkPrio = h("select", { id: "bulk-prio", class: "auto", "aria-label": t("priority") }, h("option", { value: "" }, t("bulk_prio_keep")), ["release", "high", "normal", "low", "verylow"].map((p) => h("option", { value: p }, t("prio_" + p))));
+    const bulkPs = h("select", { id: "bulk-ps", class: "auto", "aria-label": "PowerShare" }, h("option", { value: "" }, t("bulk_ps_keep")), h("option", { value: "off" }, "PowerShare: " + t("ps_off")), h("option", { value: "on" }, "PowerShare: " + t("ps_on")), [1, 3, 5, 10].map((n) => h("option", { value: "r" + n }, "PowerShare: " + t("ps_rare", n))), [1, 2, 3, 5, 10].map((n) => h("option", { value: "u" + n }, "PowerShare: " + t("ps_until", n))));
     bulkPrio.value = state.bulkPrio || ""; bulkPs.value = state.bulkPs || "";
     bulkPrio.onchange = () => { state.bulkPrio = bulkPrio.value; }; bulkPs.onchange = () => { state.bulkPs = bulkPs.value; };
     const bulkApply = guard(async () => {
@@ -729,6 +731,9 @@ const VIEWS = {
     if (!s) return h("div", { class: "empty" }, "…");
     const f = (id, label, type, value, attrs) => h("div", {}, h("label", { for: "set-" + id }, label), field("set-" + id, type, value, attrs));
     const save = guard(async () => {
+      // What this page did not change is taken from the settings as they are
+      // now, not as they were when the page was opened.
+      const s = await api("GET", "settings");
       const g = (id, fb) => val("set-" + id, fb);
       const out = Object.assign({}, s, {
         nick: g("nick", s.nick), tcp_port: Number(g("port", s.tcp_port)), upload_slots: Number(g("slots", s.upload_slots)), slot_speed_kb: Number(g("slotspeed", s.slot_speed_kb || 0)), session_mb: Number(g("session", s.session_mb || 0)), protection_off: !g("prot", !s.protection_off),

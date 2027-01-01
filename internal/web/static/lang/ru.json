@@ -1,6 +1,6 @@
 {
  "overview": "Обзор", "downloads": "Загрузки", "transfers": "Передачи", "search": "Поиск", "sharing": "Общий доступ", "settings": "Настройки", "log": "Журнал", "logout": "Выйти",
- "setup_title": "Добро пожаловать", "setup_text": "Задайте пароль для этого KMule. Код настройки был выведен при установке KMule и есть в его журнале.",
+ "setup_title": "Добро пожаловать", "setup_text": "Выберите пароль для этого KMule. Код настройки находится в журнале KMule: в окне консоли в Windows, в конце установки на сервере.",
  "setup_code": "Код настройки", "password": "Пароль", "password_new": "Новый пароль (не менее 8 символов)", "password_old": "Текущий пароль",
  "start": "Начать", "login": "Войти", "change_password": "Сменить пароль", "password_changed": "Пароль изменён",
  "server": "Сервер", "connected": "Подключено", "high_id": "High ID", "low_id": "Low ID", "offline": "Нет связи", "connecting_to": "Пробуем {0}", "users": "Пользователей: {0}", "files_n": "Файлов: {0}",

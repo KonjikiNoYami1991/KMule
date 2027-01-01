@@ -337,3 +337,7 @@ tr.vrow .tail { flex: none; white-space: pre; }
 [dir=rtl] tr.vrow button.expand { direction: ltr; justify-content: flex-end; }
 [dir=rtl] th, [dir=rtl] .card h3, [dir=rtl] .kv b, [dir=rtl] .panel > header, [dir=rtl] .brand { letter-spacing: 0; }
 [dir=rtl] .statusbar, [dir=rtl] input[type=text], [dir=rtl] textarea { font-family: inherit; }
+
+/* A name takes the room that is left and is cut, so the columns after it stay in view. */
+td.fill { width: 100%; max-width: 0; }
+select.auto { width: auto; }

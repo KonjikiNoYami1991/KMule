@@ -1,6 +1,6 @@
 {
  "overview": "Übersicht", "downloads": "Downloads", "transfers": "Transfers", "search": "Suche", "sharing": "Freigaben", "settings": "Einstellungen", "log": "Protokoll", "logout": "Abmelden",
- "setup_title": "Willkommen", "setup_text": "Wähle das Passwort für dieses KMule. Der Einrichtungscode wurde bei der Installation ausgegeben und steht im Protokoll.",
+ "setup_title": "Willkommen", "setup_text": "Wähle das Passwort für dieses KMule. Der Einrichtungscode steht im Protokoll von KMule: unter Windows im Konsolenfenster, auf einem Server am Ende der Installation.",
  "setup_code": "Einrichtungscode", "password": "Passwort", "password_new": "Neues Passwort (mindestens 8 Zeichen)", "password_old": "Aktuelles Passwort",
  "start": "Starten", "login": "Anmelden", "change_password": "Passwort ändern", "password_changed": "Passwort geändert",
  "server": "Server", "connected": "Verbunden", "high_id": "High ID", "low_id": "Low ID", "offline": "Offline", "connecting_to": "Versuche {0}", "users": "{0} Benutzer", "files_n": "{0} {0|one:Datei|other:Dateien}",

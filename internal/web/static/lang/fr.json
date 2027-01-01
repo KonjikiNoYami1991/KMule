@@ -1,6 +1,6 @@
 {
  "overview": "Vue d'ensemble", "downloads": "Téléchargements", "transfers": "Transferts", "search": "Recherche", "sharing": "Partage", "settings": "Réglages", "log": "Journal", "logout": "Se déconnecter",
- "setup_title": "Bienvenue", "setup_text": "Choisissez le mot de passe de ce KMule. Le code de configuration a été affiché à l'installation de KMule et se trouve dans son journal.",
+ "setup_title": "Bienvenue", "setup_text": "Choisissez le mot de passe de ce KMule. Le code de configuration est dans le journal de KMule : dans la fenêtre de console sous Windows, à la fin de l'installation sur un serveur.",
  "setup_code": "Code de configuration", "password": "Mot de passe", "password_new": "Nouveau mot de passe (au moins 8 caractères)", "password_old": "Mot de passe actuel",
  "start": "Démarrer", "login": "Se connecter", "change_password": "Changer le mot de passe", "password_changed": "Mot de passe changé",
  "server": "Serveur", "connected": "Connecté", "high_id": "ID haut", "low_id": "ID bas", "offline": "Hors ligne", "connecting_to": "Essai de {0}", "users": "{0} {0|one:utilisateur|other:utilisateurs}", "files_n": "{0} {0|one:fichier|other:fichiers}",

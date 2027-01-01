@@ -1,6 +1,6 @@
 {
  "overview": "Resumo", "downloads": "Downloads", "transfers": "Transferências", "search": "Pesquisa", "sharing": "Partilha", "settings": "Definições", "log": "Registo", "logout": "Sair",
- "setup_title": "Bem-vindo", "setup_text": "Escolha a palavra-passe deste KMule. O código de configuração foi mostrado na instalação do KMule e está no seu registo.",
+ "setup_title": "Bem-vindo", "setup_text": "Escolha a palavra-passe deste KMule. O código de configuração está no registo do KMule: na janela da consola no Windows, no fim da instalação num servidor.",
  "setup_code": "Código de configuração", "password": "Palavra-passe", "password_new": "Nova palavra-passe (pelo menos 8 caracteres)", "password_old": "Palavra-passe atual",
  "start": "Começar", "login": "Entrar", "change_password": "Alterar palavra-passe", "password_changed": "Palavra-passe alterada",
  "server": "Servidor", "connected": "Ligado", "high_id": "ID alto", "low_id": "ID baixo", "offline": "Desligado", "connecting_to": "A tentar {0}", "users": "{0} {0|one:utilizador|other:utilizadores}", "files_n": "{0} {0|one:ficheiro|other:ficheiros}",

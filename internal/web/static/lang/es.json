@@ -1,6 +1,6 @@
 {
  "overview": "Resumen", "downloads": "Descargas", "transfers": "Transferencias", "search": "Buscar", "sharing": "Compartir", "settings": "Ajustes", "log": "Registro", "logout": "Cerrar sesión",
- "setup_title": "Bienvenido", "setup_text": "Elige la contraseña de este KMule. El código de configuración se mostró al instalar KMule y está en su registro.",
+ "setup_title": "Bienvenido", "setup_text": "Elige la contraseña de este KMule. El código de configuración está en el registro de KMule: en la ventana de consola en Windows, al final de la instalación en un servidor.",
  "setup_code": "Código de configuración", "password": "Contraseña", "password_new": "Nueva contraseña (al menos 8 caracteres)", "password_old": "Contraseña actual",
  "start": "Empezar", "login": "Entrar", "change_password": "Cambiar contraseña", "password_changed": "Contraseña cambiada",
  "server": "Servidor", "connected": "Conectado", "high_id": "ID alta", "low_id": "ID baja", "offline": "Sin conexión", "connecting_to": "Probando {0}", "users": "{0} {0|one:usuario|other:usuarios}", "files_n": "{0} {0|one:archivo|other:archivos}",

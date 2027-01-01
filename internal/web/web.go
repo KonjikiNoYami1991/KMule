@@ -150,6 +150,8 @@ func (s *Server) Handler() http.Handler {
 	})
 	a("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.GetSettings()) })
 	a("PUT /api/settings", s.putSettings)
+	a("POST /api/shares/add", s.changeShare(true))
+	a("POST /api/shares/remove", s.changeShare(false))
 	a("GET /api/serverlists", func(w http.ResponseWriter, r *http.Request) { reply(w, engine.ServerListSources) })
 	a("POST /api/search", s.search)
 	a("GET /api/search", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Searches()) })
@@ -538,21 +540,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "folders must be absolute paths")
 		return
 	}
-	seen := map[string]bool{}
-	shares := []engine.Share{}
-	for _, sh := range in.Shares {
-		p, abs := clean(sh.Path)
-		if !abs {
-			fail(w, 400, "shared folders must be absolute paths: "+sh.Path)
-			return
-		}
-		if !seen[p] {
-			seen[p] = true
-			shares = append(shares, engine.Share{Path: p, Recursive: sh.Recursive})
-		}
-	}
-	in.Shares = shares
+	// The shared folders have their own calls: a settings page that was
+	// left open must not put back an old list.
 	before := s.eng.GetSettings()
+	in.Shares = before.Shares
 	if err := s.eng.UpdateSettings(func(set *engine.Settings) { *set = in }); err != nil {
 		fail(w, 400, err.Error())
 		return
@@ -562,6 +553,40 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	restart := before.UDPPort != s.eng.GetSettings().UDPPort || before.KadDisabled != in.KadDisabled || before.TCPPort != in.TCPPort || before.TempDir != in.TempDir || before.IncomingDir != in.IncomingDir || before.Nick != in.Nick
 	reply(w, map[string]any{"ok": true, "restart_needed": restart})
+}
+
+// changeShare adds or removes one shared folder.
+func (s *Server) changeShare(add bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in engine.Share
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		in.Path = strings.TrimSpace(in.Path)
+		if !filepath.IsAbs(in.Path) {
+			fail(w, 400, "shared folders must be absolute paths: "+in.Path)
+			return
+		}
+		in.Path = filepath.Clean(in.Path)
+		err := s.eng.UpdateSettings(func(set *engine.Settings) {
+			shares := []engine.Share{}
+			for _, sh := range set.Shares {
+				if sh.Path != in.Path {
+					shares = append(shares, sh)
+				}
+			}
+			if add {
+				shares = append(shares, in)
+			}
+			set.Shares = shares
+		})
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		reply(w, map[string]any{"ok": true})
+	}
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {

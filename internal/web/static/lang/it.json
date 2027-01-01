@@ -8,7 +8,7 @@
  "log": "Registro",
  "logout": "Esci",
  "setup_title": "Benvenuto",
- "setup_text": "Scegli la password di questo KMule. Il codice di configurazione è stato stampato durante l'installazione ed è nel registro.",
+ "setup_text": "Scegli la password di questo KMule. Il codice di configurazione è nel registro di KMule: nella finestra di console su Windows, alla fine dell'installazione su un server.",
  "setup_code": "Codice di configurazione",
  "password": "Password",
  "password_new": "Nuova password (almeno 8 caratteri)",

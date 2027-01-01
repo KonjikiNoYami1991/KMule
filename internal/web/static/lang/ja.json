@@ -1,6 +1,6 @@
 {
  "overview": "概要", "downloads": "ダウンロード", "transfers": "転送", "search": "検索", "sharing": "共有", "settings": "設定", "log": "ログ", "logout": "ログアウト",
- "setup_title": "ようこそ", "setup_text": "この KMule のパスワードを決めてください。セットアップコードは KMule のインストール時に表示され、ログにも記録されています。",
+ "setup_title": "ようこそ", "setup_text": "この KMule のパスワードを決めてください。セットアップコードは KMule のログにあります。Windows ではコンソールウィンドウ、サーバーではインストールの最後に表示されます。",
  "setup_code": "セットアップコード", "password": "パスワード", "password_new": "新しいパスワード（8 文字以上）", "password_old": "現在のパスワード",
  "start": "開始", "login": "ログイン", "change_password": "パスワードを変更", "password_changed": "パスワードを変更しました",
  "server": "サーバー", "connected": "接続済み", "high_id": "High ID", "low_id": "Low ID", "offline": "未接続", "connecting_to": "{0} を試行中", "users": "{0} ユーザー", "files_n": "{0} ファイル",

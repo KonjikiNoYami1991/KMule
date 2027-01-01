@@ -13,6 +13,9 @@ import (
 	"kmule/internal/ed2k"
 )
 
+// blockSaveEvery is how often the blocks of unfinished parts are written down.
+const blockSaveEvery = 5 * time.Second
+
 // Block states inside a part that is being downloaded.
 const (
 	blockFree = iota
@@ -21,7 +24,8 @@ const (
 )
 
 // Download is a file being downloaded. The data lives in a sparse file in the
-// temp folder; only verified parts are remembered across restarts.
+// temp folder. Verified parts are remembered across restarts, and so are
+// the blocks received of the parts in progress.
 type Download struct {
 	Hash    ed2k.Hash   `json:"hash"`
 	Name    string      `json:"name"`
@@ -39,6 +43,10 @@ type Download struct {
 	AICH        *ed2k.AICHHash `json:"aich,omitempty"`
 	AICHTrusted bool           `json:"aich_trusted,omitempty"`
 	Saved       int64          `json:"aich_saved,omitempty"` // bytes kept by repairing parts
+	// Kept holds, for each part in progress, one character per block: "1"
+	// for a block that is on disk. The part is still verified as a whole
+	// when its last block arrives.
+	Kept map[int]string `json:"blocks,omitempty"`
 
 	mu       sync.Mutex
 	file     *os.File
@@ -61,6 +69,7 @@ type Download struct {
 	mapKey   [3]int
 	mapText  string
 	finished bool
+	lastSave time.Time
 }
 
 func partLen(size int64, part int) int64 {
@@ -89,13 +98,46 @@ func openDownload(tempDir string, d *Download) error {
 		d.Done = make([]bool, ed2k.PartCount(d.Size))
 	}
 	d.blocks = map[int][]uint8{}
+	for part, bits := range d.Kept {
+		if part < 0 || part >= len(d.Done) || d.Done[part] || len(bits) != blockCount(d.Size, part) {
+			continue
+		}
+		states := make([]uint8, len(bits))
+		for i := range bits {
+			if bits[i] == '1' {
+				states[i] = blockDone
+			}
+		}
+		d.blocks[part] = states
+	}
 	if d.sources == nil {
 		d.sources = map[string]*source{}
 	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	return d.save()
 }
 
+// save writes the download's state. The caller holds d.mu.
 func (d *Download) save() error {
+	d.Kept = nil
+	for part, states := range d.blocks {
+		bits := make([]byte, len(states))
+		any := false
+		for i, s := range states {
+			bits[i] = '0'
+			if s == blockDone {
+				bits[i], any = '1', true
+			}
+		}
+		if any {
+			if d.Kept == nil {
+				d.Kept = map[int]string{}
+			}
+			d.Kept[part] = string(bits)
+		}
+	}
+	d.lastSave = time.Now()
 	b, err := json.Marshal(d)
 	if err != nil {
 		return err
@@ -233,8 +275,13 @@ func (d *Download) blockArrived(r blockRef) (partVerified bool, err error) {
 	states[r.block] = blockDone
 	for _, s := range states {
 		if s != blockDone {
+			// Blocks are written down now and then, so that stopping
+			// KMule in the middle of a part loses a few seconds at most.
+			if time.Since(d.lastSave) > blockSaveEvery {
+				err = d.save()
+			}
 			d.mu.Unlock()
-			return false, nil
+			return false, err
 		}
 	}
 	d.mu.Unlock()
@@ -304,6 +351,7 @@ func (d *Download) close(remove bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.file != nil {
+		d.file.Sync()
 		d.file.Close()
 		d.file = nil
 	}

@@ -84,6 +84,39 @@ func writeEd2k(command string) error {
 	return c.SetStringValue("", command)
 }
 
+// edgeView is Microsoft's id of the WebView2 runtime that draws the window.
+const edgeView = `Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`
+
+const edgeViewPage = "https://developer.microsoft.com/microsoft-edge/webview2/"
+
+// checkSystem says what is missing, and where it is, instead of letting
+// the program end with no window and no word.
+func (d *desk) checkSystem() {
+	if os.Getenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER") != "" {
+		return
+	}
+	for _, at := range []struct {
+		root registry.Key
+		path string
+	}{
+		{registry.LOCAL_MACHINE, `SOFTWARE\WOW6432Node\` + edgeView},
+		{registry.LOCAL_MACHINE, `SOFTWARE\` + edgeView},
+		{registry.CURRENT_USER, `Software\` + edgeView},
+	} {
+		k, err := registry.OpenKey(at.root, at.path, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		v, _, err := k.GetStringValue("pv")
+		k.Close()
+		if err == nil && v != "" && v != "0.0.0.0" {
+			return
+		}
+	}
+	d.Open(edgeViewPage)
+	fatal(errors.New(d.core.Text("desk_no_webview") + "\n" + edgeViewPage))
+}
+
 // fatal shows an error that leaves no window to show it in.
 func fatal(err error) {
 	t, _ := windows.UTF16PtrFromString("KMule")

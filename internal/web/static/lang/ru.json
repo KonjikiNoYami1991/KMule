@@ -224,5 +224,10 @@
  "desk_there_text": "Пути указаны так, как их видит сервер, а не этот компьютер.",
  "desk_remember": "Запомнить пароль на этом компьютере",
  "desk_player": "Открыть в проигрывателе",
- "desk_player_hint": "Работает только на этом компьютере, пока открыт KMule."
+ "desk_player_hint": "Работает только на этом компьютере, пока открыт KMule.",
+ "desk_theme": "Цвета",
+ "desk_theme_dark": "Тёмные",
+ "desk_theme_light": "Светлые",
+ "desk_theme_system": "Как в системе",
+ "desk_no_webview": "Для окна KMule нужна среда Microsoft Edge WebView2 Runtime, которой нет на этом компьютере. Установите её с этой страницы и запустите KMule снова:"
 }

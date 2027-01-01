@@ -463,5 +463,10 @@
  "desk_there_text": "I percorsi sono quelli che vede il server, non quelli di questo computer.",
  "desk_remember": "Ricorda la password su questo computer",
  "desk_player": "Apri nel lettore",
- "desk_player_hint": "Funziona solo su questo computer, finché KMule è aperto."
+ "desk_player_hint": "Funziona solo su questo computer, finché KMule è aperto.",
+ "desk_theme": "Colori",
+ "desk_theme_dark": "Scuri",
+ "desk_theme_light": "Chiari",
+ "desk_theme_system": "Come il sistema",
+ "desk_no_webview": "La finestra di KMule ha bisogno di Microsoft Edge WebView2 Runtime, che manca su questo computer. Installalo da questa pagina e riavvia KMule:"
 }

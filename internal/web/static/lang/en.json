@@ -463,5 +463,10 @@
  "desk_there_text": "Paths are those the server sees, not those of this computer.",
  "desk_remember": "Remember the password on this computer",
  "desk_player": "Open in the player",
- "desk_player_hint": "It works on this computer only, while KMule is open."
+ "desk_player_hint": "It works on this computer only, while KMule is open.",
+ "desk_theme": "Colours",
+ "desk_theme_dark": "Dark",
+ "desk_theme_light": "Light",
+ "desk_theme_system": "As the system",
+ "desk_no_webview": "KMule's window needs the Microsoft Edge WebView2 Runtime, which is missing on this computer. Install it from this page, then start KMule again:"
 }

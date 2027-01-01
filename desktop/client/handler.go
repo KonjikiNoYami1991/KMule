@@ -41,6 +41,21 @@ func (a *App) Handler() http.Handler {
 	}
 	mux.HandleFunc("/{$}", index)
 	mux.HandleFunc("/index.html", index)
+	// The interface follows the system's light or dark choice; here the user
+	// may fix one. The rules are the same, the condition before them is not.
+	mux.HandleFunc("/style.css", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := fs.ReadFile(web.Static(), "style.css")
+		if th := a.conf.get().Theme; th != "system" {
+			when := "not all"
+			if th == "light" {
+				when = "all"
+			}
+			b = bytes.ReplaceAll(b, []byte("(prefers-color-scheme: light)"), []byte(when))
+			b = append(b, []byte("\n:root { color-scheme: "+map[bool]string{true: "light", false: "dark"}[th == "light"]+"; }\n")...)
+		}
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Write(b)
+	})
 	mux.Handle("/desktop.js", http.FileServerFS(page))
 	mux.Handle("/desktop.css", http.FileServerFS(page))
 	mux.HandleFunc("/api/", a.pass2kmule)
@@ -198,7 +213,7 @@ func (a *App) state() map[string]any {
 	notes := a.linkErrs
 	a.linkErrs = nil
 	return map[string]any{"rev": a.rev, "platform": Platform(), "active": c.Active, "remotes": remotes, "local_run": c.LocalRun, "local": local,
-		"web_on": c.WebOn, "web_lan": c.WebLAN, "web_port": c.WebPort, "keep_open": c.KeepOpen, "notify": c.Notify, "tray": tray,
+		"web_on": c.WebOn, "web_lan": c.WebLAN, "web_port": c.WebPort, "keep_open": c.KeepOpen, "notify": c.Notify, "theme": c.Theme, "tray": tray,
 		"autostart": auto, "start_quiet": c.StartQuiet, "ed2k": sup, "ed2k_ours": ours, "links": append([]Link{}, a.links...), "notes": append([]string{}, notes...)}
 }
 
@@ -340,6 +355,12 @@ func (a *App) calls(mux *http.ServeMux) {
 		err := a.conf.update(func(c *Config) { c.Language = in.Language })
 		a.desk.SetTitle(a.Title())
 		return nil, err
+	})
+	post("theme", func(_ context.Context, in input) (any, error) {
+		if in.Key != "dark" && in.Key != "light" && in.Key != "system" {
+			return nil, errors.New("unknown theme")
+		}
+		return nil, a.conf.update(func(c *Config) { c.Theme = in.Key })
 	})
 	post("pick", func(_ context.Context, in input) (any, error) {
 		p, err := a.desk.PickFolder(cut(in.Title, 200), in.Path)

@@ -1,0 +1,41 @@
+﻿KMule, client desktop
+=====================
+
+KMule in una finestra sua. Può far girare KMule su questo computer,
+collegarsi a un KMule sul tuo server, o entrambe le cose. Lo chiede la
+prima finestra.
+
+Avvio
+-----
+Windows  Scompatta la cartella e fai doppio clic su kmule-desktop.exe. Non è
+         firmato: SmartScreen può avvisarti ("Ulteriori informazioni", poi
+         "Esegui comunque"). Serve il runtime WebView2, che Windows 11 ha
+         già; su Windows 10, se manca, KMule propone di installarlo.
+macOS    Sposta KMule.app in Applicazioni. Non è firmato da Apple, quindi
+         una copia scaricata va sbloccata una volta, nel Terminale:
+         xattr -dr com.apple.quarantine /Applications/KMule.app
+Linux    Avvia ./kmule-desktop. Servono GTK 4 e WebKitGTK 6.0
+         (Debian/Ubuntu: libgtk-4-1 libwebkitgtk-6.0-4).
+
+Dove sta tutto
+--------------
+Windows  %LOCALAPPDATA%\KMule
+macOS    ~/Library/Application Support/KMule
+Linux    ~/.local/share/kmule
+I file completati vanno in Download/KMule finché non scegli un'altra cartella.
+Se accanto al programma c'è una cartella "data", usa quella: così tutto resta
+insieme, ed è il modo di continuare con i dati della versione a console
+(fermala prima: le due non possono girare sugli stessi dati).
+
+Le password dei server le conserva il sistema (Gestione credenziali,
+portachiavi, Secret Service), mai i file di KMule.
+
+Chiudere, uscire, rimuovere
+---------------------------
+Chiudendo la finestra KMule resta acceso vicino all'orologio: esci da lì, o
+con "Chiudi KMule" nella finestra. Si cambia nella pagina Programma.
+Prima di cancellare il programma togli, in quella pagina, le spunte "Apri i
+link ed2k://" e "Avvia con il sistema".
+
+Niente VPN e niente kill switch su Windows e macOS: lì KMule usa la
+connessione che il computer ha.

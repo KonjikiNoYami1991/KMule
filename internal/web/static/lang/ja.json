@@ -224,5 +224,10 @@
  "desk_there_text": "パスはサーバーから見たもので、このコンピューターのものではありません。",
  "desk_remember": "このコンピューターにパスワードを保存",
  "desk_player": "プレーヤーで開く",
- "desk_player_hint": "このコンピューターで KMule が開いている間だけ使えます。"
+ "desk_player_hint": "このコンピューターで KMule が開いている間だけ使えます。",
+ "desk_theme": "配色",
+ "desk_theme_dark": "ダーク",
+ "desk_theme_light": "ライト",
+ "desk_theme_system": "システムに合わせる",
+ "desk_no_webview": "KMule のウィンドウには Microsoft Edge WebView2 Runtime が必要ですが、このコンピューターにはありません。次のページからインストールして、KMule を再起動してください:"
 }

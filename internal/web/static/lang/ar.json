@@ -224,5 +224,10 @@
  "desk_there_text": "المسارات كما يراها الخادم، لا كما في هذا الحاسوب.",
  "desk_remember": "تذكّر كلمة المرور على هذا الحاسوب",
  "desk_player": "فتح في المشغّل",
- "desk_player_hint": "يعمل على هذا الحاسوب فقط ما دام KMule مفتوحًا."
+ "desk_player_hint": "يعمل على هذا الحاسوب فقط ما دام KMule مفتوحًا.",
+ "desk_theme": "الألوان",
+ "desk_theme_dark": "داكنة",
+ "desk_theme_light": "فاتحة",
+ "desk_theme_system": "مثل النظام",
+ "desk_no_webview": "تحتاج نافذة KMule إلى Microsoft Edge WebView2 Runtime وهو غير موجود على هذا الحاسوب. ثبّته من هذه الصفحة ثم شغّل KMule من جديد:"
 }

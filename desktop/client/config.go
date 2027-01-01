@@ -36,6 +36,7 @@ type Config struct {
 	KeepOpen   bool     `json:"keep_open"` // closing the window leaves the client running
 	Notify     bool     `json:"notify"`
 	Language   string   `json:"language"`
+	Theme      string   `json:"theme"`     // "dark", "light" or "system"; empty is dark
 	TrayTold   bool     `json:"tray_told"` // the user was told where the client goes when closed
 	OldEd2k    string   `json:"old_ed2k,omitempty"`
 	WinX       int      `json:"win_x"`

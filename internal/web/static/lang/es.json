@@ -224,5 +224,10 @@
  "desk_there_text": "Las rutas son las que ve el servidor, no las de este equipo.",
  "desk_remember": "Recordar la contraseña en este equipo",
  "desk_player": "Abrir en el reproductor",
- "desk_player_hint": "Solo funciona en este equipo, mientras KMule esté abierto."
+ "desk_player_hint": "Solo funciona en este equipo, mientras KMule esté abierto.",
+ "desk_theme": "Colores",
+ "desk_theme_dark": "Oscuros",
+ "desk_theme_light": "Claros",
+ "desk_theme_system": "Como el sistema",
+ "desk_no_webview": "La ventana de KMule necesita Microsoft Edge WebView2 Runtime, que falta en este equipo. Instálalo desde esta página y vuelve a abrir KMule:"
 }

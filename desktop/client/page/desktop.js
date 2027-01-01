@@ -19,7 +19,7 @@ window.kmuleDesk = (() => {
   }
   const post = (path, body) => call("POST", "/desktop/" + path, body || {});
   const reload = async () => { s = await call("GET", "/desktop/state"); };
-  const show = guard(async (id) => { await post("active", { id }); location.hash = ""; location.reload(); });
+  const show = (id) => guard(async () => { await post("active", { id }); location.hash = ""; location.reload(); })(); // app.js comes after this script: its functions exist only later
   const startHere = async () => { const done = post("local", { on: true }); done.catch(() => {}); await post("active", { id: "local" }); location.reload(); };
 
   // ---------- following the client ----------
@@ -124,8 +124,8 @@ window.kmuleDesk = (() => {
       probe && probe.fingerprint ? [h("label", {}, t("desk_pin_new")), h("code", { class: "fprint" }, probe.fingerprint),
         h("button", { class: "btn danger", onclick: guard(async () => { await post("remotes/trust", { id: r.id, pin: probe.trusted ? "" : probe.fingerprint }); probe = null; await reload(); again(); }) }, t("desk_pin_accept"))]
         : h("button", { class: "btn", onclick: guard(async () => { probe = await post("probe", { address: r.url }); render(); }) }, t("desk_pin_look")), rest);
-    return box(h("p", {}, h("b", {}, r.name), " ", h("span", { class: "mono" }, host(r.url))), h("p", { class: "why stop" }, t("desk_unreach")), problem ? h("p", { class: "mono" }, problem.message) : null,
-      h("button", { class: "btn primary", onclick: again }, t("desk_retry")), rest);
+    return box(h("p", {}, h("b", {}, r.name), " ", h("span", { class: "mono" }, host(r.url))), problem ? [h("p", { class: "why stop" }, t("desk_unreach")), h("p", { class: "mono" }, problem.message)] : null,
+      h("button", { class: "btn primary", onclick: again }, t(problem ? "desk_retry" : "login")), rest);
   }
 
   // adder looks at an address before anything is sent there, says what it
@@ -156,6 +156,12 @@ window.kmuleDesk = (() => {
   const pref = (key, label, hint, on) => { const el = h("input", { type: "checkbox" }); el.checked = on;
     el.addEventListener("change", guard(async () => { try { await post("pref", { key, on: el.checked }); } finally { await reload(); render(); } }));
     return [h("label", { class: "check" }, el, label), hint ? h("div", { class: "hint" }, hint) : null]; };
+  function theme() {
+    const el = h("select", { id: "d-theme", class: "auto" }, ["dark", "light", "system"].map((v) => h("option", { value: v }, t("desk_theme_" + v))));
+    el.value = s.theme || "dark";
+    el.addEventListener("change", guard(async () => { await post("theme", { key: el.value }); location.reload(); }));
+    return el;
+  }
   function view() {
     const panel = (title, ...kids) => h("div", { class: "panel" }, h("header", {}, title), h("div", { class: "body" }, kids));
     const st = s.local.state, on = st === "on";
@@ -168,7 +174,7 @@ window.kmuleDesk = (() => {
       h("div", { class: "panel" }, h("header", {}, t("desk_conns")), h("table", {}, h("tbody", {}, rows))),
       panel(t("desk_add"), adder()),
       panel(t("desk_program"), pref("keep_open", t("desk_keep"), t(s.tray ? "desk_keep_hint" : "desk_keep_notray"), s.keep_open), pref("notify", t("desk_notify"), "", s.notify),
-        pref("autostart", t("desk_auto"), "", s.autostart), s.ed2k ? pref("ed2k", t("desk_ed2k"), t("desk_ed2k_hint"), s.ed2k_ours) : null),
+        h("label", { for: "d-theme" }, t("desk_theme")), theme(), pref("autostart", t("desk_auto"), "", s.autostart), s.ed2k ? pref("ed2k", t("desk_ed2k"), t("desk_ed2k_hint"), s.ed2k_ours) : null),
       panel(t("desk_web"), h("div", { class: "hint" }, t("desk_web_hint")), h("label", { class: "check" }, field("w-on", "checkbox", s.web_on), t("desk_web_on")), h("label", { class: "check" }, field("w-lan", "checkbox", s.web_lan), t("desk_web_lan")),
         h("div", { class: "form2" }, h("div", {}, h("label", { for: "w-port" }, t("desk_web_port")), field("w-port", "number", s.web_port, { min: 1, max: 65535 }))),
         s.local.web_error ? h("div", { class: "why stop" }, s.local.web_error) : s.local.web_up ? h("div", { class: "why good" }, t("desk_web_up", "http://127.0.0.1:" + s.web_port)) : null,

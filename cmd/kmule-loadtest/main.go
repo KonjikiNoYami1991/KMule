@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"time"
 
@@ -42,5 +41,9 @@ func main() {
 		}
 	}()
 	fmt.Printf("%d downloads with %d sources each on http://%s  setup code: %s\n", *n, *m, *listen, ui.SetupCode())
-	log.Fatal(http.ListenAndServe(*listen, ui.Handler()))
+	l, err := ui.Listen(*listen, ui.Handler())
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(<-l.Err())
 }

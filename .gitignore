@@ -5,3 +5,4 @@ links.txt
 docker/*/mounts.yaml
 dist/
 *.tmp
+desktop/rsrc_windows_*.syso

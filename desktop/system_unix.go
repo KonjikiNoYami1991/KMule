@@ -21,3 +21,6 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "kmule:", err)
 	os.Exit(1)
 }
+
+// checkSystem has nothing to check: the loader names a missing library itself.
+func (d *desk) checkSystem() {}

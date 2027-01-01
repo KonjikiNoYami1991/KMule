@@ -286,7 +286,7 @@ func (e *Engine) Shared() ([]FolderStatus, []SharedInfo) {
 		files = append(files, info)
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
-	return append([]FolderStatus(nil), e.folders...), files
+	return append([]FolderStatus{}, e.folders...), files
 }
 
 // offered describes a file a peer may ask for: a shared file, or the

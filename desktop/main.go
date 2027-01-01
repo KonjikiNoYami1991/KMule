@@ -55,6 +55,7 @@ func main() {
 		fatal(err)
 	}
 	d.core = core
+	d.checkSystem()
 
 	app := application.New(application.Options{
 		Name: "KMule", Description: "eDonkey and Kad client", Icon: icon,
@@ -144,6 +145,13 @@ func (d *desk) openWindow(c client.Config, hidden bool) {
 		Linux: application.LinuxWindow{Icon: icon}}
 	if c.WinPlaced && c.WinW >= minW && c.WinH >= minH {
 		o.Width, o.Height = c.WinW, c.WinH
+	}
+	switch c.Theme { // the title bar goes with the page
+	case "system":
+	case "light":
+		o.Windows.Theme, o.Mac.Appearance = application.Light, application.NSAppearanceNameAqua
+	default:
+		o.Windows.Theme, o.Mac.Appearance = application.Dark, application.NSAppearanceNameDarkAqua
 	}
 	if c.WinMax {
 		o.StartState = application.WindowStateMaximised

@@ -33,6 +33,20 @@ function t(key, ...args) {
   });
 }
 
+// told translates a message that came from KMule or from the desktop client.
+// They write English, whatever version they are: the err_ texts in en.json
+// are those messages word for word, and lead to the other languages.
+// Anything else, such as a message of the system, is returned as it is.
+let errTexts = null;
+function told(msg) {
+  msg = String(msg);
+  if (lang === "en") return msg;
+  if (!errTexts) errTexts = Object.entries(TEXTS.en).filter(([k]) => k.startsWith("err_"))
+    .map(([k, text]) => [k, new RegExp("^" + text.split(/\{\d\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("([^]+?)") + "$")]);
+  for (const [k, re] of errTexts) { const m = re.exec(msg); if (m) return t(k, ...m.slice(1)); }
+  return msg;
+}
+
 async function loadLang(code) {
   if (!TEXTS[code] || code === "en" && !Object.keys(TEXTS.en).length) {
     const res = await fetch("lang/" + code + ".json");

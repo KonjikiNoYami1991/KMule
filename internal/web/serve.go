@@ -69,7 +69,6 @@ type splitListener struct {
 	conns chan net.Conn
 	done  chan struct{}
 	once  sync.Once
-	err   error
 }
 
 func (l *splitListener) accept() {
@@ -86,7 +85,6 @@ func (l *splitListener) accept() {
 					continue
 				}
 			}
-			l.err = err
 			l.once.Do(func() { close(l.done) })
 			return
 		}
@@ -124,9 +122,6 @@ func (l *splitListener) Accept() (net.Conn, error) {
 	case c := <-l.conns:
 		return c, nil
 	case <-l.done:
-		if l.err != nil {
-			return nil, l.err
-		}
 		return nil, net.ErrClosed
 	}
 }

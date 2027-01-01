@@ -3,6 +3,8 @@ package web
 import (
 	"encoding/json"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -100,5 +102,45 @@ func TestLanguages(t *testing.T) {
 			}
 		}
 		t.Logf("%s (%s): %d of %d texts, %d missing", l.Code, l.Name, len(en)-missing, len(en), missing)
+	}
+}
+
+// TestToldMessages: the err_ texts are messages written in the code, which
+// the page recognises by their words. One reworded in only one of the two
+// places would quietly stay in English.
+func TestToldMessages(t *testing.T) {
+	data, err := fs.ReadFile(staticFiles, "static/lang/en.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	en := map[string]string{}
+	if err := json.Unmarshal(data, &en); err != nil {
+		t.Fatal(err)
+	}
+	var code strings.Builder
+	for _, dir := range []string{"../../internal", "../../desktop/client"} {
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			b, err := os.ReadFile(path)
+			code.Write(b)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	source := strings.ReplaceAll(code.String(), `\"`, `"`)
+	hole := regexp.MustCompile(`"?\{\d\}"?`)
+	for key, text := range en {
+		if !strings.HasPrefix(key, "err_") {
+			continue
+		}
+		for _, piece := range hole.Split(text, -1) {
+			if piece = strings.TrimSpace(piece); len(piece) > 3 && !strings.Contains(source, piece) {
+				t.Errorf("%s: the code no longer says %q", key, piece)
+			}
+		}
 	}
 }

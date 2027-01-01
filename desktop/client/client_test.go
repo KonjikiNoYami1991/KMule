@@ -97,6 +97,11 @@ func do(a *App, method, path, conn, body string) (int, map[string]any) {
 	return w.Code, out
 }
 
+func trayAfterLook(a *App) string {
+	a.look(context.Background(), map[string]int64{})
+	return strings.Join(a.TrayLines(), "|")
+}
+
 func TestRemote(t *testing.T) {
 	srvDir := t.TempDir()
 	ui, l, _ := server(t, srvDir, "a long password", "127.0.0.1:0")
@@ -117,6 +122,17 @@ func TestRemote(t *testing.T) {
 	if code, _ := do(a, "GET", "/api/settings", id, ""); code != 401 {
 		t.Error("before signing in:", code)
 	}
+	a.setActive(id)
+	if got := strings.Join(a.TrayLines(), "|"); got != "NAS: …" {
+		t.Error("tray, not asked yet:", got)
+	}
+	if got := trayAfterLook(a); got != "NAS: password needed" {
+		t.Error("tray, before signing in:", got)
+	}
+	select { // setActive's own request
+	case <-a.lookc:
+	default:
+	}
 	if code, _ := do(a, "POST", "/api/login", id, `{"password":"wrong password","remember":true}`); code != 403 || len(keys) != 0 {
 		t.Error("wrong password:", code, keys)
 	}
@@ -131,6 +147,15 @@ func TestRemote(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(filepath.Join(a.local.dir, "desktop.json")); bytes.Contains(raw, []byte("a long password")) {
 		t.Error("the password is in the client's own file")
+	}
+
+	select {
+	case <-a.lookc: // the tray does not wait for its turn
+	default:
+		t.Error("signing in did not refresh the tray")
+	}
+	if got := trayAfterLook(a); !strings.Contains(got, "↓") {
+		t.Error("tray, signed in:", got)
 	}
 
 	// The server restarts and forgets its sessions: the client signs in

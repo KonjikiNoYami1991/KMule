@@ -52,6 +52,8 @@ type App struct {
 	rev      int // grows when the page has something new to look at
 	revc     chan struct{}
 	speeds   map[string]Speed
+	lookc    chan struct{} // ask the KMules now
+	trayc    chan struct{} // the tray has something new to say
 	quitting bool
 }
 
@@ -64,7 +66,7 @@ func New(dir string, portable bool, desk Desktop, pass Passwords) (*App, error) 
 	if err != nil {
 		return nil, err
 	}
-	a := &App{desk: desk, pass: pass, conf: conf, sessions: map[string]*session{}, revc: make(chan struct{}), speeds: map[string]Speed{},
+	a := &App{desk: desk, pass: pass, conf: conf, sessions: map[string]*session{}, revc: make(chan struct{}), speeds: map[string]Speed{}, lookc: make(chan struct{}, 1), trayc: make(chan struct{}, 1),
 		local: &Local{dir: dir, portable: portable, state: "off"}}
 	return a, nil
 }
@@ -97,6 +99,7 @@ func (a *App) changed() {
 	close(a.revc)
 	a.revc = make(chan struct{})
 	a.mu.Unlock()
+	a.lookSoon()
 }
 
 func newID() string {

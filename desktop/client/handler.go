@@ -158,11 +158,13 @@ func (a *App) notePassword(s *session, path string, body []byte) {
 		in.Password = in.New
 	case "/api/logout":
 		s.forget()
+		a.lookSoon()
 		return
 	default:
 		return
 	}
 	s.accepted(in.Password)
+	a.lookSoon()
 	r, ok := a.remote(s.r.ID)
 	if !ok {
 		return

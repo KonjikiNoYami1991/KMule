@@ -14,7 +14,7 @@ window.kmuleDesk = (() => {
   async function call(method, path, body, conn) {
     const res = await fetch(path, { method, headers: Object.assign({ "Content-Type": "application/json", "X-KMule": "1" }, conn ? { "X-KMule-Conn": conn } : null), body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { code: data.code });
+    if (!res.ok) throw Object.assign(new Error(told(data.error || res.statusText)), { code: data.code });
     return data;
   }
   const post = (path, body) => call("POST", "/desktop/" + path, body || {});
@@ -114,7 +114,7 @@ window.kmuleDesk = (() => {
     const rest = others.length ? [h("label", {}, t("desk_others")), h("div", { class: "row" }, others)] : null;
     if (here()) {
       const st = s.local.state;
-      return box(h("p", {}, h("b", {}, t("desk_here"))), h("p", { class: st === "error" ? "why stop" : "" }, t("desk_st_" + st)), s.local.error ? h("p", { class: "mono" }, s.local.error) : null,
+      return box(h("p", {}, h("b", {}, t("desk_here"))), h("p", { class: st === "error" ? "why stop" : "" }, t("desk_st_" + st)), s.local.error ? h("p", { class: "mono" }, told(s.local.error)) : null,
         st === "off" || st === "error" ? h("button", { class: "btn primary", onclick: guard(async () => { await post("local", { on: true }); again(); }) }, t("desk_start")) : null, rest);
     }
     const r = remote();

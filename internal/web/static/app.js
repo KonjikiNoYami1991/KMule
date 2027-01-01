@@ -26,7 +26,7 @@ async function api(method, path, body) {
   }).catch((e) => { e.lost = true; throw e; });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && state.view === "app") { state.view = "login"; render(); }
-  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { lost: !!data.lost, code: data.code });
+  if (!res.ok) throw Object.assign(new Error(told(data.error || res.statusText)), { lost: !!data.lost, code: data.code });
   return data;
 }
 // copyText also works where the page is not a secure context, such as HTTP
@@ -58,7 +58,7 @@ function ask(text, opts) {
 }
 
 function toast(msg, bad) {
-  const el = h("div", { class: "toast" + (bad ? " bad" : "") }, msg);
+  const el = h("div", { class: "toast" + (bad ? " bad" : "") }, bad ? told(msg) : msg);
   document.getElementById("toasts").append(el);
   setTimeout(() => el.remove(), bad ? 7000 : 3500);
 }

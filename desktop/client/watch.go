@@ -15,6 +15,7 @@ import (
 type Speed struct {
 	Down, Up int64
 	OK       bool
+	SignIn   bool // the server answers, and wants a password first
 }
 
 func hostOf(u string) string {
@@ -35,17 +36,30 @@ func (a *App) watch(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-a.lookc:
 		case <-tick.C:
 		}
 	}
 }
+
+// lookSoon has the KMules asked now instead of at the next turn: the user
+// has just signed in, or chosen another one.
+func (a *App) lookSoon() {
+	select {
+	case a.lookc <- struct{}{}:
+	default:
+	}
+}
+
+// TrayChanged tells when TrayLines may say something new.
+func (a *App) TrayChanged() <-chan struct{} { return a.trayc }
 
 func (a *App) look(ctx context.Context, last map[string]int64) {
 	c := a.conf.get()
 	seen := map[string]Speed{}
 	if eng := a.local.engine(); eng != nil {
 		ov := eng.Overview()
-		seen[LocalID] = Speed{ov.DownloadSpeed, ov.UploadSpeed, true}
+		seen[LocalID] = Speed{Down: ov.DownloadSpeed, Up: ov.UploadSpeed, OK: true}
 		since, known := last[LocalID]
 		if !known {
 			since = -1
@@ -57,7 +71,9 @@ func (a *App) look(ctx context.Context, last map[string]int64) {
 		delete(last, LocalID)
 	}
 	if r, ok := a.remote(c.Active); ok {
-		if s, err := a.session(r.ID); err == nil && s.hasPassword() {
+		if s, err := a.session(r.ID); err == nil && !s.hasPassword() {
+			seen[r.ID] = Speed{SignIn: true}
+		} else if err == nil {
 			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			sp, at, events, known := a.askRemote(ctx, s, last[r.ID])
 			cancel()
@@ -73,11 +89,16 @@ func (a *App) look(ctx context.Context, last map[string]int64) {
 	a.mu.Lock()
 	a.speeds = seen
 	a.mu.Unlock()
+	select {
+	case a.trayc <- struct{}{}:
+	default:
+	}
 }
 
 func (a *App) askRemote(ctx context.Context, s *session, since int64) (sp Speed, at int64, events []engine.Event, known bool) {
 	ans, err := s.call(ctx, "GET", "/api/overview", nil)
 	if err != nil || ans.code != 200 {
+		sp.SignIn = err == nil && ans.code == 401
 		return
 	}
 	var ov struct {
@@ -87,7 +108,7 @@ func (a *App) askRemote(ctx context.Context, s *session, since int64) (sp Speed,
 	if json.Unmarshal(ans.body, &ov) != nil {
 		return
 	}
-	sp = Speed{ov.Down, ov.Up, true}
+	sp = Speed{Down: ov.Down, Up: ov.Up, OK: true}
 	path := "/api/events"
 	if since != 0 {
 		path += "?since=" + strconv.FormatInt(since, 10)
@@ -141,8 +162,13 @@ func (a *App) TrayLines() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	line := func(name string, id string) string {
-		sp := a.speeds[id]
-		if !sp.OK {
+		sp, asked := a.speeds[id]
+		switch {
+		case !asked:
+			return name + ": …"
+		case sp.SignIn:
+			return name + ": " + a.Text("desk_signin")
+		case !sp.OK:
 			return name + ": " + a.Text("desk_silent")
 		}
 		return fmt.Sprintf("%s: ↓ %s  ↑ %s", name, rate(sp.Down), rate(sp.Up))

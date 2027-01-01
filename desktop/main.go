@@ -244,6 +244,7 @@ func (d *desk) trayLoop(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-d.core.TrayChanged():
 		case <-tick.C:
 		}
 	}

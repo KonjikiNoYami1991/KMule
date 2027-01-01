@@ -338,28 +338,59 @@ function reveal(i) {
 }
 // The preview panel lives outside the page's redraws, so a film keeps
 // playing while the lists behind it refresh.
-let previewEl = null;
-function closePreview() { if (previewEl) { previewEl.remove(); previewEl = null; } }
+let previewEl = null, previewTimer = 0, previewN = 0;
+function closePreview() { clearInterval(previewTimer); previewTimer = 0; if (previewEl) { previewEl.remove(); previewEl = null; } }
+// The engine names a few kinds of content in words: those are translated.
+const PV_FORMATS = { "text": "text", "Windows program": "win", "Linux program": "linux", "program or script": "script", "compressed": "packed", "disc image": "disc", "Office or installer file": "office", "HTML or XML": "html" };
+const pvFormat = (info) => PV_FORMATS[info.format] ? t("pv_f_" + PV_FORMATS[info.format]) : info.format || t("pv_k_" + (info.kind || "unknown"));
 async function openPreview(hash) {
   closePreview();
   const info = await api("GET", "preview/" + hash), data = "/api/preview/" + hash + "/data", src = desk ? await desk.media(hash) : data;
   const body = h("div", { class: "pv-body" }), facts = h("div", { class: "pv-facts" }), notes = h("div", {});
-  const note = (kind, title, text) => notes.append(h("div", { class: "notice " + kind }, h("div", {}, h("b", {}, title), text ? h("span", {}, text) : null)));
-  const bar = h("div", { class: "pv-bar", role: "img", "aria-label": t("pv_have", bytes(info.available), bytes(info.size)) });
-  for (const [a, b] of info.spans) { const i = h("i"); i.style.left = (100 * a / info.size) + "%"; i.style.width = Math.max(0.3, 100 * (b - a) / info.size) + "%"; bar.append(i); }
-  facts.append(h("span", {}, info.format || t("pv_k_" + (info.kind || "unknown"))), h("span", {}, info.complete ? bytes(info.size) : t("pv_have", bytes(info.available), bytes(info.size))));
-  if (!info.complete) facts.append(h("span", {}, t("pv_from_start", bytes(info.from_start))));
+  const note = (kind, title, text, cls) => notes.append(h("div", { class: "notice " + kind + (cls ? " " + cls : "") }, h("div", {}, h("b", {}, title), text ? h("span", {}, text) : null)));
+  const bar = h("div", { class: "pv-bar", role: "img" });
+  const drawn = (i) => {
+    bar.setAttribute("aria-label", t("pv_have", bytes(i.available), bytes(i.size)));
+    bar.replaceChildren(...i.spans.map(([a, b]) => { const el = h("i"); el.style.left = (100 * a / i.size) + "%"; el.style.width = Math.max(0.3, 100 * (b - a) / i.size) + "%"; return el; }));
+    bar.hidden = i.complete;
+    facts.replaceChildren(h("span", {}, pvFormat(i)), h("span", {}, i.complete ? bytes(i.size) : t("pv_have", bytes(i.available), bytes(i.size))));
+    if (!i.complete) facts.append(h("span", {}, t("pv_from_start", bytes(i.from_start))));
+    for (const el of notes.querySelectorAll(".while-partial")) el.hidden = i.complete;
+  };
+  drawn(info);
   if (info.misleading) note("bad", t("pv_mis_" + info.misleading), t("pv_mis_text"));
   const show = (el) => body.replaceChildren(el);
-  const media = (tag) => { const el = h(tag, { controls: true, preload: "metadata", src }); el.addEventListener("error", () => note("warn", t("pv_cannot_play"), t("pv_use_player"))); return el; };
+  // A player that met a missing part stays stopped, and the browser
+  // remembers the refusal for that address. So the viewer is told what is
+  // missing, and when more of the file is there the player is made again,
+  // with a new address, at the place it had reached.
+  const stuckNote = h("div", { class: "notice warn", hidden: true }, h("div", {}, h("b", {}, t("pv_stuck")), h("span", {}, t("pv_stuck_text"))));
+  const player = { el: null, at: 0, stuck: false, made: 0, timer: 0 };
+  const stick = (on) => { player.stuck = on; stuckNote.hidden = !on; };
+  const media = (tag, resume) => {
+    const el = h(tag, { controls: true, preload: "metadata", src: src + (src.includes("?") ? "&" : "?") + "r=" + (++previewN) + "-" + Date.now() });
+    let loaded = false;
+    el.addEventListener("loadedmetadata", () => { loaded = true; if (resume) { if (player.at > 0) el.currentTime = player.at; el.play().catch(() => {}); } });
+    el.addEventListener("timeupdate", () => { if (!el.seeking && el.currentTime > 0) player.at = el.currentTime; });
+    el.addEventListener("waiting", () => { clearTimeout(player.timer); player.timer = setTimeout(() => { if (player.el === el && !info.complete && !el.paused && el.readyState < 3) stick(true); }, 2500); });
+    el.addEventListener("playing", () => { clearTimeout(player.timer); stick(false); });
+    el.addEventListener("error", () => {
+      if (player.el !== el) return;
+      if (!info.complete && (loaded || resume)) return stick(true);
+      if (!player.told) { player.told = true; note("warn", t("pv_cannot_play"), t("pv_use_player")); }
+      if (!info.complete) player.stuck = true; // perhaps only the part a browser needs first is missing
+    });
+    player.el = el; player.made = Date.now();
+    return el;
+  };
   if (info.wait === "start") note("warn", t("pv_wait"), t(info.preview_first ? "pv_wait_on" : "pv_wait_off"));
   else if (info.misleading) show(h("div", { class: "empty" }, t("pv_not_shown")));
   else if (info.kind === "video" || info.kind === "audio") {
-    if (!info.browser) note("warn", t("pv_format", info.format), t("pv_use_player"));
-    if (!info.complete && !info.first_and_last) note("warn", t("pv_partial"), t("pv_partial_text"));
+    if (!info.browser) note("warn", t("pv_format", pvFormat(info)), t("pv_use_player"));
+    if (!info.complete && !info.first_and_last) note("warn", t("pv_partial"), t("pv_partial_text"), "while-partial");
     show(media(info.kind));
   } else if (info.kind === "image" && info.mime) {
-    if (info.from_start < info.size) note("warn", t("pv_partial"), t("pv_image_partial"));
+    if (info.from_start < info.size) note("warn", t("pv_partial"), t("pv_image_partial"), "while-partial");
     show(h("img", { src, alt: info.name }));
   } else if (info.kind === "text") {
     const res = await fetch(data, { headers: Object.assign({ Range: "bytes=0-65535" }, desk ? desk.headers() : null) });
@@ -371,7 +402,7 @@ async function openPreview(hash) {
       if (list.some((f) => f.program)) note("warn", t("pv_zip_program"));
       show(h("table", {}, h("tbody", {}, list.map((f) => h("tr", {}, h("td", {}, h("div", { class: "name" }, f.name, f.program ? h("span", { class: "tag" }, t("pv_k_program")) : null)), h("td", { class: "num" }, bytes(f.size)))))));
     } catch (e) { note("warn", t("pv_zip_no"), e.message); }
-  } else show(h("div", { class: "empty" }, t("pv_none", info.format || t("pv_k_" + (info.kind || "unknown")))));
+  } else show(h("div", { class: "empty" }, t("pv_none", pvFormat(info))));
 
   const linkBox = h("div", { class: "pv-link" });
   const mkLink = guard(async () => {
@@ -385,10 +416,27 @@ async function openPreview(hash) {
   previewEl = h("div", { class: "pv-back", onclick: (ev) => { if (ev.target === previewEl) closePreview(); } },
     h("div", { class: "pv", role: "dialog", "aria-modal": "true", "aria-label": t("preview") },
       h("header", {}, h("div", { class: "name", title: info.name }, info.name), closeBtn),
-      info.complete ? null : bar, facts, notes, body,
+      bar, facts, notes, stuckNote, body,
       h("div", { class: "pv-actions" }, first, h("button", { class: "btn small", onclick: guard(() => openPreview(hash)) }, t("pv_again")), h("button", { class: "btn small" + (desk ? "" : " primary"), onclick: mkLink }, t("pv_link")),
         desk && !info.misleading && /^(video|audio)$/.test(info.kind) ? h("button", { class: "btn small primary", onclick: guard(() => desk.play(hash)) }, t("desk_player")) : null), linkBox));
   document.body.append(previewEl); closeBtn.focus();
+  if (info.complete) return;
+  // While the file is still coming: keep the figures true, and start a
+  // stopped player again when there is more to play.
+  let before = JSON.stringify(info.spans);
+  const mine = previewEl;
+  previewTimer = setInterval(async () => {
+    if (previewEl !== mine) return;
+    let now;
+    try { now = await api("GET", "preview/" + hash); } catch (_) { return; }
+    if (previewEl !== mine) return;
+    const spans = JSON.stringify(now.spans), more = spans !== before;
+    before = spans; Object.assign(info, { complete: now.complete, available: now.available, from_start: now.from_start, spans: now.spans });
+    drawn(info);
+    if (first) first.hidden = now.complete;
+    if (now.complete) { clearInterval(previewTimer); previewTimer = 0; }
+    if (player.el && player.stuck && (more || now.complete) && Date.now() - player.made > 8000) body.replaceChildren(media(player.el.tagName.toLowerCase(), true));
+  }, 3000);
 }
 window.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && previewEl) closePreview(); });
 

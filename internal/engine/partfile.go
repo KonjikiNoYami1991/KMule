@@ -58,7 +58,8 @@ type Download struct {
 	mu       sync.Mutex
 	file     *os.File
 	metaPath string
-	blocks   map[int][]uint8 // part -> block states, for parts in progress
+	blocks   map[int][]uint8      // part -> block states, for parts in progress
+	owner    map[blockRef]*source // who was asked for each requested block
 	sources  map[string]*source
 	received int64 // bytes received this session, for the speed figure
 	lastRecv int64
@@ -214,11 +215,14 @@ type blockRef struct{ part, block int }
 
 // reserve hands out up to n free blocks from parts the peer has. Parts
 // already in progress come first, so that parts get finished and verified.
-func (d *Download) reserve(peerParts []bool, n int) []blockRef {
+func (d *Download) reserve(peerParts []bool, n int, who *source) []blockRef {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.needsHashset() || d.Paused || d.finished {
 		return nil
+	}
+	if d.owner == nil {
+		d.owner = map[blockRef]*source{}
 	}
 	var out []blockRef
 	take := func(part int) {
@@ -233,6 +237,7 @@ func (d *Download) reserve(peerParts []bool, n int) []blockRef {
 			}
 			if s == blockFree {
 				states[i] = blockRequested
+				d.owner[blockRef{part, i}] = who
 				out = append(out, blockRef{part, i})
 			}
 		}
@@ -258,15 +263,64 @@ func (d *Download) reserve(peerParts []bool, n int) []blockRef {
 	return out
 }
 
-// release gives back blocks that were requested but did not arrive.
-func (d *Download) release(refs []blockRef) {
+// release gives back blocks that were requested but did not arrive. A block
+// that a faster source took over in the meantime is no longer who's to give.
+func (d *Download) release(refs []blockRef, who *source) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, r := range refs {
+		if d.owner[r] != who {
+			continue
+		}
+		delete(d.owner, r)
 		if s := d.blocks[r.part]; s != nil && s[r.block] == blockRequested {
 			s[r.block] = blockFree
 		}
 	}
+}
+
+// Taking blocks over from a slow source follows aMule's "drop slow sources"
+// (PartFile.cpp, GetSlowerDownloadingClient, DROP_FACTOR 2): a source that
+// has nothing left to ask for takes the blocks of one that is less than half
+// as fast, and that one is told to stop. Without it, one source at 2 KB/s
+// holding the last blocks keeps a file at 99% for an hour.
+const (
+	takeOverFactor = 2
+	// A source that has only just started has no speed yet.
+	takeOverGrace = 3 * time.Second
+)
+
+// takeOver gives who up to n blocks that slower sources are holding. Those
+// sources are marked to yield: they stop at their next packet.
+func (d *Download) takeOver(peerParts []bool, n int, who *source) []blockRef {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if who == nil || d.Paused || d.finished || who.speed <= 0 {
+		return nil
+	}
+	var out []blockRef
+	for part, states := range d.blocks {
+		if part >= len(d.Done) || d.Done[part] || (len(peerParts) != 0 && (part >= len(peerParts) || !peerParts[part])) {
+			continue
+		}
+		for i, st := range states {
+			if len(out) == n {
+				return out
+			}
+			ref := blockRef{part, i}
+			o := d.owner[ref]
+			if st != blockRequested || o == nil || o == who || o.state != srcTransferring {
+				continue
+			}
+			if time.Since(o.since) < takeOverGrace || o.speed*takeOverFactor >= who.speed {
+				continue
+			}
+			o.yield = true
+			d.owner[ref] = who
+			out = append(out, ref)
+		}
+	}
+	return out
 }
 
 // write stores data and, when it completes a block, marks it. It returns
@@ -292,6 +346,7 @@ func (d *Download) blockArrived(r blockRef) (partVerified bool, err error) {
 		return false, nil
 	}
 	states[r.block] = blockDone
+	delete(d.owner, r)
 	for _, s := range states {
 		if s != blockDone {
 			// Blocks are written down now and then, so that stopping

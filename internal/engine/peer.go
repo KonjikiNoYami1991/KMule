@@ -67,6 +67,8 @@ type source struct {
 	recv     int64
 	lastRecv int64
 	speed    int64
+	since    time.Time // when it started sending
+	yield    bool      // a faster source took its blocks: stop at the next packet
 }
 
 // peer is one TCP connection to another client. The same connection can
@@ -696,6 +698,10 @@ func (p *peer) setState(state string) {
 		return
 	}
 	p.dl.mu.Lock()
+	if state == srcTransferring && p.src.state != srcTransferring {
+		p.src.since = time.Now()
+		p.src.yield = false
+	}
 	p.src.state = state
 	if state != srcQueued {
 		p.src.rank = 0
@@ -724,7 +730,13 @@ func (p *peer) requestMore() error {
 	if len(p.pending) > 1 {
 		return nil
 	}
-	refs := p.dl.reserve(p.parts, 3-len(p.pending))
+	refs := p.dl.reserve(p.parts, 3-len(p.pending), p.src)
+	if len(refs) == 0 && len(p.pending) == 0 {
+		refs = p.dl.takeOver(p.parts, 3, p.src)
+		if len(refs) > 0 {
+			p.debugf("took %d blocks over from a slower source", len(refs))
+		}
+	}
 	for _, ref := range refs {
 		p.pending = append(p.pending, &pendingBlock{ref: ref, rng: blockRange(p.dl.Size, ref.part, ref.block)})
 	}
@@ -774,6 +786,9 @@ func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
 	if p.dl == nil || !p.active || h != p.dl.Hash || end-start != int64(len(data)) || len(data) == 0 {
 		return errProtocol
 	}
+	if p.yielded() {
+		return errProtocol
+	}
 	for i, pb := range p.pending {
 		if start != pb.rng.start+pb.got || end > pb.rng.end {
 			continue
@@ -816,6 +831,24 @@ func (p *peer) onData(h ed2k.Hash, start, end int64, data []byte) error {
 	return nil
 }
 
+// yielded says whether a faster source has taken this one's blocks, and if
+// so ends the session: what it still sends would only be a second copy.
+func (p *peer) yielded() bool {
+	if p.src == nil {
+		return false
+	}
+	p.dl.mu.Lock()
+	yield := p.src.yield
+	p.src.yield = false
+	p.dl.mu.Unlock()
+	if yield {
+		p.active = false
+		p.send(ed2k.ProtoEdonkey, ed2k.OpCancelTransfer, nil)
+		p.setState(srcNoParts)
+	}
+	return yield
+}
+
 func (p *peer) releasePending() {
 	if p.dl == nil {
 		return
@@ -825,7 +858,7 @@ func (p *peer) releasePending() {
 		refs[i] = pb.ref
 	}
 	p.pending = nil
-	p.dl.release(refs)
+	p.dl.release(refs, p.src)
 }
 
 // endDownload runs when the connection ends: the source stays known and is

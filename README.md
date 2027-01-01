@@ -459,6 +459,8 @@ and only the stretch a player asks for travels. In Transfers the row menu has
 - Only parts that passed verification are ever sent. Where data is missing
   the answer says so (HTTP 416 and the list of what is there); nothing is
   filled in.
+- When playing reaches a part that has not arrived, the page says so and
+  goes on from the same place once the part is there.
 - The type is read from the file's first bytes, not from its name. A program
   called `film.avi`, or a name like `film.avi.exe`, is flagged and never
   shown. HTML, SVG and scripts are never opened in the page either.
@@ -466,8 +468,9 @@ and only the stretch a player asks for travels. In Transfers the row menu has
 There is no transcoder: KMule does not convert formats, so what the browser
 cannot play goes to an external player. The calls are listed at the top of
 [`internal/web/preview.go`](internal/web/preview.go). Tried with finished
-files of each kind in a browser and with ffprobe through the player link;
-unfinished files only in the automatic tests, not yet on the real network.
+files of each kind in a browser and with ffprobe through the player link,
+and with unfinished downloads both between two KMule on one machine and from
+the real network. VLC and mpv themselves have not been tried.
 
 ## Desktop client
 
@@ -1066,6 +1069,8 @@ Condivisione.
 - Vengono inviate solo parti che hanno superato la verifica. Dove i dati
   mancano la risposta lo dice (HTTP 416 e l'elenco di ciò che c'è); nulla
   viene riempito.
+- Quando la riproduzione arriva a una parte non ancora arrivata, la pagina lo
+  dice e riprende dallo stesso punto appena la parte c'è.
 - Il tipo è letto dai primi byte del file, non dal nome. Un programma
   chiamato `film.avi`, o un nome come `film.avi.exe`, viene segnalato e mai
   mostrato. Nemmeno HTML, SVG e script vengono mai aperti nella pagina.
@@ -1074,7 +1079,8 @@ Non c'è un transcoder: KMule non converte i formati, quindi quello che il
 browser non riproduce va a un player esterno. Le chiamate sono elencate in
 cima a [`internal/web/preview.go`](internal/web/preview.go). Provata nel
 browser con file finiti di ogni tipo e con ffprobe tramite il link per il
-player; i file non finiti solo nei test automatici, non ancora sulla rete vera.
+player, e con download non finiti sia tra due KMule sulla stessa macchina sia
+dalla rete vera. VLC e mpv non sono stati provati.
 
 ## Client desktop
 

@@ -26,6 +26,9 @@ func (p *peer) onCompressed(h ed2k.Hash, start int64, size int, piece []byte) er
 	if p.dl == nil || !p.active || h != p.dl.Hash || len(piece) == 0 {
 		return errProtocol
 	}
+	if p.yielded() {
+		return errProtocol
+	}
 	for _, pb := range p.pending {
 		if pb.rng.start != start || pb.got != 0 {
 			continue

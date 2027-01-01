@@ -28,7 +28,7 @@ func TestRepairPart(t *testing.T) {
 	if err := d.write(0, damaged); err != nil {
 		t.Fatal(err)
 	}
-	refs := d.reserve(nil, 1000)
+	refs := d.reserve(nil, 1000, nil)
 	var failed bool
 	for _, r := range refs {
 		if _, err := d.blockArrived(r); err != nil {
@@ -38,7 +38,7 @@ func TestRepairPart(t *testing.T) {
 	if !failed || !d.isRecovering(0) || !d.Done[1] {
 		t.Fatalf("part 0 should wait for recovery data, part 1 should be done: failed=%v", failed)
 	}
-	if got := d.reserve(nil, 10); len(got) != 0 {
+	if got := d.reserve(nil, 10, nil); len(got) != 0 {
 		t.Fatal("blocks handed out while the part waits for recovery data")
 	}
 	rec, err := aich.Recovery(size, 0, ed2k.AICHBlocks(data[:ed2k.PartSize]))
@@ -53,7 +53,7 @@ func TestRepairPart(t *testing.T) {
 	if !ok || bad != 1 || total != 53 {
 		t.Fatalf("repair: bad=%d total=%d ok=%v", bad, total, ok)
 	}
-	again := d.reserve(nil, 10)
+	again := d.reserve(nil, 10, nil)
 	if len(again) != 1 || again[0] != (blockRef{0, 5}) {
 		t.Fatalf("only block 5 should be asked again, got %v", again)
 	}

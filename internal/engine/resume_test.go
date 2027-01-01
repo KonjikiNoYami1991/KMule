@@ -16,7 +16,7 @@ func TestBlocksSurviveRestart(t *testing.T) {
 	if err := openDownload(dir, d); err != nil {
 		t.Fatal(err)
 	}
-	refs := d.reserve(nil, 5)
+	refs := d.reserve(nil, 5, nil)
 	if len(refs) != 5 {
 		t.Fatalf("reserved %d blocks", len(refs))
 	}
@@ -53,7 +53,7 @@ func TestBlocksSurviveRestart(t *testing.T) {
 	if got := again.progress(); got != want {
 		t.Fatalf("after the restart %d bytes are known, %d were received", got, want)
 	}
-	next := again.reserve(nil, 1)
+	next := again.reserve(nil, 1, nil)
 	if len(next) != 1 || next[0] != refs[3] {
 		t.Fatalf("next block handed out is %v, want %v", next, refs[3])
 	}

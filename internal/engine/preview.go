@@ -229,7 +229,7 @@ func sniff(b []byte) content {
 		case strings.HasPrefix(brand, "M4A"):
 			return content{"audio", "MPEG-4 audio", "audio/mp4", true}
 		case brand == "qt  ":
-			return content{"video", "QuickTime", "video/quicktime", false}
+			return content{"video", "QuickTime", "video/quicktime", true} // H.264 inside plays in Chromium and Safari; the page says so when it does not
 		case brand == "avif" || brand == "heic" || brand == "mif1":
 			return content{"image", "HEIF/AVIF", "", false}
 		}

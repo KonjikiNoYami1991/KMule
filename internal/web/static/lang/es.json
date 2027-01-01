@@ -118,5 +118,20 @@
  "dns_server": "Servidor DNS para las consultas de KMule (dirección IP; vacío = el del sistema, o el de la VPN dentro de un túnel)",
  "dns_hint": "Para Pi-hole o AdGuard Home, escribe su dirección. Con la VPN activa, un resolvedor de la red local se alcanza fuera del túnel: allí solo van las consultas DNS.",
  "dns_name": "Nombre a resolver", "dns_test": "Probar", "dns_system": "el resolvedor del sistema", "dns_ok": "{0} · respondió {1} en {2} ms",
- "dns_blocked": "Ninguna dirección utilizable de {0}: el nombre está bloqueado allí o no existe", "dns_error": "La consulta falló: {0}"
+ "dns_blocked": "Ninguna dirección utilizable de {0}: el nombre está bloqueado allí o no existe", "dns_error": "La consulta falló: {0}",
+ "s_arr": "Sonarr, Radarr y similares",
+ "arr_enabled": "Permitir que Sonarr, Radarr, Prowlarr, Lidarr y programas similares busquen y descarguen a través de KMule",
+ "arr_hint": "Ven KMule como un indexador Torznab y como un cliente de descarga qBittorrent. La clave es la única contraseña que necesitan: no es la contraseña de KMule. Desactivado por defecto.",
+ "arr_indexer": "Indexador (Torznab): dirección",
+ "arr_client": "Cliente de descarga (qBittorrent): host y puerto de esta página, URL base {0}, cualquier nombre de usuario, la clave como contraseña",
+ "arr_key": "Clave",
+ "arr_newkey": "Nueva clave",
+ "arr_newkey_done": "Nueva clave creada: hay que darla a los programas que usaban la anterior",
+ "arr_min_sources": "Mínimo de fuentes para ofrecer un archivo (0 = 2)",
+ "arr_min_size": "Vídeo más pequeño ofrecido, en MB (0 = 20)",
+ "arr_search_seconds": "Espera máxima de una búsqueda, en segundos (0 = 12)",
+ "arr_stalled": "Horas sin fuentes antes de indicar una descarga como detenida (0 = 24, -1 = nunca)",
+ "arr_share_days": "Días que un archivo terminado sigue compartido antes de poder moverse o eliminarse (0 = mientras exista)",
+ "arr_dir": "Carpeta de sus descargas, una subcarpeta por categoría (vacío = carpeta de entrada)",
+ "arr_save_first": "Guarda para obtener la clave y las direcciones."
 }

@@ -437,6 +437,15 @@ forms as `{0|one:file|other:files}`, with the classes the language has (Russian
 and Arabic have forms for part of their texts, and the rest keeps a wording that
 reads the same with any number.
 
+## Sonarr, Radarr and the like
+
+The *arr programs only know torrents and Usenet. KMule presents itself to them
+as a Torznab indexer and as a qBittorrent download client, so that Sonarr,
+Radarr, Prowlarr, Lidarr and the others search and download on eD2K and Kad
+with no bridge container. It is off by default and has a key of its own:
+**Settings → Sonarr, Radarr and the like**. Setup, paths, hard links and what
+was tried with each program: [docs/arr.md](docs/arr.md).
+
 ## VPN
 
 KMule can run behind OpenVPN tunnels made from the `.ovpn` files that a provider
@@ -956,6 +965,16 @@ forme come `{0|one:file|other:files}`, con le classi che la lingua ha (il russo
 `few`, l'arabo `two`, `few` e `many`). Giapponese e cinese non ne hanno bisogno;
 russo e arabo hanno le forme per una parte dei testi, e il resto mantiene una
 formula che si legge allo stesso modo con qualsiasi numero.
+
+## Sonarr, Radarr e simili
+
+I programmi *arr conoscono solo torrent e Usenet. KMule si presenta loro come
+indexer Torznab e come client di download qBittorrent, così Sonarr, Radarr,
+Prowlarr, Lidarr e gli altri cercano e scaricano su eD2K e Kad senza container
+ponte. È spento finché non lo attivi e ha una chiave tutta sua:
+**Impostazioni → Sonarr, Radarr e simili**. Configurazione, percorsi, hardlink
+e che cosa è stato provato con ciascun programma:
+[docs/arr.md](docs/arr.md#italiano).
 
 ## VPN
 

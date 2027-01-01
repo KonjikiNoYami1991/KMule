@@ -38,6 +38,9 @@ type Download struct {
 	// higher priorities are contacted first.
 	Priority string `json:"priority,omitempty"`
 	Category string `json:"category,omitempty"`
+	// Arr marks a download that Sonarr, Radarr or a program like them asked
+	// for: it is listed for them and lands in its category's folder.
+	Arr bool `json:"arr,omitempty"`
 	// AICH is the root of the file's AICH tree: from the link, or what most
 	// sources report. Only a trusted one is used to repair parts.
 	AICH        *ed2k.AICHHash `json:"aich,omitempty"`
@@ -65,11 +68,12 @@ type Download struct {
 	lastBlame  blame
 
 	// The part map is drawn again only when something in it changed.
-	availVer int // bumped when a source's parts become known or a source goes
-	mapKey   [3]int
-	mapText  string
-	finished bool
-	lastSave time.Time
+	availVer  int // bumped when a source's parts become known or a source goes
+	mapKey    [3]int
+	mapText   string
+	finished  bool
+	lastSave  time.Time
+	lastAlive time.Time // when it last had a source
 
 	srvAsked   *serverConn // the server connection that was last asked for sources
 	srvAskedAt time.Time

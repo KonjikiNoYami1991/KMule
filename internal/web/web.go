@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"kmule/internal/arr"
 	"kmule/internal/ed2k"
 	"kmule/internal/engine"
 	"kmule/internal/vpn"
@@ -121,6 +122,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(staticFiles, "static")
 	mux.Handle("GET /", http.FileServerFS(static))
+	arrHandler := arr.New(s.eng).Handler() // Sonarr, Radarr and the like: their own key, off by default
+	mux.Handle("GET /arr/", arrHandler)
+	mux.Handle("POST /arr/", arrHandler)
 
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.HandleFunc("POST /api/setup", s.setup)
@@ -217,6 +221,7 @@ func (s *Server) Handler() http.Handler {
 		reply(w, d)
 	})
 	a("POST /api/server/reconnect", func(w http.ResponseWriter, r *http.Request) { s.eng.Reconnect(); reply(w, nil) })
+	a("POST /api/arr/key", func(w http.ResponseWriter, r *http.Request) { reply(w, map[string]string{"key": s.eng.NewArrKey()}) })
 	a("GET /api/log", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Log()) })
 	a("POST /api/password", s.changePassword)
 	return secure(mux)

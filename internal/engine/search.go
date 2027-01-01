@@ -52,6 +52,14 @@ type Search struct {
 	Asked   int            `json:"asked"`   // and how many were asked so far
 	Hidden  int            `json:"hidden"`  // answers dropped by the filters
 	index   map[string]int
+
+	// A search made for a program of the *arr family is not shown among the
+	// user's searches and is dropped as soon as its answer has been read.
+	internal bool
+	closed   bool
+	answered bool // the server sent its answer
+	kadDone  bool // the Kad lookup ended
+	lastNew  time.Time
 }
 
 var kinds = map[string]string{}
@@ -152,25 +160,33 @@ func (p *SearchParams) serverExpr(words []string) []byte {
 
 // StartSearch opens a new search on the server, on Kad, or on both.
 func (e *Engine) StartSearch(p SearchParams) (int, error) {
+	s, err := e.startSearch(p, false)
+	if s == nil {
+		return 0, err
+	}
+	return s.ID, err
+}
+
+func (e *Engine) startSearch(p SearchParams, internal bool) (*Search, error) {
 	p.Query = strings.TrimSpace(p.Query)
 	p.Ext = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(p.Ext), "."))
 	words := strings.Fields(p.Query)
 	if len(words) == 0 {
-		return 0, errors.New("empty search")
+		return nil, errors.New("empty search")
 	}
 	if len(p.Query) > 200 || len(p.Ext) > 10 || p.MinSize < 0 || p.MaxSize < 0 || p.MinSources < 0 {
-		return 0, errors.New("bad search")
+		return nil, errors.New("bad search")
 	}
 	switch p.Method {
 	case "":
 		p.Method = "auto"
 	case "auto", "server", "global", "kad":
 	default:
-		return 0, errors.New("unknown search method")
+		return nil, errors.New("unknown search method")
 	}
 	if p.Type != "" {
 		if _, ok := map[string]bool{"audio": true, "video": true, "image": true, "program": true, "document": true, "archive": true, "iso": true}[p.Type]; !ok {
-			return 0, errors.New("unknown file type")
+			return nil, errors.New("unknown file type")
 		}
 	}
 	s := e.server()
@@ -187,24 +203,30 @@ func (e *Engine) StartSearch(p SearchParams) (int, error) {
 	// The other servers answer over UDP without a login, so a global search
 	// works even with no server connected.
 	global := (p.Method == "auto" || p.Method == "global") && e.sudp.conn != nil && len(e.srvUDPServers()) > 0
+	if internal && e.globalSearchBusy() {
+		global = false // the round of the servers belongs to the search the user is watching
+	}
 	if s == nil && node == nil && !global {
 		switch p.Method {
 		case "server":
-			return 0, errors.New("not connected to a server")
+			return nil, errors.New("not connected to a server")
 		case "global":
-			return 0, errors.New("no servers known")
+			return nil, errors.New("no servers known")
 		case "kad":
-			return 0, errors.New("not connected to Kad")
+			return nil, errors.New("not connected to Kad")
 		}
-		return 0, errors.New("not connected to a server or to Kad yet")
+		return nil, errors.New("not connected to a server or to Kad yet")
 	}
 	e.mu.Lock()
 	e.searchSeq++
 	search := &Search{ID: e.searchSeq, SearchParams: p, Started: time.Now(), Results: []SearchResult{},
-		Server: s != nil, Kad: node != nil, Global: global, index: map[string]int{}}
-	e.searches = append(e.searches, search)
-	if len(e.searches) > maxSearches {
-		e.searches = e.searches[len(e.searches)-maxSearches:]
+		Server: s != nil, Kad: node != nil, Global: global, index: map[string]int{}, internal: internal,
+		kadDone: node == nil, lastNew: time.Now()}
+	if !internal {
+		e.searches = append(e.searches, search)
+		if len(e.searches) > maxSearches {
+			e.searches = e.searches[len(e.searches)-maxSearches:]
+		}
 	}
 	if s != nil {
 		e.srvAsked = append(e.srvAsked, search)
@@ -218,10 +240,10 @@ func (e *Engine) StartSearch(p SearchParams) (int, error) {
 	}
 	if s != nil {
 		if err := s.send(ed2k.OpSearchRequest, p.serverExpr(words)); err != nil {
-			return search.ID, err
+			return search, err
 		}
 	}
-	return search.ID, nil
+	return search, nil
 }
 
 // addResultLocked merges one answer into a search.
@@ -241,6 +263,7 @@ func (s *Search) addResultLocked(r SearchResult) {
 	}
 	s.index[r.Hash] = len(s.Results)
 	s.Results = append(s.Results, r)
+	s.lastNew = time.Now()
 }
 
 func (e *Engine) onSearchResult(r *ed2k.Reader) {
@@ -261,6 +284,7 @@ func (e *Engine) onSearchResult(r *ed2k.Reader) {
 		e.search, e.srvAsked = e.srvAsked[0], e.srvAsked[1:]
 	}
 	if e.search != nil {
+		e.search.answered = true
 		for _, res := range results {
 			e.search.addResultLocked(res)
 		}
@@ -321,6 +345,9 @@ func (e *Engine) kadSearch(node *kad.Node, words []string, search *Search) {
 		search.addResultLocked(res)
 		e.mu.Unlock()
 	})
+	e.mu.Lock()
+	search.kadDone = true
+	e.mu.Unlock()
 }
 
 // Searches returns the open searches, each result marked when the file is

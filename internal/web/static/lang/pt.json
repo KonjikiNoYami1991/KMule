@@ -118,5 +118,20 @@
  "dns_server": "Servidor DNS para as consultas do KMule (endereço IP; vazio = o do sistema, ou o da VPN dentro de um túnel)",
  "dns_hint": "Para Pi-hole ou AdGuard Home, introduza o endereço dele. Com a VPN ativa, um resolvedor na rede local é alcançado fora do túnel: só as perguntas DNS vão para lá.",
  "dns_name": "Nome a resolver", "dns_test": "Testar", "dns_system": "o resolvedor do sistema", "dns_ok": "{0} · respondido por {1} em {2} ms",
- "dns_blocked": "Nenhum endereço utilizável de {0}: o nome está bloqueado lá ou não existe", "dns_error": "A consulta falhou: {0}"
+ "dns_blocked": "Nenhum endereço utilizável de {0}: o nome está bloqueado lá ou não existe", "dns_error": "A consulta falhou: {0}",
+ "s_arr": "Sonarr, Radarr e semelhantes",
+ "arr_enabled": "Permitir que Sonarr, Radarr, Prowlarr, Lidarr e programas semelhantes pesquisem e transfiram através do KMule",
+ "arr_hint": "Veem o KMule como um indexador Torznab e como um cliente de transferências qBittorrent. A chave é a única palavra-passe de que precisam: não é a palavra-passe do KMule. Desligado por omissão.",
+ "arr_indexer": "Indexador (Torznab): endereço",
+ "arr_client": "Cliente de transferências (qBittorrent): anfitrião e porta desta página, URL base {0}, qualquer nome de utilizador, a chave como palavra-passe",
+ "arr_key": "Chave",
+ "arr_newkey": "Nova chave",
+ "arr_newkey_done": "Nova chave criada: deve ser dada aos programas que usavam a antiga",
+ "arr_min_sources": "Mínimo de fontes para um ficheiro ser proposto (0 = 2)",
+ "arr_min_size": "Vídeo mais pequeno proposto, em MB (0 = 20)",
+ "arr_search_seconds": "Espera máxima de uma pesquisa, em segundos (0 = 12)",
+ "arr_stalled": "Horas sem fontes antes de uma transferência ser indicada como parada (0 = 24, -1 = nunca)",
+ "arr_share_days": "Dias em que um ficheiro terminado fica partilhado antes de poder ser movido ou removido (0 = enquanto existir)",
+ "arr_dir": "Pasta das transferências deles, uma subpasta por categoria (vazio = pasta de entrada)",
+ "arr_save_first": "Guarde para obter a chave e os endereços."
 }

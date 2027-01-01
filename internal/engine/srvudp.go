@@ -417,6 +417,19 @@ func (e *Engine) onGlobalSources(r *ed2k.Reader) {
 
 // globalSearch sends a search to every server over UDP, one after the
 // other, until the search has enough results or is closed.
+// globalSearchBusy says whether a search is still going round the servers.
+func (e *Engine) globalSearchBusy() bool {
+	e.sudp.mu.Lock()
+	s := e.sudp.search
+	e.sudp.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return !s.closed && s.Asked < s.Servers && time.Since(s.Started) < 2*time.Minute
+}
+
 func (e *Engine) globalSearch(search *Search, expr []byte, large bool) {
 	servers := e.srvUDPServers()
 	u := &e.sudp
@@ -432,6 +445,7 @@ func (e *Engine) globalSearch(search *Search, expr []byte, large bool) {
 		for _, o := range e.searches {
 			open = open || o == search
 		}
+		open = open || (search.internal && !search.closed)
 		enough := len(search.Results) >= srvSearchEnough
 		connected := e.srvState.Connected && e.srvState.Address == s.addr
 		search.Asked++

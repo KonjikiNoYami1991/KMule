@@ -743,6 +743,8 @@ const VIEWS = {
         dns_server: g("dns", s.dns_server), ipfilter_off: !g("ipf", !s.ipfilter_off), ipfilter_url: g("ipfurl", s.ipfilter_url), ipfilter_level: Number(g("ipflevel", s.ipfilter_level)), ipfilter_days: Number(g("ipfdays", s.ipfilter_days)),
         kad_nodes: String(g("kadnodes", (s.kad_nodes || []).join("\n"))).split(/\s+/).filter(Boolean),
         servers: String(g("servers", (s.servers || []).join("\n"))).split(/\s+/).filter(Boolean),
+        arr: Object.assign({}, s.arr, { enabled: g("arr-on", s.arr.enabled), min_sources: Number(g("arr-src", s.arr.min_sources)), min_size_mb: Number(g("arr-size", s.arr.min_size_mb)),
+          search_seconds: Number(g("arr-wait", s.arr.search_seconds)), stalled_hours: Number(g("arr-stall", s.arr.stalled_hours)), share_days: Number(g("arr-days", s.arr.share_days)), dir: g("arr-dir", s.arr.dir) }),
       });
       const r = await api("PUT", "settings", out);
       state.data.settings = null; clearDraft("set-");
@@ -754,6 +756,7 @@ const VIEWS = {
     });
     const panel = (title, ...kids) => h("div", { class: "panel" }, h("header", {}, title), h("div", { class: "body" }, kids));
     const ipf = state.ov && state.ov.ipfilter;
+    const arr = s.arr || {};
     return h("div", {},
       panel(t("s_network"), h("div", { class: "form2" }, f("nick", t("nick"), "text", s.nick), f("port", t("tcp_port"), "number", s.tcp_port, { min: 1, max: 65535 })),
         h("div", { class: "form2" }, h("div", {}, h("label", { for: "set-obf" }, t("obfuscation")), choice("set-obf", s.obfuscation, [["on", t("obf_on")], ["required", t("obf_required")], ["off", t("obf_off")]]), h("div", { class: "hint" }, t("obf_hint")))),
@@ -782,6 +785,15 @@ const VIEWS = {
           ipf.updating ? t("ipf_updating") : ipf.ranges ? t("ipf_state", ipf.ranges, ipf.blocked, new Date(ipf.updated).toLocaleString(lang)) : t("ipf_empty"),
           ipf.error ? h("div", { class: "why stop" }, t("ipf_error", ipf.error)) : null),
           h("button", { class: "btn small", disabled: ipf.updating, onclick: guard(async () => { await api("POST", "ipfilter/update"); toast(t("ipf_started")); refresh(); }) }, t("ipf_update"))) : null),
+      panel(t("s_arr"), h("label", { class: "check" }, field("set-arr-on", "checkbox", arr.enabled), t("arr_enabled")), h("div", { class: "hint" }, t("arr_hint")),
+        arr.enabled && arr.key ? [
+          h("div", { class: "form2" }, h("div", {}, h("label", { for: "arr-url" }, t("arr_indexer")), h("input", { id: "arr-url", type: "text", readonly: true, value: location.origin + "/arr/torznab", onfocus: (e) => e.target.select() })),
+            h("div", {}, h("label", { for: "arr-key" }, t("arr_key")), h("div", { class: "row" }, h("div", { class: "grow" }, h("input", { id: "arr-key", type: "text", readonly: true, spellcheck: "false", value: arr.key, onfocus: (e) => e.target.select() })),
+              h("button", { class: "btn small", onclick: guard(async () => { await api("POST", "arr/key"); state.data.settings = null; toast(t("arr_newkey_done")); refresh(); }) }, t("arr_newkey"))))),
+          h("div", { class: "hint" }, t("arr_client", "/arr/qbit"))] : arr.enabled ? h("div", { class: "hint" }, t("arr_save_first")) : null,
+        h("div", { class: "form2" }, f("arr-src", t("arr_min_sources"), "number", arr.min_sources, { min: 0, max: 1000 }), f("arr-size", t("arr_min_size"), "number", arr.min_size_mb, { min: 0 })),
+        h("div", { class: "form2" }, f("arr-wait", t("arr_search_seconds"), "number", arr.search_seconds, { min: 0, max: 60 }), f("arr-stall", t("arr_stalled"), "number", arr.stalled_hours, { min: -1 })),
+        h("div", { class: "form2" }, f("arr-days", t("arr_share_days"), "number", arr.share_days, { min: 0, max: 3650 }), f("arr-dir", t("arr_dir"), "text", arr.dir, { spellcheck: "false" }))),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),
       panel(t("change_password"), h("div", { class: "form2" },
         h("div", {}, h("label", { for: "pw-old" }, t("password_old")), field("pw-old", "password", "", { autocomplete: "current-password" })),

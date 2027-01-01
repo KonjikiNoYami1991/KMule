@@ -1,0 +1,183 @@
+<a id="english"></a>
+
+# KMule with Sonarr, Radarr, Prowlarr, Lidarr and the like
+
+**English** · [Italiano](#italiano)
+
+The programs of the *arr family only know torrents and Usenet. KMule speaks to
+them in the two languages they understand, so that their requests end up on
+eD2K and Kad, with no bridge container in between:
+
+| For them KMule is | Address | What it does |
+| --- | --- | --- |
+| a **Torznab indexer** | `http://KMULE:4711/arr/torznab` | searches the connected server, the other servers and Kad |
+| a **qBittorrent download client** | host `KMULE`, port `4711`, URL base `/arr/qbit` | takes the download, reports its state, says where the finished file is |
+
+![The settings panel](img/arr-settings.png)
+
+## Turn it on
+
+1. In KMule: **Settings → Sonarr, Radarr and the like**, tick the box, **Save**.
+   The panel now shows the key. It is a key of its own, not KMule's password,
+   and the whole thing is off until you tick the box.
+2. In Sonarr, Radarr, Lidarr…: **Settings → Indexers → + → Torznab**. URL
+   `http://KMULE:4711/arr/torznab`, API key = the key. Leave the categories as
+   proposed.
+3. In the same program: **Settings → Download Clients → + → qBittorrent**.
+   Host and port of KMule, **URL Base** `/arr/qbit` (shown with "Show
+   advanced"), any user name, password = the key. Recent versions also take
+   the key in their "API Key" field instead.
+4. With Prowlarr: **Indexers → + → Generic Torznab**, same URL and key.
+   Prowlarr then hands the indexer to the other programs. The download client
+   is still added in each program.
+
+## Paths and hard links
+
+The finished file goes to `<incoming folder>/<category>/`, where the category
+is the one the program sets (`tv-sonarr`, `radarr`, `lidarr`…). Another folder
+can be chosen in the panel. The program must see that folder:
+
+- **same machine or same LXC**: nothing to do;
+- **separate containers**: mount the same host folder in both. If the path
+  differs between the two, add a *Remote Path Mapping* in the program;
+- **hard links** (no second copy on disk, and the file stays shared on eD2K)
+  need the download folder and the library on the **same file system**,
+  mounted as one volume. Otherwise the program copies the file.
+
+An archive (zip, rar, 7z, iso) gets a folder of its own, so that what is
+unpacked lies beside it. KMule unpacks zip archives itself; for rar and 7z use
+a tool such as Unpackerr.
+
+## What the programs are told
+
+- **No fakes on purpose.** Only files of the right kind are offered (no
+  programs among films), with at least 2 sources, and videos of at least 20 MB.
+  Once per server KMule also searches for words no file can have: a server
+  that answers is inventing results, and what it adds to the names is used to
+  discard its fakes. All three limits are in the panel.
+- **Sources, not seeders.** eD2K has no seeders: the number shown is the
+  sources the server or Kad counts.
+- **Waiting is not failing.** A download waiting in the sources' queues is
+  reported as *queued*, not as stalled. Only a download with no source at all
+  for 24 hours (configurable) is reported as *stalled*, which the programs
+  show as a warning.
+- **Finished files stay shared** and are reported as such, so the programs
+  copy or hard-link them and leave them alone. Set a number of days in the
+  panel to let them move or remove the file after that.
+- **The feed is what was searched.** eD2K has no list of new files, so the RSS
+  feed holds what the last searches found. Automation therefore rests on the
+  programs' own searches (missing episodes, wanted films), not on the feed.
+- **Searches take 5 to 15 seconds** and are remembered for 15 minutes, since
+  servers ban clients that search too often.
+
+## What was tried
+
+In the lab, against the real programs and a small private eD2K network:
+
+| Program | Tried | Result |
+| --- | --- | --- |
+| Sonarr 4.0 | indexer, client, search, grab, import | works end to end, hard link kept, file still shared |
+| Radarr 7.1 | the same, fully automatic after adding the film | works end to end |
+| Prowlarr 3.2 | Generic Torznab, search, download link | works; the link reaches the programs intact |
+| Lidarr 3.1 | indexer, client, search, grab, zip unpacked | works up to Lidarr's own matching of the tracks |
+| Readarr 0.4 | indexer and client accepted | not tried further: the project is retired and its metadata no longer answers |
+
+Not tried: Whisparr, Mylar3, LazyLibrarian and the Readarr forks. They use the
+same Torznab and qBittorrent interfaces, so they should work, but nobody has
+seen it yet. Bazarr has nothing to connect: it only fetches subtitles.
+
+Not tried on the real eD2K network yet.
+
+---
+
+<a id="italiano"></a>
+
+# KMule con Sonarr, Radarr, Prowlarr, Lidarr e simili
+
+[English](#english) · **Italiano**
+
+I programmi della famiglia *arr conoscono solo torrent e Usenet. KMule parla
+con loro nelle due lingue che capiscono, così le loro richieste finiscono su
+eD2K e Kad, senza container ponte in mezzo:
+
+| Per loro KMule è | Indirizzo | Che cosa fa |
+| --- | --- | --- |
+| un **indexer Torznab** | `http://KMULE:4711/arr/torznab` | cerca sul server connesso, sugli altri server e su Kad |
+| un **client di download qBittorrent** | host `KMULE`, porta `4711`, URL base `/arr/qbit` | prende il download, ne riferisce lo stato, dice dov'è il file finito |
+
+## Attivarlo
+
+1. In KMule: **Impostazioni → Sonarr, Radarr e simili**, spunta la casella,
+   **Salva**. Il riquadro ora mostra la chiave. È una chiave a parte, non la
+   password di KMule, e tutto resta spento finché non spunti la casella.
+2. In Sonarr, Radarr, Lidarr…: **Settings → Indexers → + → Torznab**. URL
+   `http://KMULE:4711/arr/torznab`, API key = la chiave. Lascia le categorie
+   proposte.
+3. Nello stesso programma: **Settings → Download Clients → + → qBittorrent**.
+   Host e porta di KMule, **URL Base** `/arr/qbit` (compare con "Show
+   advanced"), nome utente qualsiasi, password = la chiave. Le versioni
+   recenti accettano la chiave anche nel campo "API Key".
+4. Con Prowlarr: **Indexers → + → Generic Torznab**, stesso URL e stessa
+   chiave. Prowlarr passa poi l'indexer agli altri programmi. Il client di
+   download va comunque aggiunto in ciascun programma.
+
+## Percorsi e hardlink
+
+Il file finito va in `<cartella dei file in arrivo>/<categoria>/`, dove la
+categoria è quella impostata dal programma (`tv-sonarr`, `radarr`, `lidarr`…).
+Nel riquadro si può scegliere un'altra cartella. Il programma deve vedere
+quella cartella:
+
+- **stessa macchina o stesso LXC**: niente da fare;
+- **container separati**: monta la stessa cartella dell'host in entrambi. Se
+  il percorso è diverso nei due, aggiungi un *Remote Path Mapping* nel
+  programma;
+- gli **hardlink** (nessuna seconda copia su disco, e il file resta condiviso
+  su eD2K) richiedono che cartella dei download e libreria stiano sullo
+  **stesso file system**, montato come un unico volume. Altrimenti il
+  programma copia il file.
+
+Un archivio (zip, rar, 7z, iso) riceve una cartella tutta sua, così ciò che
+viene estratto gli sta accanto. Gli zip li estrae KMule; per rar e 7z serve
+uno strumento come Unpackerr.
+
+## Che cosa viene detto ai programmi
+
+- **Niente falsi, per scelta.** Vengono proposti solo file del tipo giusto
+  (niente programmi tra i film), con almeno 2 fonti, e video di almeno 20 MB.
+  Una volta per server KMule cerca anche parole che nessun file può avere: un
+  server che risponde sta inventando i risultati, e ciò che aggiunge ai nomi
+  serve a scartare i suoi falsi. I tre limiti sono nel riquadro.
+- **Fonti, non seeder.** eD2K non ha seeder: il numero mostrato sono le fonti
+  contate dal server o da Kad.
+- **Aspettare non è fallire.** Un download in attesa nelle code delle fonti
+  risulta *in coda*, non in stallo. Solo un download senza alcuna fonte per 24
+  ore (regolabile) risulta *in stallo*, che i programmi mostrano come avviso.
+- **I file finiti restano condivisi** e vengono dichiarati tali, quindi i
+  programmi li copiano o ne fanno un hardlink e li lasciano stare. Imposta un
+  numero di giorni nel riquadro per lasciarli spostare o rimuovere dopo.
+- **Il feed è ciò che è stato cercato.** eD2K non ha un elenco dei file nuovi,
+  quindi il feed RSS contiene ciò che le ultime ricerche hanno trovato.
+  L'automazione poggia perciò sulle ricerche dei programmi (episodi mancanti,
+  film voluti), non sul feed.
+- **Una ricerca dura da 5 a 15 secondi** e viene ricordata per 15 minuti,
+  perché i server bandiscono chi cerca troppo spesso.
+
+## Che cosa è stato provato
+
+In laboratorio, con i programmi veri e una piccola rete eD2K privata:
+
+| Programma | Provato | Esito |
+| --- | --- | --- |
+| Sonarr 4.0 | indexer, client, ricerca, presa, importazione | funziona da capo a fondo, hardlink mantenuto, file ancora condiviso |
+| Radarr 7.1 | lo stesso, tutto automatico dopo aver aggiunto il film | funziona da capo a fondo |
+| Prowlarr 3.2 | Generic Torznab, ricerca, link di download | funziona; il link arriva intatto ai programmi |
+| Lidarr 3.1 | indexer, client, ricerca, presa, zip estratto | funziona fino all'abbinamento delle tracce fatto da Lidarr |
+| Readarr 0.4 | indexer e client accettati | non provato oltre: il progetto è ritirato e i suoi metadati non rispondono più |
+
+Non provati: Whisparr, Mylar3, LazyLibrarian e i fork di Readarr. Usano le
+stesse interfacce Torznab e qBittorrent, quindi dovrebbero funzionare, ma
+nessuno l'ha ancora visto. Bazarr non ha nulla da collegare: scarica solo
+sottotitoli.
+
+Non ancora provato sulla rete eD2K vera.

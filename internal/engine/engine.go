@@ -36,31 +36,32 @@ type Share struct {
 // Settings are everything the user can change. They are stored in
 // engine.json inside the data folder.
 type Settings struct {
-	Nick          string    `json:"nick"`
-	TCPPort       int       `json:"tcp_port"`
-	UploadSlots   int       `json:"upload_slots"`    // 0 = as many as the upload limit and the slot speed give
-	SlotSpeedKB   int       `json:"slot_speed_kb"`   // speed aimed at per slot when the number is automatic; 0 = 50
-	SessionMB     int       `json:"session_mb"`      // data a client gets per turn in a slot; 0 = 10
-	ProtectionOff bool      `json:"protection_off"`  // no bans for clients that break the rules
-	UploadLimitKB int       `json:"upload_limit_kb"` // 0 = no limit
-	TempDir       string    `json:"temp_dir"`
-	IncomingDir   string    `json:"incoming_dir"`
-	Shares        []Share   `json:"shares"`
-	ServerMetURL  string    `json:"server_met_url"`
-	ServerLists   []string  `json:"server_lists"` // built-in server lists in use, by id
-	Servers       []string  `json:"servers"`      // "host:port", tried in order
-	AllowLAN      bool      `json:"allow_lan"`
-	Obfuscation   string    `json:"obfuscation"` // "on" (default), "required" or "off"
-	UDPPort       int       `json:"udp_port"`    // Kad
-	KadDisabled   bool      `json:"kad_disabled"`
-	NodesURL      string    `json:"nodes_dat_url"`
-	KadNodes      []string  `json:"kad_nodes"` // "host:port" of Kad nodes to start from
-	IPFilterOff   bool      `json:"ipfilter_off"`
-	IPFilterURL   string    `json:"ipfilter_url"`
-	IPFilterLevel int       `json:"ipfilter_level"` // ranges below this level are blocked; eMule uses 127
-	IPFilterDays  int       `json:"ipfilter_days"`  // days between updates of the list
-	DNSServer     string    `json:"dns_server"`     // resolver for KMule's own lookups; empty = the system's
-	UserHash      ed2k.Hash `json:"user_hash"`
+	Nick          string      `json:"nick"`
+	TCPPort       int         `json:"tcp_port"`
+	UploadSlots   int         `json:"upload_slots"`    // 0 = as many as the upload limit and the slot speed give
+	SlotSpeedKB   int         `json:"slot_speed_kb"`   // speed aimed at per slot when the number is automatic; 0 = 50
+	SessionMB     int         `json:"session_mb"`      // data a client gets per turn in a slot; 0 = 10
+	ProtectionOff bool        `json:"protection_off"`  // no bans for clients that break the rules
+	UploadLimitKB int         `json:"upload_limit_kb"` // 0 = no limit
+	TempDir       string      `json:"temp_dir"`
+	IncomingDir   string      `json:"incoming_dir"`
+	Shares        []Share     `json:"shares"`
+	ServerMetURL  string      `json:"server_met_url"`
+	ServerLists   []string    `json:"server_lists"` // built-in server lists in use, by id
+	Servers       []string    `json:"servers"`      // "host:port", tried in order
+	AllowLAN      bool        `json:"allow_lan"`
+	Obfuscation   string      `json:"obfuscation"` // "on" (default), "required" or "off"
+	UDPPort       int         `json:"udp_port"`    // Kad
+	KadDisabled   bool        `json:"kad_disabled"`
+	NodesURL      string      `json:"nodes_dat_url"`
+	KadNodes      []string    `json:"kad_nodes"` // "host:port" of Kad nodes to start from
+	IPFilterOff   bool        `json:"ipfilter_off"`
+	IPFilterURL   string      `json:"ipfilter_url"`
+	IPFilterLevel int         `json:"ipfilter_level"` // ranges below this level are blocked; eMule uses 127
+	IPFilterDays  int         `json:"ipfilter_days"`  // days between updates of the list
+	DNSServer     string      `json:"dns_server"`     // resolver for KMule's own lookups; empty = the system's
+	UserHash      ed2k.Hash   `json:"user_hash"`
+	Arr           ArrSettings `json:"arr"` // the link with Sonarr, Radarr and the like
 }
 
 // Engine holds all running state. mu guards the maps and the queue; network
@@ -119,6 +120,7 @@ type Engine struct {
 	netOK      atomic.Bool // false while the VPN is enabled and no tunnel is up
 	vpnOn      bool
 	vpnDNS     []string
+	arr        arrState
 	searchSeq  int
 	ln         net.Listener
 	logLines   []string
@@ -248,6 +250,7 @@ func (e *Engine) Start() error {
 	e.credits.load(e.path("credits.json"))
 	e.loadSharePrefs()
 	e.loadBans()
+	e.loadArr()
 	if id, err := loadIdentity(e.path("identity.json")); err != nil {
 		e.Logf("secure identification is off: %v", err)
 	} else {
@@ -445,10 +448,25 @@ func (e *Engine) completeDownload(d *Download) {
 	d.mu.Unlock()
 	e.dropPeersOf(d)
 	src := filepath.Join(e.set.TempDir, d.Hash.String()+".part")
-	dst := uniquePath(filepath.Join(e.set.IncomingDir, d.Name))
+	dir := e.set.IncomingDir
+	d.mu.Lock()
+	forArr, ownDir := d.Arr, false
+	d.mu.Unlock()
+	if forArr { // files asked by Sonarr and the like go to their category's folder
+		e.mu.Lock()
+		dir = e.arrDirLocked(d.Category)
+		e.mu.Unlock()
+		if ownDir = arrOwnDir(d.Name); ownDir {
+			dir = filepath.Join(dir, arrBase(d.Name))
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			e.Logf("cannot create %s: %v", dir, err)
+		}
+	}
+	dst := uniquePath(filepath.Join(dir, d.Name))
 	d.close(false)
 	if err := moveFile(src, dst); err != nil {
-		e.Logf("download complete, but %s could not be moved to %s: %v", d.Name, e.set.IncomingDir, err)
+		e.Logf("download complete, but %s could not be moved to %s: %v", d.Name, dir, err)
 		return
 	}
 	os.Remove(d.metaPath)
@@ -459,6 +477,9 @@ func (e *Engine) completeDownload(d *Download) {
 		e.known[dst] = knownFile{Size: d.Size, ModTime: st.ModTime().UnixNano(), Hash: d.Hash, Hashset: d.Hashset}
 	}
 	e.mu.Unlock()
+	if forArr {
+		e.arrCompleted(d, dst, ownDir)
+	}
 	e.Logf("download complete: %s", dst)
 	e.offerFiles()
 	select {
@@ -548,6 +569,9 @@ func (e *Engine) tickLoop() {
 			d.mu.Lock()
 			d.speed = (d.speed + (d.received - d.lastRecv)) / 2
 			d.lastRecv = d.received
+			if len(d.sources) > 0 || d.speed > 0 || d.lastAlive.IsZero() {
+				d.lastAlive = time.Now()
+			}
 			for _, s := range d.sources {
 				s.speed = (s.speed + (s.recv - s.lastRecv)) / 2
 				s.lastRecv = s.recv
@@ -586,6 +610,7 @@ type DownloadInfo struct {
 	Map          string         `json:"map"`
 	Verified     int64          `json:"verified"`
 	Added        int64          `json:"added"`
+	Arr          bool           `json:"arr,omitempty"` // asked by Sonarr, Radarr or the like
 }
 
 // Downloads lists all downloads with the reason each one is in its state.
@@ -606,7 +631,7 @@ func (e *Engine) Downloads() []DownloadInfo {
 		info := DownloadInfo{Hash: d.Hash.String(), Name: d.Name, Size: d.Size, Done: d.progress(), Speed: d.speed,
 			Paused: d.Paused, Sources: len(d.sources), States: map[string]int{},
 			Link:     ed2k.Link{Name: d.Name, Size: d.Size, Hash: d.Hash, AICH: d.trustedAICH()}.String(),
-			Priority: d.Priority, Category: d.Category, Map: d.partMapLocked(), Verified: d.completed(), Added: d.Added.Unix()}
+			Priority: d.Priority, Category: d.Category, Map: d.partMapLocked(), Verified: d.completed(), Added: d.Added.Unix(), Arr: d.Arr}
 		if info.Priority == "" {
 			info.Priority = "normal"
 		}
@@ -719,6 +744,11 @@ func (e *Engine) GetSettings() Settings {
 	s.Shares = append([]Share{}, s.Shares...) // never null for the page
 	s.Servers = append([]string(nil), s.Servers...)
 	s.ServerLists = append([]string{}, s.ServerLists...)
+	cats := map[string]string{}
+	for k, v := range s.Arr.Categories {
+		cats[k] = v
+	}
+	s.Arr.Categories = cats
 	return s
 }
 
@@ -738,6 +768,11 @@ func (e *Engine) UpdateSettings(change func(*Settings)) error {
 	e.set.ServerLists = slices.DeleteFunc(slices.Clone(e.set.ServerLists), func(id string) bool {
 		return !slices.ContainsFunc(ServerListSources, func(s ServerListSource) bool { return s.ID == id })
 	})
+	if err := e.arrSettingsLocked(old.Arr); err != nil {
+		e.set = old
+		e.mu.Unlock()
+		return err
+	}
 	e.set.DNSServer = strings.TrimSpace(e.set.DNSServer)
 	if e.set.DNSServer != "" && net.ParseIP(e.set.DNSServer) == nil {
 		e.set = old

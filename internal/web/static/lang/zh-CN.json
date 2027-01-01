@@ -118,5 +118,20 @@
  "dns_server": "KMule 自身查询使用的 DNS 服务器（IP 地址；留空 = 系统的，或隧道内 VPN 的）",
  "dns_hint": "使用 Pi-hole 或 AdGuard Home 时请填写其地址。VPN 启用时，局域网内的解析器在隧道外访问：只有 DNS 查询会发往那里。",
  "dns_name": "要解析的名称", "dns_test": "测试", "dns_system": "系统解析器", "dns_ok": "{0} · 由 {1} 在 {2} 毫秒内应答",
- "dns_blocked": "{0} 未返回可用地址：该名称在那里被屏蔽，或不存在", "dns_error": "查询失败：{0}"
+ "dns_blocked": "{0} 未返回可用地址：该名称在那里被屏蔽，或不存在", "dns_error": "查询失败：{0}",
+ "s_arr": "Sonarr、Radarr 及同类程序",
+ "arr_enabled": "允许 Sonarr、Radarr、Prowlarr、Lidarr 及同类程序通过 KMule 搜索和下载",
+ "arr_hint": "它们把 KMule 视为 Torznab 索引器和 qBittorrent 下载客户端。密钥是它们唯一需要的密码：它不是 KMule 自身的密码。默认关闭。",
+ "arr_indexer": "索引器（Torznab）：地址",
+ "arr_client": "下载客户端（qBittorrent）：本页面的主机和端口，URL 基址 {0}，任意用户名，密钥作为密码",
+ "arr_key": "密钥",
+ "arr_newkey": "新密钥",
+ "arr_newkey_done": "已生成新密钥：请把它提供给使用旧密钥的程序",
+ "arr_min_sources": "文件被提供所需的最少来源数（0 = 2）",
+ "arr_min_size": "提供的最小视频，单位 MB（0 = 20）",
+ "arr_search_seconds": "一次搜索的最长等待，单位秒（0 = 12）",
+ "arr_stalled": "无来源多少小时后把下载报告为停滞（0 = 24，-1 = 从不）",
+ "arr_share_days": "完成的文件保持共享多少天后才可被移动或删除（0 = 只要文件还在）",
+ "arr_dir": "它们的下载文件夹，每个分类一个子文件夹（留空 = 接收文件夹）",
+ "arr_save_first": "保存后即可获得密钥和地址。"
 }

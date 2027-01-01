@@ -357,5 +357,20 @@
  "dns_system": "the system's resolver",
  "dns_ok": "{0} · answered by {1} in {2} ms",
  "dns_blocked": "No usable address from {0}: the name is blocked there, or it does not exist",
- "dns_error": "The lookup failed: {0}"
+ "dns_error": "The lookup failed: {0}",
+ "s_arr": "Sonarr, Radarr and the like",
+ "arr_enabled": "Let Sonarr, Radarr, Prowlarr, Lidarr and similar programs search and download through KMule",
+ "arr_hint": "They see KMule as a Torznab indexer and as a qBittorrent download client. The key is the only password they need: it is not KMule's own password. Off by default.",
+ "arr_indexer": "Indexer (Torznab): address",
+ "arr_client": "Download client (qBittorrent): host and port of this page, URL base {0}, any user name, the key as password",
+ "arr_key": "Key",
+ "arr_newkey": "New key",
+ "arr_newkey_done": "New key made: give it to the programs that used the old one",
+ "arr_min_sources": "Fewest sources for a file to be offered (0 = 2)",
+ "arr_min_size": "Smallest video offered, in MB (0 = 20)",
+ "arr_search_seconds": "Longest wait for one search, in seconds (0 = 12)",
+ "arr_stalled": "Hours without sources before a download is reported as stalled (0 = 24, -1 = never)",
+ "arr_share_days": "Days a finished file stays shared before it may be moved or removed (0 = for as long as it is there)",
+ "arr_dir": "Folder for their downloads, one subfolder per category (empty = the incoming folder)",
+ "arr_save_first": "Save to get the key and the addresses."
 }

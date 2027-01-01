@@ -83,7 +83,12 @@ type foundFile struct {
 func (e *Engine) scanShares() {
 	e.mu.Lock()
 	e.scanning = true
-	shares := append([]Share{{Path: e.set.IncomingDir, Recursive: false}}, e.set.Shares...)
+	shares := []Share{{Path: e.set.IncomingDir, Recursive: false}}
+	for _, dir := range e.arrFoldersLocked() { // where the files asked by Sonarr and the like land
+		shares = append(shares, Share{Path: dir})
+	}
+	builtin := len(shares)
+	shares = append(shares, e.set.Shares...)
 	e.mu.Unlock()
 
 	status := make([]FolderStatus, len(shares))
@@ -91,7 +96,7 @@ func (e *Engine) scanShares() {
 	seen := map[string]bool{}
 	for i, sh := range shares {
 		st := &status[i]
-		st.Path, st.Recursive, st.Builtin = sh.Path, sh.Recursive, i == 0
+		st.Path, st.Recursive, st.Builtin = sh.Path, sh.Recursive, i < builtin
 		info, err := os.Stat(sh.Path)
 		switch {
 		case os.IsNotExist(err):

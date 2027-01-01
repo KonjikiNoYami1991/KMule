@@ -118,5 +118,20 @@
  "dns_server": "Serveur DNS pour les requêtes de KMule (adresse IP ; vide = celui du système, ou celui du VPN dans un tunnel)",
  "dns_hint": "Pour Pi-hole ou AdGuard Home, saisissez son adresse. Avec le VPN actif, un résolveur du réseau local est joint hors du tunnel : seules les questions DNS y vont.",
  "dns_name": "Nom à résoudre", "dns_test": "Tester", "dns_system": "le résolveur du système", "dns_ok": "{0} · réponse de {1} en {2} ms",
- "dns_blocked": "Aucune adresse utilisable depuis {0} : le nom y est bloqué ou n'existe pas", "dns_error": "La requête a échoué : {0}"
+ "dns_blocked": "Aucune adresse utilisable depuis {0} : le nom y est bloqué ou n'existe pas", "dns_error": "La requête a échoué : {0}",
+ "s_arr": "Sonarr, Radarr et semblables",
+ "arr_enabled": "Permettre à Sonarr, Radarr, Prowlarr, Lidarr et aux programmes semblables de chercher et télécharger via KMule",
+ "arr_hint": "Ils voient KMule comme un indexeur Torznab et comme un client de téléchargement qBittorrent. La clé est le seul mot de passe dont ils ont besoin : ce n'est pas le mot de passe de KMule. Désactivé par défaut.",
+ "arr_indexer": "Indexeur (Torznab) : adresse",
+ "arr_client": "Client de téléchargement (qBittorrent) : hôte et port de cette page, URL de base {0}, n'importe quel nom d'utilisateur, la clé comme mot de passe",
+ "arr_key": "Clé",
+ "arr_newkey": "Nouvelle clé",
+ "arr_newkey_done": "Nouvelle clé créée : donnez-la aux programmes qui utilisaient l'ancienne",
+ "arr_min_sources": "Nombre minimal de sources pour proposer un fichier (0 = 2)",
+ "arr_min_size": "Plus petite vidéo proposée, en Mo (0 = 20)",
+ "arr_search_seconds": "Attente maximale d'une recherche, en secondes (0 = 12)",
+ "arr_stalled": "Heures sans sources avant de signaler un téléchargement comme bloqué (0 = 24, -1 = jamais)",
+ "arr_share_days": "Jours pendant lesquels un fichier terminé reste partagé avant de pouvoir être déplacé ou supprimé (0 = tant qu'il existe)",
+ "arr_dir": "Dossier de leurs téléchargements, un sous-dossier par catégorie (vide = dossier de réception)",
+ "arr_save_first": "Enregistrez pour obtenir la clé et les adresses."
 }

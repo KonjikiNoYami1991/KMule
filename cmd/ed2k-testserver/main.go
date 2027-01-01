@@ -6,6 +6,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/md5"
 	"crypto/rand"
 	"crypto/rc4"
 	"encoding/binary"
@@ -46,6 +47,10 @@ var (
 	writeMu sync.Mutex
 	tcpPort int
 )
+
+// fakes makes the server behave like the spam servers of the real network:
+// whatever is searched, it answers with a file of that name that nobody has.
+var fakes = flag.Bool("fakes", false, "answer every search with a made-up file as well")
 
 func main() {
 	listen := flag.String("listen", ":4661", "address to listen on")
@@ -244,6 +249,16 @@ func serve(c net.Conn) {
 				body.TagU32(ed2k.TagSources, uint32(len(f.sources)))
 			}
 			mu.Unlock()
+			if *fakes && len(words) > 0 {
+				count++
+				body.Hash(ed2k.Hash(md5.Sum([]byte(strings.Join(words, " ")))))
+				body.U32(0)
+				body.U16(0)
+				body.U32(3)
+				body.TagStr(ed2k.TagName, strings.Join(words, " ")+" [torrent fake-site.example].avi")
+				body.TagU32(ed2k.TagSize, 734003200)
+				body.TagU32(ed2k.TagSources, 99)
+			}
 			w.U32(count)
 			w.Write(body.Bytes())
 			log.Printf("%s searches %v: %d results", host, words, count)

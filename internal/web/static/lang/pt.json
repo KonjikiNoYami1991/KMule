@@ -129,7 +129,7 @@
  "arr_newkey_done": "Nova chave criada: deve ser dada aos programas que usavam a antiga",
  "arr_min_sources": "Mínimo de fontes para um ficheiro ser proposto (0 = 2)",
  "arr_min_size": "Vídeo mais pequeno proposto, em MB (0 = 20)",
- "arr_search_seconds": "Espera máxima de uma pesquisa, em segundos (0 = 12)",
+ "arr_search_seconds": "Espera máxima de uma pesquisa, em segundos (0 = 25)",
  "arr_stalled": "Horas sem fontes antes de uma transferência ser indicada como parada (0 = 24, -1 = nunca)",
  "arr_share_days": "Dias em que um ficheiro terminado fica partilhado antes de poder ser movido ou removido (0 = enquanto existir)",
  "arr_dir": "Pasta das transferências deles, uma subpasta por categoria (vazio = pasta de entrada)",

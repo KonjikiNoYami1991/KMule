@@ -71,8 +71,9 @@ a tool such as Unpackerr.
 - **The feed is what was searched.** eD2K has no list of new files, so the RSS
   feed holds what the last searches found. Automation therefore rests on the
   programs' own searches (missing episodes, wanted films), not on the feed.
-- **Searches take 5 to 15 seconds** and are remembered for 15 minutes, since
-  servers ban clients that search too often.
+- **Searches take 15 to 25 seconds**, a whole season about twice that: each
+  one goes round all the servers, one server at a time, and the answers do
+  not say which search they belong to. They are remembered for 15 minutes.
 
 ## What was tried
 
@@ -169,8 +170,10 @@ uno strumento come Unpackerr.
   quindi il feed RSS contiene ciò che le ultime ricerche hanno trovato.
   L'automazione poggia perciò sulle ricerche dei programmi (episodi mancanti,
   film voluti), non sul feed.
-- **Una ricerca dura da 5 a 15 secondi** e viene ricordata per 15 minuti,
-  perché i server bandiscono chi cerca troppo spesso.
+- **Una ricerca dura da 15 a 25 secondi**, una stagione intera circa il
+  doppio: ciascuna fa il giro di tutti i server, un server alla volta, e le
+  risposte non dicono a quale ricerca appartengono. Vengono ricordate per 15
+  minuti.
 
 ## Che cosa è stato provato
 

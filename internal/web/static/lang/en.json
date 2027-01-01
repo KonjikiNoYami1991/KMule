@@ -368,7 +368,7 @@
  "arr_newkey_done": "New key made: give it to the programs that used the old one",
  "arr_min_sources": "Fewest sources for a file to be offered (0 = 2)",
  "arr_min_size": "Smallest video offered, in MB (0 = 20)",
- "arr_search_seconds": "Longest wait for one search, in seconds (0 = 12)",
+ "arr_search_seconds": "Longest wait for one search, in seconds (0 = 25)",
  "arr_stalled": "Hours without sources before a download is reported as stalled (0 = 24, -1 = never)",
  "arr_share_days": "Days a finished file stays shared before it may be moved or removed (0 = for as long as it is there)",
  "arr_dir": "Folder for their downloads, one subfolder per category (empty = the incoming folder)",

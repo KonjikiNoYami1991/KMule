@@ -61,6 +61,7 @@ type Search struct {
 	// A search made for a program of the *arr family is not shown among the
 	// user's searches and is dropped as soon as its answer has been read.
 	internal bool
+	expr     *ed2k.Expr // the words asked for, to tell this search's answers from another's
 	closed   bool
 	answered bool // the server sent its answer
 	kadDone  bool // the Kad lookup ended
@@ -215,10 +216,18 @@ func (e *Engine) startSearch(p SearchParams, internal bool) (*Search, error) {
 		}
 		return nil, errors.New("not connected to a server or to Kad yet")
 	}
+	nameTerms := [][]byte{}
+	for _, word := range words {
+		nameTerms = append(nameTerms, ed2k.WordTerm(word))
+	}
+	if len(p.Any) > 0 {
+		nameTerms = append(nameTerms, ed2k.AnyOf(p.Any))
+	}
+	nameExpr := ed2k.ParseExpr(ed2k.NewReader(ed2k.AllOf(nameTerms)))
 	e.mu.Lock()
 	e.searchSeq++
 	search := &Search{ID: e.searchSeq, SearchParams: p, Started: time.Now(), Results: []SearchResult{},
-		Server: s != nil, Kad: node != nil, Global: global, index: map[string]int{}, internal: internal,
+		Server: s != nil, Kad: node != nil, Global: global, index: map[string]int{}, internal: internal, expr: nameExpr,
 		kadDone: node == nil, lastNew: time.Now()}
 	if !internal {
 		e.searches = append(e.searches, search)

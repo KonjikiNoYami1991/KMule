@@ -129,7 +129,7 @@
  "arr_newkey_done": "Neuer Schlüssel erstellt: Er muss den Programmen gegeben werden, die den alten nutzten",
  "arr_min_sources": "Mindestzahl an Quellen, damit eine Datei angeboten wird (0 = 2)",
  "arr_min_size": "Kleinstes angebotenes Video in MB (0 = 20)",
- "arr_search_seconds": "Längste Wartezeit für eine Suche in Sekunden (0 = 12)",
+ "arr_search_seconds": "Längste Wartezeit für eine Suche in Sekunden (0 = 25)",
  "arr_stalled": "Stunden ohne Quellen, bevor ein Download als hängend gemeldet wird (0 = 24, -1 = nie)",
  "arr_share_days": "Tage, die eine fertige Datei geteilt bleibt, bevor sie verschoben oder entfernt werden darf (0 = solange sie da ist)",
  "arr_dir": "Ordner für ihre Downloads, ein Unterordner je Kategorie (leer = Eingangsordner)",

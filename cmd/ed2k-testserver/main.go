@@ -232,7 +232,7 @@ func serve(c net.Conn) {
 			count := uint32(0)
 			mu.Lock()
 			for h, f := range files {
-				if !match(f.name) {
+				if !match(f.name) || count >= 200 { // real servers cut their answers short too
 					continue
 				}
 				count++

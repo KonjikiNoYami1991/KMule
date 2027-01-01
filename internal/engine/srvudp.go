@@ -6,6 +6,7 @@ import (
 	"net"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,6 +62,7 @@ type srvUDP struct {
 	conn    *net.UDPConn
 	servers map[string]*udpServer // by UDP address
 	search  *Search               // the global search in progress
+	users   int                   // searches of the user's going round or waiting to
 	found   int                   // sources learned in the current round
 }
 
@@ -417,25 +419,74 @@ func (e *Engine) onGlobalSources(r *ed2k.Reader) {
 
 // globalSearch sends a search to every server over UDP, one after the
 // other, until the search has enough results or is closed.
-// globalSearchBusy says whether a search is still going round the servers.
+// globalSearchBusy says whether a search of the user's is going round the
+// servers or waiting to.
 func (e *Engine) globalSearchBusy() bool {
 	e.sudp.mu.Lock()
-	s := e.sudp.search
-	e.sudp.mu.Unlock()
-	if s == nil {
-		return false
-	}
+	defer e.sudp.mu.Unlock()
+	return e.sudp.users > 0
+}
+
+// searchOpen says whether anybody still wants the answers of a search.
+func (e *Engine) searchOpen(search *Search) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return !s.closed && s.Asked < s.Servers && time.Since(s.Started) < 2*time.Minute
+	if search.internal {
+		return !search.closed
+	}
+	for _, o := range e.searches {
+		if o == search {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) globalSearch(search *Search, expr []byte, large bool) {
 	servers := e.srvUDPServers()
 	u := &e.sudp
-	u.mu.Lock()
-	u.search = search // a newer global search takes over
-	u.mu.Unlock()
+	// The servers' answers do not say which search they belong to, so the
+	// searches go round the servers one at a time, each waiting its turn.
+	// (A newer search used to take the round over, and the older ones got
+	// nothing more.)
+	if !search.internal {
+		u.mu.Lock()
+		u.users++
+		u.mu.Unlock()
+		defer func() {
+			u.mu.Lock()
+			u.users--
+			u.mu.Unlock()
+		}()
+	}
+	for {
+		u.mu.Lock()
+		free := u.search == nil
+		if free {
+			u.search = search
+		}
+		u.mu.Unlock()
+		if free {
+			break
+		}
+		if !e.searchOpen(search) {
+			return
+		}
+		select {
+		case <-e.stop:
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	defer func() {
+		// The last servers asked still have to answer.
+		for i := 0; i < 8 && e.searchOpen(search); i++ {
+			time.Sleep(200 * time.Millisecond)
+		}
+		u.mu.Lock()
+		u.search = nil
+		u.mu.Unlock()
+	}()
 	e.mu.Lock()
 	search.Servers = len(servers)
 	e.mu.Unlock()
@@ -451,10 +502,9 @@ func (e *Engine) globalSearch(search *Search, expr []byte, large bool) {
 		search.Asked++
 		e.mu.Unlock()
 		u.mu.Lock()
-		mine := u.search == search
 		flags, silent := s.flags, s.unanswered >= srvSilentAfter
 		u.mu.Unlock()
-		if !open || enough || !mine {
+		if !open || enough {
 			break
 		}
 		if connected || silent {
@@ -500,7 +550,9 @@ func (e *Engine) onGlobalSearchResult(r *ed2k.Reader) {
 		if r.Err != nil {
 			return
 		}
-		if ok {
+		// An answer that comes late, when the next search has begun, must
+		// not land among that search's results.
+		if ok && (search.expr == nil || search.expr.MatchText(strings.ToLower(res.Name))) {
 			e.mu.Lock()
 			search.addResultLocked(res)
 			e.mu.Unlock()

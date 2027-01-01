@@ -84,6 +84,29 @@ func words(q string) []string {
 	return strings.Fields(clean)
 }
 
+// searchWords leaves out articles and the like: on the real network a
+// search for "the simpsons" misses files that "simpsons" finds.
+func searchWords(all []string) []string {
+	var out []string
+	for _, w := range all {
+		if !stopWords[w] {
+			out = append(out, w)
+		}
+	}
+	if len(out) == 0 {
+		return all
+	}
+	return out
+}
+
+var stopWords = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields("the a an and of il lo la i gli le un uno una e di del della dei el los las y de les des et du der die das und") {
+		m[w] = true
+	}
+	return m
+}()
+
 var (
 	yearWord = regexp.MustCompile(`^(19|20)\d\d$`)
 	hdName   = regexp.MustCompile(`(?i)(^|[^a-z0-9])(720p|1080[pi]|bdrip|brrip|bluray|blu-ray|hdtv|web-?dl|webrip|hdrip|x265|hevc)([^a-z0-9]|$)`)
@@ -231,7 +254,7 @@ func (s *Server) torznab(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	kinds, family := kindsFor(t, cats)
-	title := words(q.Get("q"))
+	title := searchWords(words(q.Get("q")))
 	var results []engine.SearchResult
 	if len(title) == 0 {
 		// Nothing is asked for: this is the feed read every few minutes.
@@ -273,23 +296,17 @@ func (s *Server) torznab(w http.ResponseWriter, r *http.Request) {
 				torznabError(w, 201, "Incorrect parameter")
 				return
 			}
-			// Kad nodes take "one of these words" in a single search. Not
-			// every server does, so servers are asked once per form.
-			queries = []query{{words: title, any: episode(n), where: "kad"}}
-			for _, form := range episode(n) {
-				queries = append(queries, query{words: with(form), where: "servers"})
-			}
+			queries = []query{{words: title, any: episode(n)}}
 			keep = episodeMatch(season, n)
 		case t == "tvsearch" && errS == nil:
 			// A search for the title alone is cut short at a few hundred
-			// files of any season, so on Kad the season's episodes are
-			// asked by name as well; the title alone finds the season
-			// packs, and is all that servers can be asked in one search.
+			// files of any season, so the season's episodes are asked by
+			// name as well; the title alone finds the season packs.
 			var all []string
 			for n := 1; n <= seasonEpisodes; n++ {
 				all = append(all, episode(n)...)
 			}
-			queries = []query{{words: title, any: all, where: "kad"}, {words: title}}
+			queries = []query{{words: title, any: all}, {words: title}}
 			keep = seasonMatch(season)
 		case yearWord.MatchString(title[len(title)-1]) && len(title) > 1:
 			queries = []query{{words: title}, {words: title[:len(title)-1]}} // many names on eD2K leave the year out

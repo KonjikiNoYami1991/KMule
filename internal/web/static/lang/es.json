@@ -129,7 +129,7 @@
  "arr_newkey_done": "Nueva clave creada: hay que darla a los programas que usaban la anterior",
  "arr_min_sources": "Mínimo de fuentes para ofrecer un archivo (0 = 2)",
  "arr_min_size": "Vídeo más pequeño ofrecido, en MB (0 = 20)",
- "arr_search_seconds": "Espera máxima de una búsqueda, en segundos (0 = 12)",
+ "arr_search_seconds": "Espera máxima de una búsqueda, en segundos (0 = 25)",
  "arr_stalled": "Horas sin fuentes antes de indicar una descarga como detenida (0 = 24, -1 = nunca)",
  "arr_share_days": "Días que un archivo terminado sigue compartido antes de poder moverse o eliminarse (0 = mientras exista)",
  "arr_dir": "Carpeta de sus descargas, una subcarpeta por categoría (vacío = carpeta de entrada)",

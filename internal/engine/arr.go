@@ -26,7 +26,7 @@ type ArrSettings struct {
 	// What is kept from a search before those programs see it.
 	MinSources int `json:"min_sources"` // 0 = 2
 	MinSizeMB  int `json:"min_size_mb"` // smallest video offered; 0 = 20
-	// SearchSeconds is the longest one search may take; 0 = 12.
+	// SearchSeconds is the longest one search may take; 0 = 25.
 	SearchSeconds int `json:"search_seconds"`
 	// StalledHours: a download with no source for this long is reported as
 	// stalled; 0 = 24, -1 = never.
@@ -56,7 +56,7 @@ func (a ArrSettings) minSize() int64 {
 
 func (a ArrSettings) searchTime() time.Duration {
 	if a.SearchSeconds <= 0 {
-		return 12 * time.Second
+		return 25 * time.Second
 	}
 	return time.Duration(a.SearchSeconds) * time.Second
 }
@@ -672,7 +672,9 @@ func (e *Engine) arrWait(ctx context.Context, s *Search, limit time.Duration) []
 			// they are given time for as long as they bring something new.
 			late := quiet > 3*time.Second && elapsed > 5*time.Second
 			kad := s.kadDone || late
-			global := !s.Global || s.Asked >= s.Servers || late || (s.kadDone && quiet > 2*time.Second && elapsed > 3*time.Second)
+			// The round of the servers is left to finish: it is where most
+			// of the files come from, and it has pauses of its own.
+			global := !s.Global || (s.Servers > 0 && s.Asked >= s.Servers)
 			e.mu.Unlock()
 			if !(server && kad && global && quiet > time.Second) && elapsed < limit {
 				continue

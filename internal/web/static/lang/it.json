@@ -368,7 +368,7 @@
  "arr_newkey_done": "Nuova chiave creata: va data ai programmi che usavano la vecchia",
  "arr_min_sources": "Numero minimo di fonti perché un file venga proposto (0 = 2)",
  "arr_min_size": "Video più piccolo proposto, in MB (0 = 20)",
- "arr_search_seconds": "Attesa massima per una ricerca, in secondi (0 = 12)",
+ "arr_search_seconds": "Attesa massima per una ricerca, in secondi (0 = 25)",
  "arr_stalled": "Ore senza fonti prima che un download risulti in stallo (0 = 24, -1 = mai)",
  "arr_share_days": "Giorni in cui un file finito resta condiviso prima di poter essere spostato o rimosso (0 = finché c'è)",
  "arr_dir": "Cartella dei loro download, una sottocartella per categoria (vuoto = cartella dei file in arrivo)",

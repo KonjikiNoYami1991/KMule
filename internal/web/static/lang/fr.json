@@ -129,7 +129,7 @@
  "arr_newkey_done": "Nouvelle clé créée : donnez-la aux programmes qui utilisaient l'ancienne",
  "arr_min_sources": "Nombre minimal de sources pour proposer un fichier (0 = 2)",
  "arr_min_size": "Plus petite vidéo proposée, en Mo (0 = 20)",
- "arr_search_seconds": "Attente maximale d'une recherche, en secondes (0 = 12)",
+ "arr_search_seconds": "Attente maximale d'une recherche, en secondes (0 = 25)",
  "arr_stalled": "Heures sans sources avant de signaler un téléchargement comme bloqué (0 = 24, -1 = jamais)",
  "arr_share_days": "Jours pendant lesquels un fichier terminé reste partagé avant de pouvoir être déplacé ou supprimé (0 = tant qu'il existe)",
  "arr_dir": "Dossier de leurs téléchargements, un sous-dossier par catégorie (vide = dossier de réception)",

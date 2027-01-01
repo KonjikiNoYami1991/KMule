@@ -855,13 +855,23 @@ const VIEWS = {
     // One program per line: its address, then its API key. Stored keys
     // never come to the page: a line without one keeps the key it has.
     const arrApps = (text) => String(text).split("\n").map((l) => l.trim().split(/\s+/)).filter((p) => p[0]).map((p) => ({ url: p[0], key: p[1] || "" }));
-    const arrTest = guard(async () => {
+    const arrLines = () => arrApps(val("set-arr-apps", (s.arr.apps || []).map((a) => a.url).join("\n")));
+    const arrSay = (a, r) => t(r.indexer && r.client ? "arr_app_linked" : "arr_app_ok", a.url, r.name, r.version);
+    const arrEach = async (call) => {
       const out = [];
-      for (const a of arrApps(val("set-arr-apps", (s.arr.apps || []).map((a) => a.url).join("\n")))) {
-        try { const r = await api("POST", "arr/apps/test", a); out.push({ ok: true, text: t("arr_app_ok", a.url, r.name, r.version) }); }
-        catch (err) { out.push({ ok: false, text: a.url + ": " + err.message }); }
+      for (const a of arrLines()) {
+        try { out.push({ ok: true, text: arrSay(a, await call(a)) }); }
+        catch (err) { out.push({ ok: false, text: /^https?:/.test(err.message) ? err.message : a.url + ": " + err.message }); }
       }
-      state.arrTest = out; state.arrGivenUp = await api("GET", "arr/givenup"); render();
+      state.arrTest = out; state.arrGivenUp = await api("GET", "arr/givenup");
+    };
+    const arrTest = guard(async () => { await arrEach((a) => api("POST", "arr/apps/test", a)); render(); });
+    // Ties both ways: KMule is set in each program as indexer and download
+    // client, and the program is kept here. The keys leave the page.
+    const arrLink = guard(async () => {
+      const own = val("set-arr-own", location.origin);
+      await arrEach((a) => api("POST", "arr/apps/link", Object.assign({ own }, a)));
+      delete state.draft["set-arr-apps"]; state.data.settings = null; refresh();
     });
     const pw = guard(async () => {
       await api("POST", "password", { old: val("pw-old", ""), new: val("pw-new", "") });
@@ -908,8 +918,9 @@ const VIEWS = {
         h("div", { class: "form2" }, f("arr-wait", t("arr_search_seconds"), "number", arr.search_seconds, { min: 0, max: 60 }), f("arr-stall", t("arr_stalled"), "number", arr.stalled_hours, { min: -1 })),
         h("div", { class: "form2" }, f("arr-days", t("arr_share_days"), "number", arr.share_days, { min: 0, max: 3650 }), f("arr-dir", t("arr_dir"), "text", arr.dir, { spellcheck: "false" })),
         f("arr-discard", t("arr_discard"), "number", arr.discard_hours || 0, { min: 0 }),
-        f("arr-apps", t("arr_apps"), "textarea", (arr.apps || []).map((a) => a.url).join("\n"), { rows: 3, spellcheck: "false", autocomplete: "off", placeholder: "http://sonarr:8989 …" }),
-        h("div", { class: "row" }, h("span", { class: "hint grow" }, t("arr_apps_hint")), h("button", { class: "btn small", onclick: arrTest }, t("arr_apps_test"))),
+        f("arr-own", t("arr_own"), "text", location.origin, { spellcheck: "false" }),
+        f("arr-apps", t("arr_apps"), "textarea", (arr.apps || []).map((a) => a.url).join("\n"), { rows: 5, spellcheck: "false", autocomplete: "off", placeholder: "http://sonarr:8989 …" }),
+        h("div", { class: "row" }, h("span", { class: "hint grow" }, t("arr_apps_hint")), h("button", { class: "btn small", onclick: arrTest }, t("arr_apps_test")), h("button", { class: "btn small", disabled: !(arr.enabled && arr.key), onclick: arrLink }, t("arr_link"))),
         (state.arrTest || []).map((r) => h("div", { class: "why " + (r.ok ? "good" : "stop") }, r.text)),
         (state.arrGivenUp || []).length ? h("div", { class: "hint" }, t("arr_givenup"), (state.arrGivenUp || []).slice(0, 8).map((g) => h("div", {}, new Date(g.at * 1000).toLocaleString(lang) + " · " + g.app + " · " + g.name))) : null),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),

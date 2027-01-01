@@ -2,9 +2,11 @@ package engine
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,7 +85,7 @@ type srvCache struct {
 func (e *Engine) serverList() []string {
 	e.mu.Lock()
 	list := append([]string(nil), e.set.Servers...)
-	urls, curated := serverListURLs(&e.set)
+	urls := serverListURLs(&e.set)
 	key := strings.Join(urls, " ")
 	cache := e.srvCache
 	e.mu.Unlock()
@@ -117,11 +119,12 @@ func (e *Engine) serverList() []string {
 		fetched++
 		got = append(got, more...)
 	}
-	if fetched == 0 && curated {
-		// The list could not be fetched: the copy that came with KMule.
-		got = serverSnapshot
-		if len(urls) > 0 {
-			e.Logf("using the copy of the eMule Security server list that came with KMule")
+	if fetched > 0 {
+		e.saveServerLists(key, got)
+	} else if len(urls) > 0 {
+		// Nothing could be fetched: what these lists held the last time.
+		if got = e.savedServerLists(key); len(got) > 0 {
+			e.Logf("using the %d servers the lists held when they were last fetched", len(got))
 		}
 	}
 	if e.online() { // a failure while off the network says nothing about the lists
@@ -131,6 +134,28 @@ func (e *Engine) serverList() []string {
 	}
 	add(got)
 	return list
+}
+
+// savedLists is the last good content of the chosen lists, on disk.
+type savedLists struct {
+	Lists   string   `json:"lists"` // their addresses: other lists, other servers
+	Servers []string `json:"servers"`
+}
+
+func (e *Engine) saveServerLists(key string, servers []string) {
+	b, _ := json.Marshal(savedLists{key, servers})
+	if err := writeFileAtomic(e.path("server-lists.json"), b, 0o600); err != nil {
+		e.Logf("cannot keep the server lists: %v", err)
+	}
+}
+
+func (e *Engine) savedServerLists(key string) []string {
+	var s savedLists
+	b, err := os.ReadFile(e.path("server-lists.json"))
+	if err != nil || json.Unmarshal(b, &s) != nil || s.Lists != key {
+		return nil
+	}
+	return s.Servers
 }
 
 func parseServerMet(b []byte) ([]string, error) {

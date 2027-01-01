@@ -1,7 +1,8 @@
 package engine
 
 import (
-	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -135,22 +136,46 @@ func TestPartMapOnBoundary(t *testing.T) {
 func TestServerListMigration(t *testing.T) {
 	old := Settings{ServerMetURL: "https://upd.emule-security.org/server.met"}
 	migrateServerLists(&old)
-	if urls, curated := serverListURLs(&old); len(urls) != 1 || !curated || old.ServerMetURL != "" {
-		t.Fatalf("old default: %v %v %q", urls, curated, old.ServerMetURL)
+	if urls := serverListURLs(&old); len(urls) != 1 || old.ServerMetURL != "" || len(old.ServerLists) != 1 {
+		t.Fatalf("old default: %v %v %q", urls, old.ServerLists, old.ServerMetURL)
 	}
 	own := Settings{ServerMetURL: "https://example.org/server.met"}
 	migrateServerLists(&own)
-	if urls, curated := serverListURLs(&own); len(urls) != 1 || curated || urls[0] != "https://example.org/server.met" {
-		t.Fatalf("own address: %v %v", urls, curated)
+	if urls := serverListURLs(&own); len(urls) != 1 || urls[0] != "https://example.org/server.met" {
+		t.Fatalf("own address: %v", urls)
 	}
 	none := Settings{ServerLists: []string{}}
 	migrateServerLists(&none)
-	if urls, _ := serverListURLs(&none); len(urls) != 0 {
+	if urls := serverListURLs(&none); len(urls) != 0 {
 		t.Fatalf("no list chosen: %v", urls)
 	}
-	for _, s := range serverSnapshot {
-		if _, _, err := net.SplitHostPort(s); err != nil {
-			t.Fatalf("snapshot entry %q: %v", s, err)
+}
+
+// The servers of the lists last fetched are used while none can be fetched,
+// and only for the same lists.
+func TestServerListsKept(t *testing.T) {
+	met := []byte{0x0E, 1, 0, 0, 0, 203, 0, 113, 7, 0x35, 0x12, 0, 0, 0, 0}
+	up := true
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !up {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
 		}
+		w.Write(met)
+	}))
+	defer web.Close()
+	e := &Engine{dataDir: t.TempDir()}
+	e.netOK.Store(true)
+	e.set = Settings{ServerLists: []string{}, ServerMetURL: web.URL + "/a"}
+	if got := e.serverList(); len(got) != 1 || got[0] != "203.0.113.7:4661" {
+		t.Fatalf("fetched: %v", got)
+	}
+	up, e.srvCache = false, srvCache{}
+	if got := e.serverList(); len(got) != 1 {
+		t.Fatalf("kept: %v", got)
+	}
+	e.set.ServerMetURL, e.srvCache = web.URL+"/b", srvCache{}
+	if got := e.serverList(); len(got) != 0 {
+		t.Fatalf("another list: %v", got)
 	}
 }

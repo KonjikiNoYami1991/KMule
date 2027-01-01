@@ -8,7 +8,7 @@ Proxmox LXC · Docker · VM · one static binary · built-in web interface</p>
 <a href="#at-a-glance">At a glance</a> ·
 <a href="#quick-start">Quick start</a> ·
 <a href="#how-it-is-built">How it is built</a> ·
-<a href="#status-stage-2-of-3">Status</a> ·
+<a href="#status">Status</a> ·
 <a href="#installation">Installation</a> ·
 <a href="#the-interface">Interface</a> ·
 <a href="#desktop-client">Desktop client</a> ·
@@ -38,10 +38,11 @@ repository.
 | **Running it** | One binary without dependencies, unprivileged user, systemd service, web interface in ten languages, light and dark |
 | **Desktop** | A client for Windows, macOS and Linux: KMule on this computer, or the window of a KMule on a server |
 
-Everything in the table was tested in a lab against aMule 3.2.0, a test eD2K
-server and two OpenVPN servers. **Nothing has been confirmed on the real eD2K
-network yet**: the development environment cannot reach it. The details are in
-[Status](#status-stage-2-of-3).
+**KMule is young: try it before you rely on it.** Everything in the table was
+tested in a lab against aMule 3.2.0, a test eD2K server and two OpenVPN servers.
+On the real network it has run on one Windows machine so far; the
+installation on a real Proxmox host has not been tried. The details are in
+[Status](#status).
 
 | Sources of a download | VPN with failover |
 |---|---|
@@ -91,15 +92,21 @@ flowchart LR
 The engine never waits for the interface, and the interface asks only for what
 changed. Go, standard library only.
 
-## Status: stage 2 of 3
+## Status
 
 | Stage | Content | State |
 |---|---|---|
-| 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | **works in the lab, to be confirmed on the real network** |
+| 1 | Downloads and uploads with other eD2K clients, eD2K servers, search, web interface, shared folders with diagnosis | done, seen on the real network |
 | 2 | Protocol obfuscation between clients (**done**), Kad (**first version done**), IP filter (**done**), VPN and DNS (**done**), Low ID through a server (**done**), source exchange (**done**), Low ID on Kad (**done**), sources and search on all servers (**done**), UDP re-ask (**done**), compressed blocks (**done**), obfuscation toward the server (**done**), AICH repair of damaged parts (**done**) | done, with the limits listed below |
 | 3 | Credits with secure identification (**done**), slot control (**done**), PowerShare and file priorities (**done**), protection based on behaviour (**first rules done**) (the MorphXT ideas, brought up to date) | done, with the limits listed below |
 
-Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
+Seen on the real network, on one Windows machine over one day: servers, Kad and
+search; High ID and Low ID; complete downloads, among them Linux images and a 177 MB
+installer whose SHA-256 matches the official one; more than 200 downloads at once
+with the interface still smooth; the first uploads to strangers, about 285 MB; the
+searches of the *arr interface, asked by hand.
+
+Tested in the lab, against aMule 3.2.0 and a test eD2K server on a private network:
 
 - eD2K hashes equal to aMule's; files of one and several parts, and of an exact
   multiple of the part size, downloaded from aMule and checked by SHA-256;
@@ -165,10 +172,10 @@ Tested so far, against aMule 3.2.0 and a test eD2K server on a private network:
   byte damaged on purpose and one 180 KB block repaired;
 - installation in a Debian 13 container and the Docker image.
 
-Not tested yet: real eD2K servers and real sources (the development environment
-cannot reach the network), a callback asked to a Low ID aMule, aMule or eMule as the buddy of a KMule,
-the systemd service
-and the Proxmox script on a real host.
+Not tested yet: KMule on Linux on the real network, runs of several days, the
+Proxmox script on a real host, NAS devices, real VPN providers, the macOS
+client, the real *arr programs on the real network, a callback asked to a Low ID
+aMule, aMule or eMule as the buddy of a KMule.
 
 Known limits, which matter on the real network:
 
@@ -231,7 +238,6 @@ Known limits, which matter on the real network:
   only tried against KMule's own test server, written from the formats in
   aMule's source code: real servers may differ in details. Low ID sources that
   another server reports are left out, since only that server can call them.
-- No credits yet: the upload queue is ordered by waiting time.
 - Changing the TCP port or the download folders takes effect after a restart.
 
 ## Installation
@@ -367,8 +373,8 @@ Other addresses that guides still quote (gruk.org, peerates.net) no longer serve
 a server list. A server sees the searches of its users and the names of the
 files they share, so a wider list is your choice, not a default. KMule never
 adds servers that other servers or clients suggest, which is how fake servers
-spread. A copy of the eMule Security list comes with KMule and is used only
-while no chosen list can be fetched. Sources:
+spread. While no chosen list can be fetched, KMule uses the servers they held the
+last time; it does not come with a list of its own. Sources:
 [aMule docs, eD2k servers](https://amule-org.github.io/docs/p2p-networks/ed2k/servers),
 [aMule wiki, safe list of servers](https://wiki.amule.org/wiki/Keep_a_safe_list_of_servers).
 
@@ -586,7 +592,7 @@ kept in a file readable only by KMule's user and root, not encrypted.
 
 ## Planned next
 
-A run on the real eD2K and Kad network, which the lab cannot reach, and the fixes it
+Installation on real hosts and longer runs on the real network, with the fixes they
 will call for. Then the gaps listed under the known limits.
 
 ## Development
@@ -609,7 +615,9 @@ optional: see [trial/README.md](trial/README.md).
 
 GNU General Public License, version 2 or later: see [LICENSE](LICENSE). KMule's
 code is written from scratch; eMule and MorphXT, whose behaviour it follows, are
-under the same licence.
+under the same licence. The licences of Go and of the desktop client's libraries are
+in [THIRD_PARTY.txt](THIRD_PARTY.txt); the macOS and Linux desktop clients, which
+contain an Apache 2.0 library, are distributed under the GPL version 3.
 
 ---
 
@@ -626,7 +634,7 @@ Proxmox LXC · Docker · VM · un solo eseguibile statico · interfaccia web int
 <a href="#in-breve">In breve</a> ·
 <a href="#avvio-rapido">Avvio rapido</a> ·
 <a href="#come-è-fatto">Com'è fatto</a> ·
-<a href="#stato-tappa-2-di-3">Stato</a> ·
+<a href="#stato">Stato</a> ·
 <a href="#installazione">Installazione</a> ·
 <a href="#linterfaccia">Interfaccia</a> ·
 <a href="#client-desktop">Client desktop</a> ·
@@ -653,10 +661,11 @@ sotto, direttamente da questo repository.
 | **Esecuzione** | Un eseguibile senza dipendenze, utente senza privilegi, servizio systemd, interfaccia web in dieci lingue, chiara e scura |
 | **Desktop** | Un client per Windows, macOS e Linux: KMule su questo computer, o la finestra di un KMule su un server |
 
-Tutto ciò che è in tabella è stato provato in laboratorio con aMule 3.2.0, un
-server eD2K di prova e due server OpenVPN. **Nulla è ancora confermato sulla rete
-eD2K vera**: l'ambiente di sviluppo non la raggiunge. I dettagli sono in
-[Stato](#stato-tappa-2-di-3).
+**KMule è giovane: provalo prima di farci affidamento.** Tutto ciò che è in
+tabella è stato provato in laboratorio con aMule 3.2.0, un server eD2K di prova e
+due server OpenVPN. Sulla rete vera per ora ha girato su una sola macchina
+Windows; l'installazione su un host Proxmox vero non è stata provata. I dettagli
+sono in [Stato](#stato).
 
 Le schermate sono all'inizio della pagina, nella parte in inglese; vengono dal
 laboratorio, con nomi di file inventati e indirizzi di reti private o riservate alle prove.
@@ -689,15 +698,21 @@ solo tunnel OpenVPN e regole del firewall. Il motore non aspetta mai
 l'interfaccia, e l'interfaccia chiede solo ciò che è cambiato. Go, solo libreria
 standard.
 
-## Stato: tappa 2 di 3
+## Stato
 
 | Tappa | Contenuto | Stato |
 |---|---|---|
-| 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | **funziona in laboratorio, da confermare sulla rete vera** |
+| 1 | Download e upload con altri client eD2K, server eD2K, ricerca, interfaccia web, cartelle condivise con diagnosi | fatta, vista sulla rete vera |
 | 2 | Offuscamento del protocollo tra client (**fatto**), Kad (**prima versione fatta**), filtro IP (**fatto**), VPN e DNS (**fatti**), ID basso tramite server (**fatto**), scambio fonti (**fatto**), ID basso su Kad (**fatto**), fonti e ricerca su tutti i server (**fatto**), richiesta UDP alle code (**fatto**), blocchi compressi (**fatto**), offuscamento verso il server (**fatto**), riparazione AICH delle parti danneggiate (**fatta**) | fatta, con i limiti elencati sotto |
 | 3 | Crediti con identificazione sicura (**fatti**), controllo degli slot (**fatto**), PowerShare e priorità dei file (**fatti**), protezione basata sul comportamento (**prime regole fatte**) (le idee di MorphXT, aggiornate) | fatta, con i limiti elencati sotto |
 
-Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
+Visto sulla rete vera, su una macchina Windows nell'arco di un giorno: server, Kad
+e ricerca; ID alto e ID basso; download completi, fra cui immagini di Linux e un
+programma da 177 MB con lo SHA-256 uguale a quello ufficiale; più di 200 download
+insieme con l'interfaccia sempre fluida; i primi upload a sconosciuti, circa
+285 MB; le ricerche dell'interfaccia per gli *arr, chieste a mano.
+
+Provato in laboratorio, contro aMule 3.2.0 e un server eD2K di prova su una rete privata:
 
 - hash eD2K uguali a quelli di aMule; file di una e di più parti, e di dimensione
   multipla esatta della parte, scaricati da aMule e verificati con SHA-256;
@@ -768,10 +783,10 @@ Provato finora, contro aMule 3.2.0 e un server eD2K di prova su una rete privata
   byte rovinato apposta e un solo blocco da 180 KB riparato;
 - installazione in un container Debian 13 e immagine Docker.
 
-Non ancora provato: server eD2K veri e fonti vere (l'ambiente di sviluppo non
-raggiunge la rete), una callback chiesta a un aMule con ID basso, aMule o eMule come buddy di un
-KMule, il servizio systemd
-e lo script Proxmox su un host vero.
+Non ancora provato: KMule su Linux sulla rete vera, sessioni di più giorni, lo
+script Proxmox su un host vero, i NAS, provider VPN veri, il client per macOS, i
+veri programmi *arr sulla rete vera, una callback chiesta a un aMule con ID
+basso, aMule o eMule come buddy di un KMule.
 
 Limiti noti, che sulla rete vera contano:
 
@@ -840,7 +855,6 @@ Limiti noti, che sulla rete vera contano:
   del sorgente di aMule: i server veri possono differire nei dettagli. Le fonti
   con ID basso segnalate da un altro server vengono scartate, perché solo quel
   server può richiamarle.
-- Niente crediti, per ora: la coda di upload è ordinata per tempo di attesa.
 - Il cambio della porta TCP o delle cartelle di download vale dopo un riavvio.
 
 ## Installazione
@@ -978,9 +992,9 @@ Altri indirizzi che le guide citano ancora (gruk.org, peerates.net) non servono
 più una lista di server. Un server vede le ricerche dei suoi utenti e i nomi dei
 file che condividono, quindi una lista più ampia è una tua scelta, non un valore
 predefinito. KMule non aggiunge mai server suggeriti da altri server o client,
-che è il modo in cui i server falsi si diffondono. Una copia della lista di
-eMule Security è inclusa in KMule e viene usata solo finché nessuna lista scelta
-è scaricabile. Fonti:
+che è il modo in cui i server falsi si diffondono. Finché nessuna lista scelta è
+scaricabile, KMule usa i server che contenevano l'ultima volta; non ne porta una
+con sé. Fonti:
 [documentazione aMule, server eD2k](https://amule-org.github.io/docs/p2p-networks/ed2k/servers),
 [wiki aMule, lista sicura di server](https://wiki.amule.org/wiki/Keep_a_safe_list_of_servers).
 
@@ -1210,8 +1224,8 @@ root, non cifrato.
 
 ## Prossimi passi
 
-Una prova sulla rete eD2K e Kad vera, che il laboratorio non raggiunge, e le correzioni
-che richiederà. Poi i buchi elencati nei limiti noti.
+L'installazione su host veri e sessioni più lunghe sulla rete vera, con le correzioni
+che richiederanno. Poi i buchi elencati nei limiti noti.
 
 ## Sviluppo
 
@@ -1233,4 +1247,6 @@ disponibile e facoltativa: vedi [trial/README.md](trial/README.md).
 
 GNU General Public License, versione 2 o successiva: vedi [LICENSE](LICENSE). Il
 codice di KMule è scritto da zero; eMule e MorphXT, di cui segue il comportamento,
-hanno la stessa licenza.
+hanno la stessa licenza. Le licenze di Go e delle librerie del client desktop sono in
+[THIRD_PARTY.txt](THIRD_PARTY.txt); i client desktop per macOS e Linux, che
+contengono una libreria Apache 2.0, sono distribuiti con la GPL versione 3.

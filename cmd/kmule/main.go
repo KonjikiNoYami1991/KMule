@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"os/user"
@@ -56,10 +55,15 @@ func run(data, listen string) error {
 	if err := eng.Start(); err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: listen, Handler: ui.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
-	eng.Logf("web interface on %s", listen)
+	srv, err := ui.Listen(listen, ui.Handler())
+	if err != nil {
+		eng.Stop()
+		return err
+	}
+	eng.Logf("web interface on %s, HTTP and HTTPS", listen)
+	if fp := ui.Fingerprint(); fp != "" {
+		eng.Logf("HTTPS certificate fingerprint (SHA-256): %s", fp)
+	}
 	if code := ui.SetupCode(); code != "" {
 		eng.Logf("first start: open the web interface and enter the setup code %s", code)
 	}
@@ -67,15 +71,13 @@ func run(data, listen string) error {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	select {
-	case err := <-errc:
+	case err := <-srv.Err():
 		eng.Stop()
 		return err
 	case <-sig:
 	}
 	eng.Logf("stopping")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	srv.Shutdown(ctx)
+	srv.Close()
 	eng.Stop()
 	return nil
 }

@@ -3,6 +3,9 @@
 // comes from the network (file names, server messages) is inserted as text,
 // never as HTML.
 
+// desk is set only inside the desktop client, by its own script: the page
+// is the same one, with what a program in a window adds to it.
+const desk = window.kmuleDesk || null;
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -18,13 +21,40 @@ function h(tag, attrs, ...kids) {
 
 async function api(method, path, body) {
   const res = await fetch("/api/" + path, {
-    method, headers: { "Content-Type": "application/json", "X-KMule": "1" },
+    method, headers: Object.assign({ "Content-Type": "application/json", "X-KMule": "1" }, desk ? desk.headers() : null),
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }).catch((e) => { e.lost = true; throw e; });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && state.view === "app") { state.view = "login"; render(); }
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { lost: !!data.lost, code: data.code });
   return data;
+}
+// copyText also works where the page is not a secure context, such as HTTP
+// from another computer, where browsers hide the clipboard from scripts.
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) { try { return await navigator.clipboard.writeText(text); } catch (_) { /* the old way, below */ } }
+  const box = h("textarea", { class: "offscreen", readonly: true }); box.value = text;
+  document.body.append(box); box.select();
+  const done = document.execCommand("copy"); box.remove();
+  if (!done) throw new Error("copy failed");
+}
+// ask shows a question in the page. It gives true or false, or the text
+// typed (null when cancelled) if a value is passed.
+function ask(text, opts) {
+  opts = opts || {};
+  return new Promise((resolve) => {
+    const input = opts.value === undefined ? null : h("input", { type: "text", "aria-label": text, spellcheck: "false" });
+    if (input) input.value = opts.value || "";
+    const dlg = h("dialog", { class: "ask" }, h("form", { method: "dialog", onsubmit: (ev) => { ev.preventDefault(); end(input ? input.value : true); } },
+      opts.body || h("div", { class: "asktext" }, text), input,
+      h("div", { class: "askrow" }, h("button", { type: "button", class: "btn", onclick: () => end(input ? null : false) }, opts.no || t("cancel")),
+        h("button", { class: "btn " + (opts.danger ? "danger" : "primary") }, opts.ok || t("ok")))));
+    const end = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+    dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); end(input ? null : false); });
+    document.body.append(dlg); dlg.showModal();
+    (input || dlg.querySelector(opts.danger ? ".askrow .btn" : ".askrow .btn:last-child")).focus();
+    if (input) input.select();
+  });
 }
 
 function toast(msg, bad) {
@@ -66,11 +96,13 @@ function partBar(map, pct) {
 }
 
 const state = { view: "loading", tab: location.hash.slice(1) || "overview", ov: null, data: {}, draft: {} };
-const TABS = ["overview", "downloads", "search", "sharing", "vpn", "settings", "log"];
+const TABS = ["overview", "downloads", "search", "sharing", "vpn", "settings", "log"].concat(desk ? ["desk"] : []);
 
 async function boot() {
   await initLang();
+  if (desk && !await desk.start()) return; // it shows its own page: nothing chosen yet, or no answer
   const s = await api("GET", "state");
+  state.about = s;
   state.view = s.setup_needed ? "setup" : s.logged_in ? "app" : "login";
   render();
   if (state.view === "app") refresh();
@@ -82,15 +114,18 @@ function authView(setup) {
   const pass = h("input", { type: "password", autocomplete: setup ? "new-password" : "current-password", id: "pass" });
   const submit = guard(async (ev) => {
     ev.preventDefault();
-    if (setup) await api("POST", "setup", { code: code.value, password: pass.value });
-    else await api("POST", "login", { password: pass.value });
-    state.view = "app"; render(); refresh();
+    const more = desk ? desk.remember() : null;
+    if (setup) await api("POST", "setup", Object.assign({ code: code.value, password: pass.value }, more));
+    else await api("POST", "login", Object.assign({ password: pass.value }, more));
+    state.about = null; state.view = "app"; render(); refresh();
   });
   return h("div", { class: "center" }, h("form", { class: "auth", onsubmit: submit },
     h("div", { class: "brand" }, h("img", { src: "icon.svg", alt: "" }), "KMule"),
+    desk ? desk.authHead() : null,
     setup ? h("p", {}, t("setup_text")) : null,
     setup ? [h("label", { for: "code" }, t("setup_code")), code] : null,
     h("label", { for: "pass" }, setup ? t("password_new") : t("password")), pass,
+    desk ? desk.authRemember() : null,
     h("button", { class: "btn primary" }, setup ? t("start") : t("login"))));
 }
 
@@ -98,16 +133,18 @@ function authView(setup) {
 function render() {
   const app = document.getElementById("app");
   if (state.view === "loading") return app.replaceChildren();
+  if (state.view === "desk") return app.replaceChildren(desk.page());
   if (state.view !== "app") return app.replaceChildren(authView(state.view === "setup"));
   const ov = state.ov;
   const counts = { downloads: ov && ov.downloads, sharing: ov && ov.shared_files };
   const side = h("aside", { class: "side" },
     h("div", { class: "brand" }, h("img", { src: "icon.svg", alt: "" }), "KMule"),
+    desk ? desk.badge() : null,
     TABS.map((id) => h("button", { class: "nav" + (state.tab === id ? " on" : ""), onclick: () => go(id) },
       t(id === "downloads" ? "transfers" : id), counts[id] ? h("span", { class: "count" }, counts[id]) : null)),
     h("div", { class: "foot" },
       langPicker(),
-      h("button", { class: "linkbtn", onclick: guard(async () => { await api("POST", "logout"); state.view = "login"; render(); }) }, t("logout")),
+      desk ? desk.foot() : h("button", { class: "linkbtn", onclick: guard(async () => { await api("POST", "logout"); state.view = "login"; render(); }) }, t("logout")),
       ov ? "KMule " + ov.version : ""));
   const srv = ov ? ov.server : null;
   const seg = (label, kind, value) => h("span", { class: "seg" }, h("b", {}, label), kind ? h("i", { class: "dot " + kind }) : null, value);
@@ -121,7 +158,7 @@ function render() {
     seg("↓", "", rate(ov.download_speed)), seg("↑", "", rate(ov.upload_speed)), seg(t("peers"), "", ov.peers)));
   const keep = document.activeElement && document.activeElement.id;
   const pos = keep && document.activeElement.selectionStart;
-  app.replaceChildren(h("div", { class: "shell" }, side, h("main", { class: "main" }, top, VIEWS[state.tab]())));
+  app.replaceChildren(h("div", { class: "shell" }, side, h("main", { class: "main" }, top, state.lost ? h("div", { class: "notice bad", role: "status" }, h("div", {}, h("b", {}, t("lost")), h("span", {}, t("lost_text", new Date(state.lost).toLocaleTimeString(lang))))) : null, VIEWS[state.tab]())));
   measure();
   if (keep) { const el = document.getElementById(keep); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} } }
 }
@@ -129,7 +166,7 @@ function render() {
 function langPicker() {
   const el = h("select", { class: "langpick", "aria-label": "Language" }, LANGS.map((l) => h("option", { value: l.code, lang: l.code }, l.name)));
   el.value = lang;
-  el.addEventListener("change", async () => { await setLang(el.value); render(); });
+  el.addEventListener("change", async () => { await setLang(el.value); if (desk) desk.language(lang); render(); });
   return el;
 }
 function go(tab) { state.tab = tab; location.hash = tab; render(); refresh(); }
@@ -138,7 +175,10 @@ async function refresh() {
   if (state.view !== "app") return;
   try {
     state.ov = await api("GET", "overview");
+    state.lost = null; state.seen = Date.now();
+    if (!state.about) state.about = await api("GET", "state");
     const tab = state.tab;
+    if (tab === "desk") await desk.load();
     if (tab === "downloads") {
       const r = await api("GET", "downloads?since=" + (state.dlRev || 0));
       if (r.full || !state.dl) state.dl = new Map();
@@ -157,7 +197,10 @@ async function refresh() {
     if (tab === "log") state.data.log = await api("GET", "log");
     if ((tab === "settings" || tab === "sharing") && !state.data.settings) state.data.settings = await api("GET", "settings");
     if (tab === "settings" && !state.data.srvlists) state.data.srvlists = await api("GET", "serverlists");
-  } catch (e) { /* shown on the next successful refresh */ }
+  } catch (e) {
+    // The page keeps the last data, and says from when they are.
+    if (e.lost && !state.lost) state.lost = state.seen || Date.now();
+  }
   render();
 }
 setInterval(() => { if (!document.hidden) refresh(); }, 2500);
@@ -259,7 +302,7 @@ async function bulk(action, value, hashes) {
   if (!hashes.length) return;
   if (action === "remove") {
     const names = hashes.slice(0, 5).map((x) => (state.dl.get(x) || {}).name).filter(Boolean);
-    if (!confirm(t(hashes.length === 1 ? "remove_confirm" : "remove_confirm_n", hashes.length) + "\n\n" + names.join("\n") + (hashes.length > 5 ? "\n…" : ""))) return;
+    if (!await ask(t(hashes.length === 1 ? "remove_confirm" : "remove_confirm_n", hashes.length) + "\n\n" + names.join("\n") + (hashes.length > 5 ? "\n…" : ""), { ok: t("remove"), danger: true })) return;
   }
   const r = await api("POST", "downloads/bulk", { hashes, action, value: value || "" });
   (r.errors || []).forEach((e) => toast(e, true));
@@ -268,7 +311,7 @@ async function bulk(action, value, hashes) {
   await refresh();
 }
 async function copyLinks(hashes) {
-  await navigator.clipboard.writeText(hashes.map((x) => (state.dl.get(x) || {}).link).filter(Boolean).join("\n"));
+  await copyText(hashes.map((x) => (state.dl.get(x) || {}).link).filter(Boolean).join("\n"));
   toast(hashes.length > 1 ? t("copied_n", hashes.length) : t("copied"));
 }
 // pick is a click on a row: alone it selects that row, with Ctrl it adds or
@@ -303,7 +346,7 @@ function openMenu(x, y, hashes) {
     h("div", { class: "mhead" }, one ? one.name : t("sel_n", hashes.length)),
     item(t("resume"), () => bulk("resume", "", hashes)), item(t("pause"), () => bulk("pause", "", hashes)), sep(),
     ["high", "normal", "low"].map((p) => item(t("priority") + ": " + t("prio_" + p), () => bulk("priority", p, hashes))), sep(),
-    item(t("category") + "…", async () => { const c = prompt(t("category_ask"), one ? one.category : ""); if (c !== null) await bulk("category", c.trim(), hashes); }),
+    item(t("category") + "…", async () => { const c = await ask(t("category_ask"), { value: one ? one.category : "" }); if (c !== null) await bulk("category", c.trim(), hashes); }),
     one ? item(t("details"), () => { state.open[one.hash] = !state.open[one.hash]; render(); refresh(); }) : null,
     item(t(one ? "copy_link" : "copy_links"), () => copyLinks(hashes)), sep(),
     item(t("remove"), () => bulk("remove", "", hashes), "danger"));
@@ -320,6 +363,7 @@ window.addEventListener("resize", closeMenu);
 // removes, Ctrl+A takes all the rows shown, Enter opens the details,
 // Delete removes after a confirmation, Esc clears.
 window.addEventListener("keydown", (ev) => {
+  if (document.querySelector("dialog[open]")) return;
   if (ev.key === "Escape" && closeMenu()) return;
   if (menuEl) {
     const items = [...menuEl.querySelectorAll(".mi")], at = items.indexOf(document.activeElement);
@@ -508,7 +552,7 @@ const VIEWS = {
         kv(t("priority"), pr), kv(t("category"), h("span", { class: "row tight" }, cat, h("button", { class: "btn small", onclick: guard(setCat) }, t("set")))),
         kv(t("parts"), x ? x.parts_done + " / " + x.parts + (x.corrupt ? " · " + t("corrupt_n", x.corrupt) : "") : "…"), kv(t("verified"), bytes(d.verified) + " / " + bytes(d.size)),
         kv(t("part_repair"), x ? t(x.aich === "trusted" ? "aich_ready" : x.aich ? "aich_wait" : "aich_none") + (x.aich_saved ? " · " + t("aich_saved", bytes(x.aich_saved)) : "") : "…"),
-        kv(t("added_on"), x ? new Date(x.added).toLocaleString(lang) : "…"), kv("eD2K", h("span", { class: "row tight" }, h("code", {}, d.hash), h("button", { class: "btn small", onclick: guard(async () => { await navigator.clipboard.writeText(d.link); toast(t("copied")); }) }, t("copy_link")))));
+        kv(t("added_on"), x ? new Date(x.added).toLocaleString(lang) : "…"), kv("eD2K", h("span", { class: "row tight" }, h("code", {}, d.hash), h("button", { class: "btn small", onclick: guard(async () => { await copyText(d.link); toast(t("copied")); }) }, t("copy_link")))));
       if (!x) return h("div", { class: "dbox" }, head, legend);
       const so2 = sorter("src", "", 1), srcs = state.sort.src ? so2.apply(x.source_list) : x.source_list;
       const stateText = (s) => s.state === "queued" && s.rank ? t("st_queued_n", s.rank) : t("st_" + s.state) + (s.next_try > 0 && s.state !== "queued" ? " · " + t("retry_in", dur(s.next_try)) : "");
@@ -626,10 +670,10 @@ const VIEWS = {
         h("td", {}, h("div", { class: "actions" }, f.builtin ? null : h("button", { class: "btn small danger", onclick: () => changeShare("remove", { path: f.path }) }, t("remove")))));
     });
     const addForm = h("div", { class: "body" }, h("label", { for: "share-path" }, t("folder_path")), h("div", { class: "row" },
-      h("div", { class: "grow" }, field("share-path", "text", "", { placeholder: /^[A-Za-z]:/.test(set.temp_dir || "") ? "D:\\…" : "/srv/…", spellcheck: "false" })),
+      h("div", { class: "grow" }, field("share-path", "text", "", { placeholder: /^[A-Za-z]:/.test(set.temp_dir || "") ? "D:\\…" : "/srv/…", spellcheck: "false" })), desk ? desk.browse("share-path") : null,
       h("label", { class: "check" }, field("share-rec", "checkbox", true), t("with_subfolders")),
       h("button", { class: "btn primary", onclick: () => { const p = (val("share-path", "") || "").trim(); if (p) changeShare("add", { path: p, recursive: val("share-rec", true) }); } }, t("add_folder"))));
-    const copy = (f) => guard(async () => { await navigator.clipboard.writeText(f.link); toast(t("copied")); });
+    const copy = (f) => guard(async () => { await copyText(f.link); toast(t("copied")); });
     const so = sorter("shared", "name", 1);
     const setPref = (f, body) => guard(async () => { await api("POST", "shared/bulk", Object.assign({ hashes: [f.hash] }, body)); state.data.shared = null; refresh(); })();
     const prioSel = (f) => { const el = h("select", { "aria-label": t("priority"), onchange: () => setPref(f, { priority: el.value }) }, ["release", "high", "normal", "low", "verylow"].map((p) => h("option", { value: p }, t("prio_" + p)))); el.value = f.priority; return el; };
@@ -657,8 +701,8 @@ const VIEWS = {
       h("span", { class: "why" }, t("bulk_shown", shown.length)), bulkPrio, bulkPs, h("button", { class: "btn", onclick: bulkApply }, t("apply")));
     const files = so.apply(shown), makeFile = (f) => h("tr", { class: "vrow" }, h("td", { class: "nm" }, h("div", { class: "name", title: f.name }, f.name, f.powered ? h("span", { class: "tag" }, "PowerShare") : null), h("div", { class: "why", title: f.path }, f.path)),
       h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests), h("td", { class: "num hide-s" }, f.complete < 0 ? "—" : f.complete), h("td", {}, prioSel(f)), h("td", {}, psSel(f)),
-      h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
-    return h("div", {},
+      h("td", {}, h("div", { class: "actions" }, desk ? desk.fileButtons(f) : null, h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
+    return h("div", {}, desk ? desk.folderNote() : null,
       h("div", { class: "panel" }, h("header", {}, t("shared_folders"), state.ov && state.ov.scanning ? h("span", { class: "tag" }, t("scanning")) : null), h("table", {}, h("tbody", {}, folders)), addForm),
       h("div", { class: "panel" }, h("header", {}, t("shared_files"), h("span", { class: "tag" }, data.files.length)), data.files.length ? h("div", { class: "body hint" }, t("ps_hint")) : null, data.files.length ? bulkBar : null, files.length
         ? h("table", { class: "vt" }, h("thead", {}, h("tr", {}, so.th("name", t("name")), so.th("size", t("size"), "num"), so.th("uploaded", t("uploaded"), "num hide-s"), so.th("requests", t("requests"), "num hide-s"), so.th("complete", t("complete_src"), "num hide-s"), so.th("priority", t("priority")), so.th("powershare", "PowerShare"), h("th", {}))), vrows("shared", files, 48, makeFile))
@@ -700,7 +744,7 @@ const VIEWS = {
       h("td", { class: "hide-s" }, p.user || "—"),
       h("td", {}, h("label", { class: "check" }, field("vpn-on-" + p.id, "checkbox", p.enabled), t("vpn_use"))),
       h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", title: t("vpn_up"), "aria-label": t("vpn_up"), disabled: i === 0, onclick: move(i, -1) }, "▲"), h("button", { class: "btn small", title: t("vpn_down"), "aria-label": t("vpn_down"), disabled: i === list.length - 1, onclick: move(i, 1) }, "▼"),
-        h("button", { class: "btn small danger", onclick: guard(async () => { if (!confirm(t("vpn_remove_confirm", p.name))) return; await api("DELETE", "vpn/profiles/" + p.id); state.vpnOrder = null; refresh(); }) }, t("remove"))))));
+        h("button", { class: "btn small danger", onclick: guard(async () => { if (!await ask(t("vpn_remove_confirm", p.name), { ok: t("remove"), danger: true })) return; await api("DELETE", "vpn/profiles/" + p.id); state.vpnOrder = null; refresh(); }) }, t("remove"))))));
     const file = h("input", { type: "file", accept: ".ovpn,.conf,text/plain", id: "vpn-file", "aria-label": t("vpn_file") });
     file.addEventListener("change", async () => { const f = file.files[0]; if (!f) return; state.draft["imp-ovpn"] = await f.text(); if (!val("imp-name", "")) state.draft["imp-name"] = f.name.replace(/\.(ovpn|conf)$/i, ""); render(); });
     const imp = guard(async () => {
@@ -765,7 +809,7 @@ const VIEWS = {
         h("div", { class: "form2" }, f("slotspeed", t("slot_speed"), "number", s.slot_speed_kb || 0, { min: 0 }), f("session", t("session_mb"), "number", s.session_mb || 0, { min: 0, max: 4096 })),
         h("div", { class: "hint" }, t("slots_hint"))),
       panel(t("protection"), h("label", { class: "check" }, field("set-prot", "checkbox", !s.protection_off), t("prot_on")), h("div", { class: "hint" }, t("prot_hint"))),
-      panel(t("s_folders"), h("div", { class: "form2" }, f("temp", t("temp_dir"), "text", s.temp_dir), f("incoming", t("incoming_dir"), "text", s.incoming_dir))),
+      panel(t("s_folders"), desk ? desk.folderNote() : null, h("div", { class: "form2" }, f("temp", t("temp_dir"), "text", s.temp_dir), f("incoming", t("incoming_dir"), "text", s.incoming_dir)), desk ? desk.folderTools() : null),
       panel(t("s_servers"), h("label", {}, t("srvlists")),
         (state.data.srvlists || []).map((l) => h("label", { class: "check" }, field("set-sl-" + l.id, "checkbox", (s.server_lists || []).includes(l.id)), l.name, h("span", { class: "hint" }, " · " + t(l.curated ? "srvlist_curated" : "srvlist_wide") + " · " + l.url))),
         h("div", { class: "hint" }, t("srvlists_hint")), f("met", t("server_met"), "textarea", s.server_met_url, { rows: 2, spellcheck: "false" }), f("servers", t("servers_extra"), "textarea", (s.servers || []).join("\n"))),
@@ -787,7 +831,7 @@ const VIEWS = {
           h("button", { class: "btn small", disabled: ipf.updating, onclick: guard(async () => { await api("POST", "ipfilter/update"); toast(t("ipf_started")); refresh(); }) }, t("ipf_update"))) : null),
       panel(t("s_arr"), h("label", { class: "check" }, field("set-arr-on", "checkbox", arr.enabled), t("arr_enabled")), h("div", { class: "hint" }, t("arr_hint")),
         arr.enabled && arr.key ? [
-          h("div", { class: "form2" }, h("div", {}, h("label", { for: "arr-url" }, t("arr_indexer")), h("input", { id: "arr-url", type: "text", readonly: true, value: location.origin + "/arr/torznab", onfocus: (e) => e.target.select() })),
+          h("div", { class: "form2" }, h("div", {}, h("label", { for: "arr-url" }, t("arr_indexer")), h("input", { id: "arr-url", type: "text", readonly: true, value: (desk ? desk.origin() : location.origin) + "/arr/torznab", onfocus: (e) => e.target.select() })),
             h("div", {}, h("label", { for: "arr-key" }, t("arr_key")), h("div", { class: "row" }, h("div", { class: "grow" }, h("input", { id: "arr-key", type: "text", readonly: true, spellcheck: "false", value: arr.key, onfocus: (e) => e.target.select() })),
               h("button", { class: "btn small", onclick: guard(async () => { await api("POST", "arr/key"); state.data.settings = null; toast(t("arr_newkey_done")); refresh(); }) }, t("arr_newkey"))))),
           h("div", { class: "hint" }, t("arr_client", "/arr/qbit"))] : arr.enabled ? h("div", { class: "hint" }, t("arr_save_first")) : null,
@@ -795,8 +839,9 @@ const VIEWS = {
         h("div", { class: "form2" }, f("arr-wait", t("arr_search_seconds"), "number", arr.search_seconds, { min: 0, max: 60 }), f("arr-stall", t("arr_stalled"), "number", arr.stalled_hours, { min: -1 })),
         h("div", { class: "form2" }, f("arr-days", t("arr_share_days"), "number", arr.share_days, { min: 0, max: 3650 }), f("arr-dir", t("arr_dir"), "text", arr.dir, { spellcheck: "false" }))),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),
-      panel(t("change_password"), h("div", { class: "form2" },
-        h("div", {}, h("label", { for: "pw-old" }, t("password_old")), field("pw-old", "password", "", { autocomplete: "current-password" })),
+      state.about && state.about.fingerprint ? panel("HTTPS", h("div", {}, t("https_text")), h("code", { class: "fprint" }, state.about.fingerprint), h("div", { class: "hint" }, t("https_hint"))) : null,
+      panel(t("change_password"), desk && desk.local() ? h("div", { class: "hint" }, t("desk_pw_hint")) : null, h("div", { class: "form2" },
+        desk && desk.local() ? null : h("div", {}, h("label", { for: "pw-old" }, t("password_old")), field("pw-old", "password", "", { autocomplete: "current-password" })),
         h("div", {}, h("label", { for: "pw-new" }, t("password_new")), field("pw-new", "password", "", { autocomplete: "new-password" }))),
         h("br"), h("button", { class: "btn", onclick: pw }, t("change_password"))));
   },
@@ -809,4 +854,5 @@ const VIEWS = {
 
 window.addEventListener("hashchange", () => { const tab = location.hash.slice(1); if (TABS.includes(tab) && tab !== state.tab) go(tab); });
 if (!TABS.includes(state.tab)) state.tab = "overview";
-boot().catch((e) => toast(e.message, true));
+if (desk) desk.attach(VIEWS);
+boot().catch((e) => (desk && desk.failed(e)) || toast(e.message, true));

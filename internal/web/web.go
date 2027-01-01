@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"embed"
 	"encoding/base64"
 	"encoding/json"
@@ -35,6 +36,9 @@ const (
 	sessionCookie = "kmule_session"
 	sessionLife   = 30 * 24 * time.Hour
 	pbkdfRounds   = 600_000
+	// apiLevel grows when the calls of the interface change in a way that a
+	// desktop client of another version has to know about.
+	apiLevel = 1
 )
 
 type authFile struct {
@@ -52,6 +56,13 @@ type Server struct {
 	sessions map[string]time.Time
 	failures map[string][]time.Time
 	delta    deltas
+	cert     *tls.Certificate // nil when none could be made: HTTP only
+}
+
+// Static holds the files of the interface, for the desktop client.
+func Static() fs.FS {
+	f, _ := fs.Sub(staticFiles, "static")
+	return f
 }
 
 // New loads the password state. On a fresh install it creates the one-time
@@ -69,6 +80,11 @@ func New(eng *engine.Engine, dataDir string) (*Server, error) {
 			return nil, err
 		}
 	}
+	cert, err := loadCert(dataDir)
+	if err != nil {
+		eng.Logf("no HTTPS for the web interface: %v", err)
+	}
+	s.cert = cert
 	return s, nil
 }
 
@@ -118,20 +134,38 @@ func (s *Server) checkPassword(password string) bool {
 }
 
 // Handler returns the HTTP handler.
-func (s *Server) Handler() http.Handler {
+func (s *Server) Handler() http.Handler { return s.handler(false) }
+
+// OwnerHandler answers without a password. It is for the desktop client,
+// which calls it inside its own process: it must never be put on a port.
+func (s *Server) OwnerHandler() http.Handler { return s.handler(true) }
+
+func (s *Server) handler(owner bool) http.Handler {
 	mux := http.NewServeMux()
-	static, _ := fs.Sub(staticFiles, "static")
-	mux.Handle("GET /", http.FileServerFS(static))
+	mux.Handle("GET /", http.FileServerFS(Static()))
 	arrHandler := arr.New(s.eng).Handler() // Sonarr, Radarr and the like: their own key, off by default
 	mux.Handle("GET /arr/", arrHandler)
 	mux.Handle("POST /arr/", arrHandler)
 
-	mux.HandleFunc("GET /api/state", s.state)
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { s.state(w, r, owner) })
 	mux.HandleFunc("POST /api/setup", s.setup)
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", s.logout)
 
-	a := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, s.requireLogin(h)) }
+	a := func(pattern string, h http.HandlerFunc) {
+		if !owner {
+			h = s.requireLogin(h)
+		}
+		mux.HandleFunc(pattern, h)
+	}
+	a("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
+		since, err := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+		if err != nil {
+			since = -1 // only where the events are now
+		}
+		last, events := s.eng.Events(since)
+		reply(w, map[string]any{"last": last, "events": events})
+	})
 	a("GET /api/overview", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Overview()) })
 	a("GET /api/downloads", s.downloads)
 	a("POST /api/downloads", s.addDownloads)
@@ -223,7 +257,7 @@ func (s *Server) Handler() http.Handler {
 	a("POST /api/server/reconnect", func(w http.ResponseWriter, r *http.Request) { s.eng.Reconnect(); reply(w, nil) })
 	a("POST /api/arr/key", func(w http.ResponseWriter, r *http.Request) { reply(w, map[string]string{"key": s.eng.NewArrKey()}) })
 	a("GET /api/log", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Log()) })
-	a("POST /api/password", s.changePassword)
+	a("POST /api/password", func(w http.ResponseWriter, r *http.Request) { s.changePassword(w, r, owner) })
 	return secure(mux)
 }
 
@@ -262,8 +296,21 @@ func fail(w http.ResponseWriter, code int, msg string) {
 	json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
+// cookieName keeps the sessions of HTTP and HTTPS apart: a browser refuses
+// to let an HTTP page replace a cookie that HTTPS has marked as secure.
+func cookieName(r *http.Request) string {
+	if overTLS(r) {
+		return sessionCookie + "_tls"
+	}
+	return sessionCookie
+}
+
+func overTLS(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
 func (s *Server) loggedIn(r *http.Request) bool {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(cookieName(r))
 	if err != nil {
 		return false
 	}
@@ -290,16 +337,20 @@ func (s *Server) requireLogin(h http.HandlerFunc) http.HandlerFunc {
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request) {
 	token := randomString(32)
 	s.sessions[token] = time.Now().Add(sessionLife)
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true,
+	http.SetCookie(w, &http.Cookie{Name: cookieName(r), Value: token, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionLife.Seconds()),
-		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+		Secure: overTLS(r)})
 }
 
-func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+func (s *Server) state(w http.ResponseWriter, r *http.Request, owner bool) {
 	s.mu.Lock()
 	setup := s.auth.Hash == ""
 	s.mu.Unlock()
-	reply(w, map[string]any{"setup_needed": setup, "logged_in": s.loggedIn(r), "version": engine.Version})
+	out := map[string]any{"app": "kmule", "api": apiLevel, "setup_needed": setup && !owner, "logged_in": owner || s.loggedIn(r), "version": engine.Version}
+	if out["logged_in"] == true {
+		out["fingerprint"] = s.Fingerprint()
+	}
+	reply(w, out)
 }
 
 // throttled limits password and setup-code guesses per client address.
@@ -368,16 +419,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	if c, err := r.Cookie(cookieName(r)); err == nil {
 		s.mu.Lock()
 		delete(s.sessions, c.Value)
 		s.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: cookieName(r), Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: overTLS(r)})
 	reply(w, nil)
 }
 
-func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
+// changePassword asks for the current password, except from the owner at
+// the desktop client, who may be choosing the first one.
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, owner bool) {
 	var in struct{ Old, New string }
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
 		fail(w, 400, "bad request")
@@ -385,11 +438,11 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.throttled(r) {
+	if !owner && s.throttled(r) {
 		fail(w, 429, "too many attempts, wait five minutes")
 		return
 	}
-	if !s.checkPassword(in.Old) {
+	if !owner && !s.checkPassword(in.Old) {
 		s.noteFailure(r)
 		fail(w, 403, "wrong current password")
 		return
@@ -398,7 +451,9 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	s.startSession(w, r)
+	if !owner {
+		s.startSession(w, r)
+	}
 	reply(w, nil)
 }
 

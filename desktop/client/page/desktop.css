@@ -1,0 +1,28 @@
+/* What the desktop client adds to the interface. */
+.where { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; margin: 0 0 8px; padding: 7px 14px; background: var(--panel2); border: 0; border-left: 3px solid var(--accent); text-align: left; cursor: pointer; overflow: hidden; }
+.where b { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where .what { font-size: 10.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+.where .addr { font-family: var(--mono); font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where.remote { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--panel)); }
+.where.remote .what { color: var(--warn); }
+.where:hover { filter: brightness(1.15); }
+[dir=rtl] .where { border-left: 0; border-right: 3px solid var(--accent); align-items: flex-start; text-align: right; }
+[dir=rtl] .where.remote { border-right-color: var(--warn); }
+.auth.wide { max-width: 720px; }
+.auth.wide .btn { width: auto; margin-top: 12px; padding: 7px 14px; }
+.auth.wide .row .btn { margin-top: 0; }
+.auth .authback { margin-top: 14px; }
+.choices { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px; margin: 12px 0; }
+.choice { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; background: var(--panel2); }
+.choice p { margin: 6px 0; }
+@media (max-width: 720px) { .choices { grid-template-columns: 1fr; } }
+.found { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 10px 12px; margin-top: 12px; }
+.found p { color: var(--text); margin: 8px 0; } .found p.stop { color: var(--bad); } .found p.good { color: var(--ok); } .found p.wait { color: var(--warn); }
+.found .row { margin-top: 10px; }
+.auth p.stop { color: var(--bad); }
+.tag.plain { color: var(--bad); border-color: var(--bad); }
+tr.cur td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.foldertools { margin-top: 10px; }
+.linklist { max-height: 40vh; overflow: auto; margin: 10px 0 4px; border: 1px solid var(--line); border-radius: var(--radius); }
+.linklist > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 9px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.linklist > div:last-child { border-bottom: 0; } .linklist .mono { flex: none; }

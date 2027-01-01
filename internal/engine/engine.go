@@ -124,6 +124,7 @@ type Engine struct {
 	searchSeq  int
 	ln         net.Listener
 	logLines   []string
+	events     eventLog
 	started    time.Time
 	stop       chan struct{}
 	changedSrv chan struct{}
@@ -481,6 +482,7 @@ func (e *Engine) completeDownload(d *Download) {
 		e.arrCompleted(d, dst, ownDir)
 	}
 	e.Logf("download complete: %s", dst)
+	e.events.add(Event{Kind: "completed", Hash: d.Hash.String(), Name: filepath.Base(dst), Size: d.Size})
 	e.offerFiles()
 	select {
 	case e.rescan <- struct{}{}: // the new file gets its AICH tree

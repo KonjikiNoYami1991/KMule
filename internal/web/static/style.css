@@ -346,3 +346,11 @@ select.auto { width: auto; }
   .hide-m { display: none; }
   td.stc { max-width: 130px; } td.pc { width: 120px; }
 }
+
+/* ---- Questions in the page ---- */
+.offscreen { position: fixed; left: -1000px; top: 0; }
+dialog.ask { width: min(460px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; padding: 16px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+dialog.ask::backdrop { background: rgba(0, 0, 0, .55); }
+.asktext { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 12px; }
+.askrow { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.fprint { display: block; direction: ltr; font-family: var(--mono); font-size: 12.5px; margin-top: 8px; overflow-wrap: anywhere; user-select: all; }

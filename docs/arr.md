@@ -20,14 +20,21 @@ eD2K and Kad, with no bridge container in between:
 1. In KMule: **Settings → Sonarr, Radarr and the like**, tick the box, **Save**.
    The panel now shows the key. It is a key of its own, not KMule's password,
    and the whole thing is off until you tick the box.
-2. In Sonarr, Radarr, Lidarr…: **Settings → Indexers → + → Torznab**. URL
+2. **The short way:** in the same panel write the programs' instances, one
+   per line (address, a space, API key, found in each program under
+   *Settings → General*), check the address at which they reach KMule, and
+   press **Link**. KMule adds itself to each of them as indexer and as
+   download client, or puts its entry right if it is there already, and keeps
+   the instances for later. **Test** shows which ones answer and whether
+   KMule is set in them. The steps below are the same thing done by hand.
+3. In Sonarr, Radarr, Lidarr…: **Settings → Indexers → + → Torznab**. URL
    `http://KMULE:4711/arr/torznab`, API key = the key. Leave the categories as
    proposed.
-3. In the same program: **Settings → Download Clients → + → qBittorrent**.
+4. In the same program: **Settings → Download Clients → + → qBittorrent**.
    Host and port of KMule, **URL Base** `/arr/qbit` (shown with "Show
    advanced"), any user name, password = the key. Recent versions also take
    the key in their "API Key" field instead.
-4. With Prowlarr: **Indexers → + → Generic Torznab**, same URL and key.
+5. With Prowlarr: **Indexers → + → Generic Torznab**, same URL and key.
    Prowlarr then hands the indexer to the other programs. The download client
    is still added in each program.
 
@@ -84,9 +91,8 @@ a tool such as Unpackerr.
 
 Through the qBittorrent interface the programs never learn that a download
 failed: the most they show is a warning. KMule can tell them itself, through
-their own API. This is **off** until you set the hours and list the programs
-in the panel, one per line: address, a space, its API key (in each program
-under *Settings → General*).
+their own API. This is **off** until you set the hours; the programs told
+are the instances listed in the panel.
 
 When a download of theirs has had no source at all for that many hours, KMule
 asks the program that has it on its queue to take it off, blocklist it and
@@ -111,7 +117,12 @@ search again. The program then removes the download from KMule on its own.
 Tried with Sonarr 4.0, Radarr 7.1 and Lidarr 3.1: each took the download off,
 blocklisted it and grabbed another release by itself. Readarr answers the
 test and has the same queue, but was not tried to the end. Whisparr should
-work like Sonarr and Radarr, untried. Prowlarr has no queue: nothing to list.
+work like Sonarr and Radarr, untried. Prowlarr has no queue: it can be
+listed and linked, and is simply never asked.
+
+Linking was tried on fresh installs of Sonarr 4.0, Radarr 7.1, Lidarr 3.1,
+Prowlarr 3.2 and Readarr 0.4: each accepted KMule as indexer and download
+client, and linking again changed the same entries without making a second.
 
 ## What was tried
 
@@ -171,14 +182,21 @@ eD2K e Kad, senza container ponte in mezzo:
 1. In KMule: **Impostazioni → Sonarr, Radarr e simili**, spunta la casella,
    **Salva**. Il riquadro ora mostra la chiave. È una chiave a parte, non la
    password di KMule, e tutto resta spento finché non spunti la casella.
-2. In Sonarr, Radarr, Lidarr…: **Settings → Indexers → + → Torznab**. URL
+2. **La via breve:** nello stesso riquadro scrivi le istanze dei programmi,
+   una per riga (indirizzo, spazio, chiave API, che trovi in ogni programma
+   sotto *Settings → General*), controlla l'indirizzo a cui raggiungono
+   KMule e premi **Collega**. KMule si aggiunge da solo in ciascuna come
+   indexer e come client di download, oppure sistema la sua voce se c'è già,
+   e conserva le istanze per dopo. **Prova** mostra quali rispondono e se
+   KMule vi è impostato. I passi qui sotto sono la stessa cosa fatta a mano.
+3. In Sonarr, Radarr, Lidarr…: **Settings → Indexers → + → Torznab**. URL
    `http://KMULE:4711/arr/torznab`, API key = la chiave. Lascia le categorie
    proposte.
-3. Nello stesso programma: **Settings → Download Clients → + → qBittorrent**.
+4. Nello stesso programma: **Settings → Download Clients → + → qBittorrent**.
    Host e porta di KMule, **URL Base** `/arr/qbit` (compare con "Show
    advanced"), nome utente qualsiasi, password = la chiave. Le versioni
    recenti accettano la chiave anche nel campo "API Key".
-4. Con Prowlarr: **Indexers → + → Generic Torznab**, stesso URL e stessa
+5. Con Prowlarr: **Indexers → + → Generic Torznab**, stesso URL e stessa
    chiave. Prowlarr passa poi l'indexer agli altri programmi. Il client di
    download va comunque aggiunto in ciascun programma.
 
@@ -240,8 +258,7 @@ uno strumento come Unpackerr.
 Dall'interfaccia qBittorrent i programmi non vengono mai a sapere che un
 download è fallito: al massimo mostrano un avviso. KMule può dirglielo da
 sé, attraverso la loro API. La funzione è **spenta** finché non imposti le
-ore ed elenchi i programmi nel pannello, uno per riga: indirizzo, spazio,
-chiave API (in ogni programma sotto *Settings → General*).
+ore; i programmi avvisati sono le istanze elencate nel riquadro.
 
 Quando un loro download è rimasto senza alcuna fonte per quelle ore, KMule
 chiede al programma che lo ha in coda di toglierlo, metterlo in blocklist e
@@ -268,7 +285,13 @@ Provato con Sonarr 4.0, Radarr 7.1 e Lidarr 3.1: ognuno ha tolto il download,
 lo ha messo in blocklist e ha preso da solo un'altra release. Readarr
 risponde alla prova e ha la stessa coda, ma non è stato provato fino in
 fondo. Whisparr dovrebbe funzionare come Sonarr e Radarr, non provato.
-Prowlarr non ha una coda: non va messo in elenco.
+Prowlarr non ha una coda: si può elencare e collegare, semplicemente non
+gli viene mai chiesto nulla.
+
+Il collegamento è stato provato su installazioni nuove di Sonarr 4.0,
+Radarr 7.1, Lidarr 3.1, Prowlarr 3.2 e Readarr 0.4: ognuno ha accettato
+KMule come indexer e client di download, e collegare di nuovo ha cambiato le
+stesse voci senza crearne una seconda.
 
 ## Che cosa è stato provato
 

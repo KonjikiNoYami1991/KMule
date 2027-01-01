@@ -292,6 +292,61 @@ function reveal(i) {
   const y = w.base + i * w.rowH, top = window.scrollY + 40, bottom = window.scrollY + window.innerHeight - 70;
   if (y < top) window.scrollTo(0, y - 40); else if (y + w.rowH > bottom) window.scrollTo(0, y + w.rowH - window.innerHeight + 70);
 }
+// The preview panel lives outside the page's redraws, so a film keeps
+// playing while the lists behind it refresh.
+let previewEl = null;
+function closePreview() { if (previewEl) { previewEl.remove(); previewEl = null; } }
+async function openPreview(hash) {
+  closePreview();
+  const info = await api("GET", "preview/" + hash), src = "/api/preview/" + hash + "/data";
+  const body = h("div", { class: "pv-body" }), facts = h("div", { class: "pv-facts" }), notes = h("div", {});
+  const note = (kind, title, text) => notes.append(h("div", { class: "notice " + kind }, h("div", {}, h("b", {}, title), text ? h("span", {}, text) : null)));
+  const bar = h("div", { class: "pv-bar", role: "img", "aria-label": t("pv_have", bytes(info.available), bytes(info.size)) });
+  for (const [a, b] of info.spans) { const i = h("i"); i.style.left = (100 * a / info.size) + "%"; i.style.width = Math.max(0.3, 100 * (b - a) / info.size) + "%"; bar.append(i); }
+  facts.append(h("span", {}, info.format || t("pv_k_" + (info.kind || "unknown"))), h("span", {}, info.complete ? bytes(info.size) : t("pv_have", bytes(info.available), bytes(info.size))));
+  if (!info.complete) facts.append(h("span", {}, t("pv_from_start", bytes(info.from_start))));
+  if (info.misleading) note("bad", t("pv_mis_" + info.misleading), t("pv_mis_text"));
+  const show = (el) => body.replaceChildren(el);
+  const media = (tag) => { const el = h(tag, { controls: true, preload: "metadata", src }); el.addEventListener("error", () => note("warn", t("pv_cannot_play"), t("pv_use_player"))); return el; };
+  if (info.wait === "start") note("warn", t("pv_wait"), t(info.preview_first ? "pv_wait_on" : "pv_wait_off"));
+  else if (info.misleading) show(h("div", { class: "empty" }, t("pv_not_shown")));
+  else if (info.kind === "video" || info.kind === "audio") {
+    if (!info.browser) note("warn", t("pv_format", info.format), t("pv_use_player"));
+    if (!info.complete && !info.first_and_last) note("warn", t("pv_partial"), t("pv_partial_text"));
+    show(media(info.kind));
+  } else if (info.kind === "image" && info.mime) {
+    if (info.from_start < info.size) note("warn", t("pv_partial"), t("pv_image_partial"));
+    show(h("img", { src, alt: info.name }));
+  } else if (info.kind === "text") {
+    const res = await fetch(src, { headers: { Range: "bytes=0-65535" } });
+    const pre = h("pre", {}, res.ok ? await res.text() : t("pv_not_there"));
+    show(pre); if (info.size > 65536) note("ok", t("pv_text_cut"));
+  } else if (info.format === "ZIP") {
+    try {
+      const list = await api("GET", "preview/" + hash + "/list");
+      if (list.some((f) => f.program)) note("warn", t("pv_zip_program"));
+      show(h("table", {}, h("tbody", {}, list.map((f) => h("tr", {}, h("td", {}, h("div", { class: "name" }, f.name, f.program ? h("span", { class: "tag" }, t("pv_k_program")) : null)), h("td", { class: "num" }, bytes(f.size)))))));
+    } catch (e) { note("warn", t("pv_zip_no"), e.message); }
+  } else show(h("div", { class: "empty" }, t("pv_none", info.format || t("pv_k_" + (info.kind || "unknown")))));
+
+  const linkBox = h("div", { class: "pv-link" });
+  const mkLink = guard(async () => {
+    const l = await api("POST", "preview/" + hash + "/link"), url = location.origin + l.path;
+    const inp = h("input", { type: "text", readonly: true, value: url, "aria-label": t("pv_link") });
+    linkBox.replaceChildren(inp, h("div", { class: "hint" }, t("pv_link_hint", new Date(l.expires * 1000).toLocaleTimeString(lang))));
+    inp.select(); try { await navigator.clipboard.writeText(url); toast(t("copied")); } catch (_) { /* the field is selected */ }
+  });
+  const first = info.complete ? null : h("label", { class: "check" }, h("input", { type: "checkbox", checked: info.preview_first, onchange: guard(async (ev) => { await api("POST", "downloads/" + hash + "/previewfirst", { value: ev.target.checked ? "on" : "off" }); toast(t("saved")); }) }), t("pv_first"));
+  const closeBtn = h("button", { class: "btn small", onclick: closePreview }, t("close"));
+  previewEl = h("div", { class: "pv-back", onclick: (ev) => { if (ev.target === previewEl) closePreview(); } },
+    h("div", { class: "pv", role: "dialog", "aria-modal": "true", "aria-label": t("preview") },
+      h("header", {}, h("div", { class: "name", title: info.name }, info.name), closeBtn),
+      info.complete ? null : bar, facts, notes, body,
+      h("div", { class: "pv-actions" }, first, h("button", { class: "btn small", onclick: guard(() => openPreview(hash)) }, t("pv_again")), h("button", { class: "btn small primary", onclick: mkLink }, t("pv_link"))), linkBox));
+  document.body.append(previewEl); closeBtn.focus();
+}
+window.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && previewEl) closePreview(); });
+
 let menuEl = null;
 function closeMenu() { if (!menuEl) return false; menuEl.remove(); menuEl = null; return true; }
 function openMenu(x, y, hashes) {
@@ -305,6 +360,7 @@ function openMenu(x, y, hashes) {
     ["high", "normal", "low"].map((p) => item(t("priority") + ": " + t("prio_" + p), () => bulk("priority", p, hashes))), sep(),
     item(t("category") + "…", async () => { const c = prompt(t("category_ask"), one ? one.category : ""); if (c !== null) await bulk("category", c.trim(), hashes); }),
     one ? item(t("details"), () => { state.open[one.hash] = !state.open[one.hash]; render(); refresh(); }) : null,
+    one ? item(t("preview"), () => openPreview(one.hash)) : null,
     item(t(one ? "copy_link" : "copy_links"), () => copyLinks(hashes)), sep(),
     item(t("remove"), () => bulk("remove", "", hashes), "danger"));
   document.body.append(menuEl);
@@ -657,7 +713,7 @@ const VIEWS = {
       h("span", { class: "why" }, t("bulk_shown", shown.length)), bulkPrio, bulkPs, h("button", { class: "btn", onclick: bulkApply }, t("apply")));
     const files = so.apply(shown), makeFile = (f) => h("tr", { class: "vrow" }, h("td", { class: "nm" }, h("div", { class: "name", title: f.name }, f.name, f.powered ? h("span", { class: "tag" }, "PowerShare") : null), h("div", { class: "why", title: f.path }, f.path)),
       h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests), h("td", { class: "num hide-s" }, f.complete < 0 ? "—" : f.complete), h("td", {}, prioSel(f)), h("td", {}, psSel(f)),
-      h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
+      h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", onclick: guard(() => openPreview(f.hash)) }, t("preview")), h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
     return h("div", {},
       h("div", { class: "panel" }, h("header", {}, t("shared_folders"), state.ov && state.ov.scanning ? h("span", { class: "tag" }, t("scanning")) : null), h("table", {}, h("tbody", {}, folders)), addForm),
       h("div", { class: "panel" }, h("header", {}, t("shared_files"), h("span", { class: "tag" }, data.files.length)), data.files.length ? h("div", { class: "body hint" }, t("ps_hint")) : null, data.files.length ? bulkBar : null, files.length

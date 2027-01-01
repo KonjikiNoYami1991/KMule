@@ -52,6 +52,7 @@ type Server struct {
 	sessions map[string]time.Time
 	failures map[string][]time.Time
 	delta    deltas
+	links    previewLinks
 }
 
 // New loads the password state. On a fresh install it creates the one-time
@@ -238,6 +239,7 @@ func (s *Server) Handler() http.Handler {
 	a("GET /api/arr/givenup", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.ArrGivenUp()) })
 	a("GET /api/log", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Log()) })
 	a("POST /api/password", s.changePassword)
+	s.previewRoutes(mux, a)
 	return secure(mux)
 }
 
@@ -521,7 +523,7 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 		err = s.eng.SetPaused(h, true)
 	case r.PathValue("action") == "resume":
 		err = s.eng.SetPaused(h, false)
-	case r.PathValue("action") == "priority" || r.PathValue("action") == "category":
+	case r.PathValue("action") == "priority" || r.PathValue("action") == "category" || r.PathValue("action") == "previewfirst":
 		var in struct{ Value string }
 		if json.NewDecoder(r.Body).Decode(&in) != nil {
 			fail(w, 400, "bad request")
@@ -529,6 +531,8 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.PathValue("action") == "priority" {
 			err = s.eng.SetPriority(h, in.Value)
+		} else if r.PathValue("action") == "previewfirst" {
+			err = s.eng.SetPreviewFirst(h, in.Value == "on")
 		} else {
 			err = s.eng.SetCategory(h, in.Value)
 		}

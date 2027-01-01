@@ -38,6 +38,10 @@ type Download struct {
 	// higher priorities are contacted first.
 	Priority string `json:"priority,omitempty"`
 	Category string `json:"category,omitempty"`
+	// PreviewFirst fetches the first and the last part before the others,
+	// so the file can be previewed early (eMule's "try to download
+	// preview chunks first").
+	PreviewFirst bool `json:"preview_first,omitempty"`
 	// Arr marks a download that Sonarr, Radarr or a program like them asked
 	// for: it is listed for them and lands in its category's folder.
 	Arr bool `json:"arr,omitempty"`
@@ -237,6 +241,13 @@ func (d *Download) reserve(peerParts []bool, n int) []blockRef {
 	for part := range d.Done {
 		if !d.Done[part] && d.blocks[part] != nil && has(part) {
 			take(part)
+		}
+	}
+	if last := len(d.Done) - 1; d.PreviewFirst && last >= 0 {
+		for _, part := range []int{0, last} {
+			if len(out) < n && !d.Done[part] && d.blocks[part] == nil && has(part) {
+				take(part)
+			}
 		}
 	}
 	for part := range d.Done {

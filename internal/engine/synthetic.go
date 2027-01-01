@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"math/rand"
+	"os"
 	"time"
 
 	"kmule/internal/ed2k"
@@ -79,4 +80,27 @@ func (e *Engine) SyntheticTick() {
 		}
 		d.mu.Unlock()
 	}
+}
+
+// SyntheticPartial adds a download whose part file holds data, with the
+// parts marked in done counted as verified. It is for tests of what works
+// on unfinished files, such as previews.
+func (e *Engine) SyntheticPartial(name string, data []byte, done []bool) (ed2k.Hash, error) {
+	var h ed2k.Hash
+	copy(h[:], name)
+	d := &Download{Hash: h, Name: name, Size: int64(len(data)), Added: time.Now(), Paused: true}
+	if err := os.MkdirAll(e.set.TempDir, 0o755); err != nil {
+		return h, err
+	}
+	if err := openDownload(e.set.TempDir, d); err != nil {
+		return h, err
+	}
+	if _, err := d.file.WriteAt(data, 0); err != nil {
+		return h, err
+	}
+	copy(d.Done, done)
+	e.mu.Lock()
+	e.downloads[h] = d
+	e.mu.Unlock()
+	return h, nil
 }

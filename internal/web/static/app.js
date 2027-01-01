@@ -586,7 +586,7 @@ const VIEWS = {
     const makeRes = (r) => {
       const av = h("i"); av.style.width = Math.max(4, 100 * Math.log(1 + r.sources) / Math.log(1 + top)).toFixed(0) + "%";
       return h("tr", { class: "vrow" + (r.state ? " known" : "") },
-        h("td", { class: "fill" }, h("div", { class: "name", title: r.name }, r.name, r.state ? h("span", { class: "tag " + r.state }, t("rs_" + r.state)) : null)),
+        h("td", { class: "nm" }, h("div", { class: "name", title: r.name }, r.name, r.state ? h("span", { class: "tag " + r.state }, t("rs_" + r.state)) : null)),
         h("td", { class: "hide-s" }, r.type ? t("k_" + r.type) : "—"),
         h("td", { class: "hide-s" }, { ed2k: "eD2K", kad: "Kad", both: "eD2K + Kad" }[r.network]),
         h("td", { class: "num" }, bytes(r.size)),
@@ -655,7 +655,7 @@ const VIEWS = {
     });
     const bulkBar = h("div", { class: "body row" }, h("div", { class: "grow" }, field("shq", "text", "", { placeholder: t("filter_name"), "aria-label": t("filter_name"), spellcheck: "false", oninput: () => requestAnimationFrame(render) })),
       h("span", { class: "why" }, t("bulk_shown", shown.length)), bulkPrio, bulkPs, h("button", { class: "btn", onclick: bulkApply }, t("apply")));
-    const files = so.apply(shown), makeFile = (f) => h("tr", { class: "vrow" }, h("td", {}, h("div", { class: "name", title: f.name }, f.name, f.powered ? h("span", { class: "tag" }, "PowerShare") : null), h("div", { class: "why", title: f.path }, f.path)),
+    const files = so.apply(shown), makeFile = (f) => h("tr", { class: "vrow" }, h("td", { class: "nm" }, h("div", { class: "name", title: f.name }, f.name, f.powered ? h("span", { class: "tag" }, "PowerShare") : null), h("div", { class: "why", title: f.path }, f.path)),
       h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests), h("td", { class: "num hide-s" }, f.complete < 0 ? "—" : f.complete), h("td", {}, prioSel(f)), h("td", {}, psSel(f)),
       h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
     return h("div", {},

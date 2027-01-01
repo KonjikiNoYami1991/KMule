@@ -133,7 +133,14 @@
  "arr_stalled": "Heures sans sources avant de signaler un téléchargement comme bloqué (0 = 24, -1 = jamais)",
  "arr_share_days": "Jours pendant lesquels un fichier terminé reste partagé avant de pouvoir être déplacé ou supprimé (0 = tant qu'il existe)",
  "arr_dir": "Dossier de leurs téléchargements, un sous-dossier par catégorie (vide = dossier de réception)",
+ "arr_discard": "Heures sans sources, comptées pendant la connexion, avant qu'un téléchargement soit abandonné et recherché à nouveau (0 = jamais, sinon 6 ou plus)",
+ "arr_apps": "Programmes à prévenir, un par ligne : adresse, espace, clé API",
+ "arr_apps_hint": "Les clés enregistrées ne sont pas affichées : une ligne avec l'adresse seule garde sa clé. Un téléchargement à moitié fait attend trois fois plus ; à neuf dixièmes, il n'est jamais abandonné.",
+ "arr_apps_test": "Tester",
+ "arr_app_ok": "{0} : {1} {2} répond",
+ "arr_givenup": "Abandonnés récemment :",
  "arr_save_first": "Enregistrez pour obtenir la clé et les adresses.",
+ "preview": "Aperçu", "pv_have": "{0} sur {1} vérifiés", "pv_from_start": "{0} d'affilée depuis le début", "pv_wait": "Rien à montrer pour l'instant", "pv_wait_on": "La première partie n'est pas encore téléchargée et vérifiée. Elle est récupérée avant les autres.", "pv_wait_off": "La première partie n'est pas encore téléchargée et vérifiée. Cochez la case ci-dessous pour récupérer la première et la dernière partie avant les autres.", "pv_first": "Récupérer d'abord la première et la dernière partie", "pv_again": "Regarder à nouveau", "pv_link": "Lien pour un lecteur externe", "pv_link_hint": "Ouvrez-le dans VLC, mpv ou un autre lecteur (Ouvrir un flux réseau). Il ne donne que ce fichier, ne demande pas de connexion et cesse de fonctionner à {0}.", "pv_format": "Les navigateurs lisent rarement {0}", "pv_use_player": "Utilisez le lien pour un lecteur externe.", "pv_cannot_play": "Ce navigateur ne peut pas lire le fichier", "pv_partial": "Seule une partie du fichier est là", "pv_partial_text": "La lecture s'arrête là où finissent les données vérifiées. Beaucoup de lecteurs ont aussi besoin de la dernière partie pour se déplacer.", "pv_image_partial": "L'image peut être coupée là où finissent les données vérifiées.", "pv_not_there": "Cette partie du fichier n'a pas encore été téléchargée.", "pv_text_cut": "Seuls les 64 premiers Ko sont affichés.", "pv_zip_program": "Cette archive contient des programmes.", "pv_zip_no": "Impossible de lister l'archive", "pv_none": "{0} : rien à prévisualiser ici. Le lien ci-dessous permet tout de même à un autre programme de lire les parties vérifiées.", "pv_not_shown": "Le contenu n'est pas affiché ici.", "pv_mis_program": "C'est un programme, pas ce que dit son nom", "pv_mis_double": "Le nom cache qu'il s'agit d'un programme", "pv_mis_other": "Le contenu n'est pas ce que dit le nom", "pv_mis_text": "Le type est lu dans les premiers octets du fichier. Ne l'ouvrez pas si vous ne savez pas ce que c'est.", "pv_k_video": "vidéo", "pv_k_audio": "audio", "pv_k_image": "image", "pv_k_text": "texte", "pv_k_archive": "archive", "pv_k_document": "document", "pv_k_program": "programme", "pv_k_other": "format inconnu", "pv_k_unknown": "type pas encore connu",
  "ok": "OK",
  "cancel": "Annuler",
  "lost": "KMule ne répond pas",
@@ -215,5 +222,7 @@
  "desk_open_incoming": "Ouvrir les fichiers terminés",
  "desk_there": "Les fichiers et dossiers affichés ici sont sur le serveur {0}",
  "desk_there_text": "Les chemins sont ceux que voit le serveur, pas ceux de cet ordinateur.",
- "desk_remember": "Mémoriser le mot de passe sur cet ordinateur"
+ "desk_remember": "Mémoriser le mot de passe sur cet ordinateur",
+ "desk_player": "Ouvrir dans le lecteur",
+ "desk_player_hint": "Ne fonctionne que sur cet ordinateur, tant que KMule est ouvert."
 }

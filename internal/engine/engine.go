@@ -266,6 +266,7 @@ func (e *Engine) Start() error {
 	go e.serverLoop()
 	go e.srvSourceLoop()
 	go e.tickLoop()
+	go e.arrDiscardLoop()
 	go e.ipfilterLoop()
 	go e.creditsLoop()
 	e.startKad()
@@ -751,6 +752,7 @@ func (e *Engine) GetSettings() Settings {
 		cats[k] = v
 	}
 	s.Arr.Categories = cats
+	s.Arr.Apps = arrHideKeys(s.Arr.Apps)
 	return s
 }
 

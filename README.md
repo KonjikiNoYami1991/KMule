@@ -437,6 +437,34 @@ forms as `{0|one:file|other:files}`, with the classes the language has (Russian
 and Arabic have forms for part of their texts, and the rest keeps a wording that
 reads the same with any number.
 
+## Preview
+
+A download can be looked at while it is still coming in, and a finished file
+too, without copying it anywhere: the file stays on the machine KMule runs on
+and only the stretch a player asks for travels. In Transfers the row menu has
+**Preview**, and so has every file on the Sharing page.
+
+- Video and audio play in the page when the browser knows the format (MP4,
+  WebM, MP3, Ogg, FLAC, WAV). AVI and most Matroska files need a player: **Link
+  for an external player** gives an address for VLC, mpv and the like. It
+  serves that one file, needs no login and stops working after six hours.
+- Pictures are shown, text files show their first 64 KB, ZIP archives show
+  the list of their files (other archive formats are not read).
+- **Fetch the first and the last part first** does what eMule's preview
+  option did: most players need both ends of a file to start and to seek.
+- Only parts that passed verification are ever sent. Where data is missing
+  the answer says so (HTTP 416 and the list of what is there); nothing is
+  filled in.
+- The type is read from the file's first bytes, not from its name. A program
+  called `film.avi`, or a name like `film.avi.exe`, is flagged and never
+  shown. HTML, SVG and scripts are never opened in the page either.
+
+There is no transcoder: KMule does not convert formats, so what the browser
+cannot play goes to an external player. The calls are listed at the top of
+[`internal/web/preview.go`](internal/web/preview.go). Tried with finished
+files of each kind in a browser and with ffprobe through the player link;
+unfinished files only in the automatic tests, not yet on the real network.
+
 ## Sonarr, Radarr and the like
 
 The *arr programs only know torrents and Usenet. KMule presents itself to them
@@ -965,6 +993,38 @@ forme come `{0|one:file|other:files}`, con le classi che la lingua ha (il russo
 `few`, l'arabo `two`, `few` e `many`). Giapponese e cinese non ne hanno bisogno;
 russo e arabo hanno le forme per una parte dei testi, e il resto mantiene una
 formula che si legge allo stesso modo con qualsiasi numero.
+
+## Anteprima
+
+Un download si può guardare mentre sta ancora arrivando, e così un file
+finito, senza copiarlo da nessuna parte: il file resta sulla macchina dove
+gira KMule e viaggia solo il tratto che il player chiede. In Trasferimenti il
+menu della riga ha **Anteprima**, e ce l'ha ogni file della pagina
+Condivisione.
+
+- Video e audio partono nella pagina quando il browser conosce il formato
+  (MP4, WebM, MP3, Ogg, FLAC, WAV). AVI e la maggior parte dei Matroska
+  vogliono un player: **Link per un player esterno** dà un indirizzo per VLC,
+  mpv e simili. Serve solo quel file, non chiede l'accesso e smette di
+  funzionare dopo sei ore.
+- Le immagini vengono mostrate, i file di testo mostrano i primi 64 KB, gli
+  archivi ZIP l'elenco dei loro file (gli altri formati di archivio non
+  vengono letti).
+- **Prendi per prime la prima e l'ultima parte** fa quello che faceva
+  l'opzione di anteprima di eMule: quasi tutti i player hanno bisogno dei due
+  estremi del file per partire e per spostarsi.
+- Vengono inviate solo parti che hanno superato la verifica. Dove i dati
+  mancano la risposta lo dice (HTTP 416 e l'elenco di ciò che c'è); nulla
+  viene riempito.
+- Il tipo è letto dai primi byte del file, non dal nome. Un programma
+  chiamato `film.avi`, o un nome come `film.avi.exe`, viene segnalato e mai
+  mostrato. Nemmeno HTML, SVG e script vengono mai aperti nella pagina.
+
+Non c'è un transcoder: KMule non converte i formati, quindi quello che il
+browser non riproduce va a un player esterno. Le chiamate sono elencate in
+cima a [`internal/web/preview.go`](internal/web/preview.go). Provata nel
+browser con file finiti di ogni tipo e con ffprobe tramite il link per il
+player; i file non finiti solo nei test automatici, non ancora sulla rete vera.
 
 ## Sonarr, Radarr e simili
 

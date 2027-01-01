@@ -207,6 +207,8 @@ window.kmuleDesk = (() => {
   });
 
   return {
+    media: async (hash) => (await call("POST", "/desktop/media", { hash }, cur)).url,
+    play: (hash) => call("POST", "/desktop/play", { hash }, cur),
     headers: () => ({ "X-KMule-Conn": cur }), start, failed, page, badge, foot, browse, fileButtons, folderNote, folderTools, load: reload, local: here,
     attach: (views) => { views.desk = view; },
     language: (code) => post("language", { language: code }).catch(() => {}),

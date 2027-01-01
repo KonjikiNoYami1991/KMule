@@ -31,7 +31,7 @@ func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static := http.FileServerFS(web.Static())
 	page, _ := fs.Sub(pageFiles, "page")
-	mux.Handle("GET /", static)
+	mux.Handle("/", static)
 	index := func(w http.ResponseWriter, r *http.Request) {
 		b, _ := fs.ReadFile(web.Static(), "index.html")
 		b = bytes.Replace(b, []byte(`<link rel="stylesheet" href="style.css">`), []byte(`<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="desktop.css">`), 1)
@@ -39,15 +39,16 @@ func (a *App) Handler() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(b)
 	}
-	mux.HandleFunc("GET /{$}", index)
-	mux.HandleFunc("GET /index.html", index)
-	mux.Handle("GET /desktop.js", http.FileServerFS(page))
-	mux.Handle("GET /desktop.css", http.FileServerFS(page))
+	mux.HandleFunc("/{$}", index)
+	mux.HandleFunc("/index.html", index)
+	mux.Handle("/desktop.js", http.FileServerFS(page))
+	mux.Handle("/desktop.css", http.FileServerFS(page))
 	mux.HandleFunc("/api/", a.pass2kmule)
 	a.calls(mux)
+	a.mediaCalls(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; media-src 'self' http://127.0.0.1:*; img-src 'self' http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet && r.Header.Get("X-KMule") != "1" {
@@ -82,6 +83,10 @@ func (a *App) pass2kmule(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.ServeHTTP(w, r)
+		return
+	}
+	if r.Method == http.MethodGet && dataPath.MatchString(r.URL.Path) { // the start of a text file
+		a.stream(w, r, id, r.URL.Path, "application/octet-stream")
 		return
 	}
 	s, err := a.session(id)

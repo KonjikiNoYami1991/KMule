@@ -335,6 +335,62 @@ function reveal(i) {
   const y = w.base + i * w.rowH, top = window.scrollY + 40, bottom = window.scrollY + window.innerHeight - 70;
   if (y < top) window.scrollTo(0, y - 40); else if (y + w.rowH > bottom) window.scrollTo(0, y + w.rowH - window.innerHeight + 70);
 }
+// The preview panel lives outside the page's redraws, so a film keeps
+// playing while the lists behind it refresh.
+let previewEl = null;
+function closePreview() { if (previewEl) { previewEl.remove(); previewEl = null; } }
+async function openPreview(hash) {
+  closePreview();
+  const info = await api("GET", "preview/" + hash), data = "/api/preview/" + hash + "/data", src = desk ? await desk.media(hash) : data;
+  const body = h("div", { class: "pv-body" }), facts = h("div", { class: "pv-facts" }), notes = h("div", {});
+  const note = (kind, title, text) => notes.append(h("div", { class: "notice " + kind }, h("div", {}, h("b", {}, title), text ? h("span", {}, text) : null)));
+  const bar = h("div", { class: "pv-bar", role: "img", "aria-label": t("pv_have", bytes(info.available), bytes(info.size)) });
+  for (const [a, b] of info.spans) { const i = h("i"); i.style.left = (100 * a / info.size) + "%"; i.style.width = Math.max(0.3, 100 * (b - a) / info.size) + "%"; bar.append(i); }
+  facts.append(h("span", {}, info.format || t("pv_k_" + (info.kind || "unknown"))), h("span", {}, info.complete ? bytes(info.size) : t("pv_have", bytes(info.available), bytes(info.size))));
+  if (!info.complete) facts.append(h("span", {}, t("pv_from_start", bytes(info.from_start))));
+  if (info.misleading) note("bad", t("pv_mis_" + info.misleading), t("pv_mis_text"));
+  const show = (el) => body.replaceChildren(el);
+  const media = (tag) => { const el = h(tag, { controls: true, preload: "metadata", src }); el.addEventListener("error", () => note("warn", t("pv_cannot_play"), t("pv_use_player"))); return el; };
+  if (info.wait === "start") note("warn", t("pv_wait"), t(info.preview_first ? "pv_wait_on" : "pv_wait_off"));
+  else if (info.misleading) show(h("div", { class: "empty" }, t("pv_not_shown")));
+  else if (info.kind === "video" || info.kind === "audio") {
+    if (!info.browser) note("warn", t("pv_format", info.format), t("pv_use_player"));
+    if (!info.complete && !info.first_and_last) note("warn", t("pv_partial"), t("pv_partial_text"));
+    show(media(info.kind));
+  } else if (info.kind === "image" && info.mime) {
+    if (info.from_start < info.size) note("warn", t("pv_partial"), t("pv_image_partial"));
+    show(h("img", { src, alt: info.name }));
+  } else if (info.kind === "text") {
+    const res = await fetch(data, { headers: Object.assign({ Range: "bytes=0-65535" }, desk ? desk.headers() : null) });
+    const pre = h("pre", {}, res.ok ? await res.text() : t("pv_not_there"));
+    show(pre); if (info.size > 65536) note("ok", t("pv_text_cut"));
+  } else if (info.format === "ZIP") {
+    try {
+      const list = await api("GET", "preview/" + hash + "/list");
+      if (list.some((f) => f.program)) note("warn", t("pv_zip_program"));
+      show(h("table", {}, h("tbody", {}, list.map((f) => h("tr", {}, h("td", {}, h("div", { class: "name" }, f.name, f.program ? h("span", { class: "tag" }, t("pv_k_program")) : null)), h("td", { class: "num" }, bytes(f.size)))))));
+    } catch (e) { note("warn", t("pv_zip_no"), e.message); }
+  } else show(h("div", { class: "empty" }, t("pv_none", info.format || t("pv_k_" + (info.kind || "unknown")))));
+
+  const linkBox = h("div", { class: "pv-link" });
+  const mkLink = guard(async () => {
+    const l = desk ? null : await api("POST", "preview/" + hash + "/link"), url = desk ? src : location.origin + l.path;
+    const inp = h("input", { type: "text", readonly: true, value: url, "aria-label": t("pv_link") });
+    linkBox.replaceChildren(inp, h("div", { class: "hint" }, desk ? t("desk_player_hint") : t("pv_link_hint", new Date(l.expires * 1000).toLocaleTimeString(lang))));
+    inp.select(); try { await copyText(url); toast(t("copied")); } catch (_) { /* the field is selected */ }
+  });
+  const first = info.complete ? null : h("label", { class: "check" }, h("input", { type: "checkbox", checked: info.preview_first, onchange: guard(async (ev) => { await api("POST", "downloads/" + hash + "/previewfirst", { value: ev.target.checked ? "on" : "off" }); toast(t("saved")); }) }), t("pv_first"));
+  const closeBtn = h("button", { class: "btn small", onclick: closePreview }, t("close"));
+  previewEl = h("div", { class: "pv-back", onclick: (ev) => { if (ev.target === previewEl) closePreview(); } },
+    h("div", { class: "pv", role: "dialog", "aria-modal": "true", "aria-label": t("preview") },
+      h("header", {}, h("div", { class: "name", title: info.name }, info.name), closeBtn),
+      info.complete ? null : bar, facts, notes, body,
+      h("div", { class: "pv-actions" }, first, h("button", { class: "btn small", onclick: guard(() => openPreview(hash)) }, t("pv_again")), h("button", { class: "btn small" + (desk ? "" : " primary"), onclick: mkLink }, t("pv_link")),
+        desk && !info.misleading && /^(video|audio)$/.test(info.kind) ? h("button", { class: "btn small primary", onclick: guard(() => desk.play(hash)) }, t("desk_player")) : null), linkBox));
+  document.body.append(previewEl); closeBtn.focus();
+}
+window.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && previewEl) closePreview(); });
+
 let menuEl = null;
 function closeMenu() { if (!menuEl) return false; menuEl.remove(); menuEl = null; return true; }
 function openMenu(x, y, hashes) {
@@ -348,6 +404,7 @@ function openMenu(x, y, hashes) {
     ["high", "normal", "low"].map((p) => item(t("priority") + ": " + t("prio_" + p), () => bulk("priority", p, hashes))), sep(),
     item(t("category") + "…", async () => { const c = await ask(t("category_ask"), { value: one ? one.category : "" }); if (c !== null) await bulk("category", c.trim(), hashes); }),
     one ? item(t("details"), () => { state.open[one.hash] = !state.open[one.hash]; render(); refresh(); }) : null,
+    one ? item(t("preview"), () => openPreview(one.hash)) : null,
     item(t(one ? "copy_link" : "copy_links"), () => copyLinks(hashes)), sep(),
     item(t("remove"), () => bulk("remove", "", hashes), "danger"));
   document.body.append(menuEl);
@@ -701,7 +758,7 @@ const VIEWS = {
       h("span", { class: "why" }, t("bulk_shown", shown.length)), bulkPrio, bulkPs, h("button", { class: "btn", onclick: bulkApply }, t("apply")));
     const files = so.apply(shown), makeFile = (f) => h("tr", { class: "vrow" }, h("td", { class: "nm" }, h("div", { class: "name", title: f.name }, f.name, f.powered ? h("span", { class: "tag" }, "PowerShare") : null), h("div", { class: "why", title: f.path }, f.path)),
       h("td", { class: "num" }, bytes(f.size)), h("td", { class: "num hide-s" }, bytes(f.uploaded)), h("td", { class: "num hide-s" }, f.requests), h("td", { class: "num hide-s" }, f.complete < 0 ? "—" : f.complete), h("td", {}, prioSel(f)), h("td", {}, psSel(f)),
-      h("td", {}, h("div", { class: "actions" }, desk ? desk.fileButtons(f) : null, h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
+      h("td", {}, h("div", { class: "actions" }, desk ? desk.fileButtons(f) : null, h("button", { class: "btn small", onclick: guard(() => openPreview(f.hash)) }, t("preview")), h("button", { class: "btn small", onclick: copy(f) }, t("copy_link")))));
     return h("div", {}, desk ? desk.folderNote() : null,
       h("div", { class: "panel" }, h("header", {}, t("shared_folders"), state.ov && state.ov.scanning ? h("span", { class: "tag" }, t("scanning")) : null), h("table", {}, h("tbody", {}, folders)), addForm),
       h("div", { class: "panel" }, h("header", {}, t("shared_files"), h("span", { class: "tag" }, data.files.length)), data.files.length ? h("div", { class: "body hint" }, t("ps_hint")) : null, data.files.length ? bulkBar : null, files.length
@@ -788,11 +845,23 @@ const VIEWS = {
         kad_nodes: String(g("kadnodes", (s.kad_nodes || []).join("\n"))).split(/\s+/).filter(Boolean),
         servers: String(g("servers", (s.servers || []).join("\n"))).split(/\s+/).filter(Boolean),
         arr: Object.assign({}, s.arr, { enabled: g("arr-on", s.arr.enabled), min_sources: Number(g("arr-src", s.arr.min_sources)), min_size_mb: Number(g("arr-size", s.arr.min_size_mb)),
-          search_seconds: Number(g("arr-wait", s.arr.search_seconds)), stalled_hours: Number(g("arr-stall", s.arr.stalled_hours)), share_days: Number(g("arr-days", s.arr.share_days)), dir: g("arr-dir", s.arr.dir) }),
+          search_seconds: Number(g("arr-wait", s.arr.search_seconds)), stalled_hours: Number(g("arr-stall", s.arr.stalled_hours)), share_days: Number(g("arr-days", s.arr.share_days)), dir: g("arr-dir", s.arr.dir),
+          discard_hours: Number(g("arr-discard", s.arr.discard_hours || 0)), apps: arrApps(g("arr-apps", (s.arr.apps || []).map((a) => a.url).join("\n"))) }),
       });
       const r = await api("PUT", "settings", out);
       state.data.settings = null; clearDraft("set-");
       toast(r.restart_needed ? t("saved_restart") : t("saved")); refresh();
+    });
+    // One program per line: its address, then its API key. Stored keys
+    // never come to the page: a line without one keeps the key it has.
+    const arrApps = (text) => String(text).split("\n").map((l) => l.trim().split(/\s+/)).filter((p) => p[0]).map((p) => ({ url: p[0], key: p[1] || "" }));
+    const arrTest = guard(async () => {
+      const out = [];
+      for (const a of arrApps(val("set-arr-apps", (s.arr.apps || []).map((a) => a.url).join("\n")))) {
+        try { const r = await api("POST", "arr/apps/test", a); out.push({ ok: true, text: t("arr_app_ok", a.url, r.name, r.version) }); }
+        catch (err) { out.push({ ok: false, text: a.url + ": " + err.message }); }
+      }
+      state.arrTest = out; state.arrGivenUp = await api("GET", "arr/givenup"); render();
     });
     const pw = guard(async () => {
       await api("POST", "password", { old: val("pw-old", ""), new: val("pw-new", "") });
@@ -837,7 +906,12 @@ const VIEWS = {
           h("div", { class: "hint" }, t("arr_client", "/arr/qbit"))] : arr.enabled ? h("div", { class: "hint" }, t("arr_save_first")) : null,
         h("div", { class: "form2" }, f("arr-src", t("arr_min_sources"), "number", arr.min_sources, { min: 0, max: 1000 }), f("arr-size", t("arr_min_size"), "number", arr.min_size_mb, { min: 0 })),
         h("div", { class: "form2" }, f("arr-wait", t("arr_search_seconds"), "number", arr.search_seconds, { min: 0, max: 60 }), f("arr-stall", t("arr_stalled"), "number", arr.stalled_hours, { min: -1 })),
-        h("div", { class: "form2" }, f("arr-days", t("arr_share_days"), "number", arr.share_days, { min: 0, max: 3650 }), f("arr-dir", t("arr_dir"), "text", arr.dir, { spellcheck: "false" }))),
+        h("div", { class: "form2" }, f("arr-days", t("arr_share_days"), "number", arr.share_days, { min: 0, max: 3650 }), f("arr-dir", t("arr_dir"), "text", arr.dir, { spellcheck: "false" })),
+        f("arr-discard", t("arr_discard"), "number", arr.discard_hours || 0, { min: 0 }),
+        f("arr-apps", t("arr_apps"), "textarea", (arr.apps || []).map((a) => a.url).join("\n"), { rows: 3, spellcheck: "false", autocomplete: "off", placeholder: "http://sonarr:8989 …" }),
+        h("div", { class: "row" }, h("span", { class: "hint grow" }, t("arr_apps_hint")), h("button", { class: "btn small", onclick: arrTest }, t("arr_apps_test"))),
+        (state.arrTest || []).map((r) => h("div", { class: "why " + (r.ok ? "good" : "stop") }, r.text)),
+        (state.arrGivenUp || []).length ? h("div", { class: "hint" }, t("arr_givenup"), (state.arrGivenUp || []).slice(0, 8).map((g) => h("div", {}, new Date(g.at * 1000).toLocaleString(lang) + " · " + g.app + " · " + g.name))) : null),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),
       state.about && state.about.fingerprint ? panel("HTTPS", h("div", {}, t("https_text")), h("code", { class: "fprint" }, state.about.fingerprint), h("div", { class: "hint" }, t("https_hint"))) : null,
       panel(t("change_password"), desk && desk.local() ? h("div", { class: "hint" }, t("desk_pw_hint")) : null, h("div", { class: "form2" },

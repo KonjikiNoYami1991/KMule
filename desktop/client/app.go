@@ -43,6 +43,7 @@ type App struct {
 	conf  *store
 	local *Local
 	texts texts
+	media media
 
 	mu       sync.Mutex
 	sessions map[string]*session

@@ -57,6 +57,7 @@ type Server struct {
 	failures map[string][]time.Time
 	delta    deltas
 	cert     *tls.Certificate // nil when none could be made: HTTP only
+	links    previewLinks
 }
 
 // Static holds the files of the interface, for the desktop client.
@@ -256,8 +257,23 @@ func (s *Server) handler(owner bool) http.Handler {
 	})
 	a("POST /api/server/reconnect", func(w http.ResponseWriter, r *http.Request) { s.eng.Reconnect(); reply(w, nil) })
 	a("POST /api/arr/key", func(w http.ResponseWriter, r *http.Request) { reply(w, map[string]string{"key": s.eng.NewArrKey()}) })
+	a("POST /api/arr/apps/test", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ URL, Key string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		name, version, err := s.eng.ArrTestApp(r.Context(), in.URL, in.Key)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		reply(w, map[string]string{"name": name, "version": version})
+	})
+	a("GET /api/arr/givenup", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.ArrGivenUp()) })
 	a("GET /api/log", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Log()) })
 	a("POST /api/password", func(w http.ResponseWriter, r *http.Request) { s.changePassword(w, r, owner) })
+	s.previewRoutes(mux, a)
 	return secure(mux)
 }
 
@@ -562,7 +578,7 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 		err = s.eng.SetPaused(h, true)
 	case r.PathValue("action") == "resume":
 		err = s.eng.SetPaused(h, false)
-	case r.PathValue("action") == "priority" || r.PathValue("action") == "category":
+	case r.PathValue("action") == "priority" || r.PathValue("action") == "category" || r.PathValue("action") == "previewfirst":
 		var in struct{ Value string }
 		if json.NewDecoder(r.Body).Decode(&in) != nil {
 			fail(w, 400, "bad request")
@@ -570,6 +586,8 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.PathValue("action") == "priority" {
 			err = s.eng.SetPriority(h, in.Value)
+		} else if r.PathValue("action") == "previewfirst" {
+			err = s.eng.SetPreviewFirst(h, in.Value == "on")
 		} else {
 			err = s.eng.SetCategory(h, in.Value)
 		}

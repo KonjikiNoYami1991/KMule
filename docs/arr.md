@@ -80,6 +80,39 @@ a tool such as Unpackerr.
   request and in the feed those programs read every few minutes. Several
   episodes of one season asked together share a single search.
 
+## Downloads that never find a source
+
+Through the qBittorrent interface the programs never learn that a download
+failed: the most they show is a warning. KMule can tell them itself, through
+their own API. This is **off** until you set the hours and list the programs
+in the panel, one per line: address, a space, its API key (in each program
+under *Settings → General*).
+
+When a download of theirs has had no source at all for that many hours, KMule
+asks the program that has it on its queue to take it off, blocklist it and
+search again. The program then removes the download from KMule on its own.
+
+- Sources come and go on eD2K, so only the time KMule was connected counts,
+  and the count starts again whenever a source shows up. A paused download
+  is left alone. The least you can set is 6 hours; 72 is a sensible start.
+- A download that is half done waits three times as long. One that is nine
+  tenths done is never given up.
+- One download at a time, ten minutes apart, so that neither the programs
+  nor the servers get a burst of new searches.
+- A file that was given up is not offered again for 30 days, and the
+  program blocklists it too: it cannot come back and go round.
+- If a listed program does not answer, nothing is given up and KMule tries
+  again an hour later. If no program has the download on its queue, it is
+  left as it is.
+- The keys are stored in KMule's settings file, readable only by its user.
+  They are never written to the log and never sent back to the page: a line
+  with the address alone keeps the key it has.
+
+Tried with Sonarr 4.0, Radarr 7.1 and Lidarr 3.1: each took the download off,
+blocklisted it and grabbed another release by itself. Readarr answers the
+test and has the same queue, but was not tried to the end. Whisparr should
+work like Sonarr and Radarr, untried. Prowlarr has no queue: nothing to list.
+
 ## What was tried
 
 In the lab, against the real programs and a small private eD2K network:
@@ -201,6 +234,41 @@ uno strumento come Unpackerr.
   richiesta successiva e nel feed che quei programmi leggono ogni pochi
   minuti. Più episodi della stessa stagione chiesti insieme condividono una
   sola ricerca.
+
+## Download che non trovano mai una fonte
+
+Dall'interfaccia qBittorrent i programmi non vengono mai a sapere che un
+download è fallito: al massimo mostrano un avviso. KMule può dirglielo da
+sé, attraverso la loro API. La funzione è **spenta** finché non imposti le
+ore ed elenchi i programmi nel pannello, uno per riga: indirizzo, spazio,
+chiave API (in ogni programma sotto *Settings → General*).
+
+Quando un loro download è rimasto senza alcuna fonte per quelle ore, KMule
+chiede al programma che lo ha in coda di toglierlo, metterlo in blocklist e
+cercare di nuovo. Il programma poi rimuove da solo il download da KMule.
+
+- Su eD2K le fonti vanno e vengono: conta solo il tempo in cui KMule era
+  connesso, e il conto riparte ogni volta che compare una fonte. Un download
+  in pausa non viene toccato. Il minimo impostabile è 6 ore; 72 è un buon
+  punto di partenza.
+- Un download arrivato a metà aspetta il triplo. Uno ai nove decimi non
+  viene mai abbandonato.
+- Un download alla volta, a dieci minuti l'uno dall'altro, così né i
+  programmi né i server ricevono una raffica di nuove ricerche.
+- Un file abbandonato non viene riproposto per 30 giorni, e anche il
+  programma lo mette in blocklist: non può tornare e girare in tondo.
+- Se un programma in elenco non risponde, non si abbandona nulla e KMule
+  riprova dopo un'ora. Se nessun programma ha il download in coda, resta
+  com'è.
+- Le chiavi stanno nel file di impostazioni di KMule, leggibile solo dal suo
+  utente. Non finiscono mai nel registro e non tornano mai alla pagina: una
+  riga con il solo indirizzo conserva la chiave che ha.
+
+Provato con Sonarr 4.0, Radarr 7.1 e Lidarr 3.1: ognuno ha tolto il download,
+lo ha messo in blocklist e ha preso da solo un'altra release. Readarr
+risponde alla prova e ha la stessa coda, ma non è stato provato fino in
+fondo. Whisparr dovrebbe funzionare come Sonarr e Radarr, non provato.
+Prowlarr non ha una coda: non va messo in elenco.
 
 ## Che cosa è stato provato
 

@@ -102,6 +102,7 @@ type arrCached struct {
 	results []SearchResult
 	err     error
 	ready   chan struct{}
+	parts   []*Search // while it runs: the searches it is made of
 }
 
 const (
@@ -566,20 +567,23 @@ type ArrQuery struct {
 	Kinds []string
 }
 
-// ArrSearch runs one search on the server and on Kad and waits for the
-// answers. Answers are remembered for a while, since those programs ask
+// ArrSearch answers one search of those programs, from the servers and
+// from Kad. Answers are remembered for a while, since those programs ask
 // the same thing again and again and servers ban who searches too often.
 //
 // any holds words of which one is enough: the ways an episode is written.
 //
-// where is "" for the servers and Kad together, "kad" or "servers". A Kad
-// search does not wait its turn: only servers mind being asked often.
-func (e *Engine) ArrSearch(ctx context.Context, words string, any []string, where string) ([]SearchResult, error) {
+// The search itself runs on its own and is shared by everyone who asks the
+// same thing. Searches on the servers go one at a time, so with many asked
+// together the last ones wait long: who asks is answered at until at the
+// latest, with what was found so far. complete tells whether that was all;
+// only a finished search is remembered.
+func (e *Engine) ArrSearch(ctx context.Context, words string, any []string, until time.Time) (found []SearchResult, complete bool, err error) {
 	query := strings.Join(strings.Fields(strings.ToLower(words)), " ")
 	if query == "" {
-		return nil, errors.New("empty search")
+		return nil, true, errors.New("empty search")
 	}
-	key := where + "\x00" + query + "\x00" + strings.Join(any, " ")
+	key := query + "\x00" + strings.Join(any, " ")
 	e.mu.Lock()
 	e.arrInitLocked()
 	for k, c := range e.arr.cache {
@@ -595,64 +599,158 @@ func (e *Engine) ArrSearch(ctx context.Context, words string, any []string, wher
 	if !ok {
 		c = &arrCached{ready: make(chan struct{})}
 		e.arr.cache[key] = c
+		go e.arrRun(key, c, query, any)
 	}
-	busy := e.arr.busy
 	e.mu.Unlock()
-	if ok {
-		select {
-		case <-c.ready:
-			return c.results, c.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	t := time.NewTimer(time.Until(until))
+	defer t.Stop()
+	select {
+	case <-c.ready:
+		return c.results, true, c.err
+	case <-ctx.Done():
+		return nil, false, ctx.Err()
+	case <-t.C:
+	case <-e.stop:
 	}
-	finish := func(res []SearchResult, err error) ([]SearchResult, error) {
-		e.mu.Lock()
-		c.results, c.err, c.at = res, err, time.Now()
-		if err != nil || len(res) == 0 {
-			delete(e.arr.cache, key) // nothing found is asked again next time
-		}
-		e.mu.Unlock()
-		close(c.ready)
-		return res, err
-	}
-	if where == "kad" {
-		e.mu.Lock()
-		limit := e.set.Arr.searchTime()
-		e.mu.Unlock()
-		s, err := e.startSearch(SearchParams{Query: query, Method: "kad", Any: any}, true)
-		if s == nil {
-			return finish(nil, err)
-		}
-		return finish(e.arrWait(ctx, s, limit), nil)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return arrMerge(c.parts), false, nil
+}
+
+// ArrSearching tells whether that search is running or remembered.
+func (e *Engine) ArrSearching(words string, any []string) bool {
+	query := strings.Join(strings.Fields(strings.ToLower(words)), " ")
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.arrInitLocked()
+	c := e.arr.cache[query+"\x00"+strings.Join(any, " ")]
+	if c == nil {
+		return false
 	}
 	select {
-	case busy <- struct{}{}:
-	case <-ctx.Done():
-		return finish(nil, ctx.Err())
+	case <-c.ready:
+		return time.Since(c.at) <= arrCacheLife
+	default:
+		return true
 	}
-	defer func() { <-busy }()
-	e.arrProbeServer(ctx)
-	e.mu.Lock()
-	wait := arrSearchGap - time.Since(e.arr.lastSent)
-	limit := e.set.Arr.searchTime()
-	e.mu.Unlock()
-	if wait > 0 && e.server() != nil {
+}
+
+// arrRun does the search of one remembered answer, whoever is waiting.
+func (e *Engine) arrRun(key string, c *arrCached, query string, any []string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
 		select {
-		case <-time.After(wait):
+		case <-e.stop:
+			cancel()
 		case <-ctx.Done():
-			return finish(nil, ctx.Err())
+		}
+	}()
+	finish := func(err error) {
+		e.mu.Lock()
+		c.results, c.err, c.at = arrMerge(c.parts), err, time.Now()
+		if err != nil || len(c.results) == 0 {
+			delete(e.arr.cache, key) // nothing found is asked again next time
+		}
+		c.parts = nil
+		e.mu.Unlock()
+		close(c.ready)
+	}
+	start := func(p SearchParams) (*Search, error) {
+		s, err := e.startSearch(p, true)
+		if s != nil {
+			e.mu.Lock()
+			c.parts = append(c.parts, s)
+			e.mu.Unlock()
+		}
+		return s, err
+	}
+	e.mu.Lock()
+	busy, limit := e.arr.busy, e.set.Arr.searchTime()
+	e.mu.Unlock()
+	// Kad does not mind being asked often: when the servers are taken, it
+	// is searched at once, so that who cannot wait has something.
+	kad := make(chan struct{})
+	close(kad)
+	nokad := false
+	select {
+	case busy <- struct{}{}:
+	default:
+		if s, _ := start(SearchParams{Query: query, Method: "kad", Any: any}); s != nil {
+			nokad = true
+			kad = make(chan struct{})
+			go func() {
+				e.arrWait(ctx, s, limit)
+				close(kad)
+			}()
+		}
+		select {
+		case busy <- struct{}{}:
+		case <-ctx.Done():
+			finish(ctx.Err())
+			return
 		}
 	}
-	s, err := e.startSearch(SearchParams{Query: query, Method: "auto", Any: any, NoKad: where == "servers"}, true)
-	if s == nil {
-		return finish(nil, err)
-	}
+	func() {
+		defer func() { <-busy }()
+		e.arrProbeServer(ctx)
+		e.mu.Lock()
+		wait := arrSearchGap - time.Since(e.arr.lastSent)
+		e.mu.Unlock()
+		if wait > 0 && e.server() != nil {
+			select {
+			case <-time.After(wait):
+			case <-ctx.Done():
+				return
+			}
+		}
+		if nokad && e.server() == nil {
+			return // Kad was all there is, and it is being asked already
+		}
+		s, _ := start(SearchParams{Query: query, Method: "auto", Any: any, NoKad: nokad})
+		if s == nil {
+			return
+		}
+		e.mu.Lock()
+		e.arr.lastSent = time.Now()
+		e.mu.Unlock()
+		e.arrWait(ctx, s, limit)
+	}()
+	<-kad
 	e.mu.Lock()
-	e.arr.lastSent = time.Now()
+	none := len(c.parts) == 0
 	e.mu.Unlock()
-	res := e.arrWait(ctx, s, limit)
-	return finish(res, nil)
+	if none {
+		finish(errors.New("not connected to a server or to Kad"))
+		return
+	}
+	finish(ctx.Err())
+}
+
+// arrMerge puts the answers of several searches together.
+func arrMerge(parts []*Search) []SearchResult {
+	var out []SearchResult
+	at := map[string]int{}
+	for _, s := range parts {
+		for _, r := range s.Results {
+			i, ok := at[r.Hash]
+			if !ok {
+				at[r.Hash] = len(out)
+				out = append(out, r)
+				continue
+			}
+			if r.Sources > out[i].Sources {
+				out[i].Sources = r.Sources
+			}
+			if r.Complete > out[i].Complete {
+				out[i].Complete = r.Complete
+			}
+			if out[i].Network != r.Network {
+				out[i].Network = "both"
+			}
+		}
+	}
+	return out
 }
 
 // arrWait returns once the answers have stopped coming.

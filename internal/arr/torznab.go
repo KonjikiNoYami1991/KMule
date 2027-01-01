@@ -2,6 +2,7 @@ package arr
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"fmt"
 	"net/http"
@@ -219,6 +220,10 @@ func categoriesOf(r engine.SearchResult, family int) []int {
 // seasonEpisodes is how many episodes a search for a whole season names.
 const seasonEpisodes = 32
 
+// answerWithin is how long a search of those programs may take: Sonarr and
+// Radarr wait 100 seconds for an indexer.
+const answerWithin = 70 * time.Second
+
 const placeholderHash = "00000000000000000000000000000000"
 
 // btih dresses an eD2K hash as the hash of a torrent, which is what those
@@ -271,7 +276,6 @@ func (s *Server) torznab(w http.ResponseWriter, r *http.Request) {
 		type query struct {
 			words []string
 			any   []string // one of these is enough
-			where string   // "", "kad" or "servers"
 		}
 		var queries []query
 		var keep *regexp.Regexp
@@ -286,6 +290,13 @@ func (s *Server) torznab(w http.ResponseWriter, r *http.Request) {
 			}
 			return forms
 		}
+		wholeSeason := func() []string {
+			var all []string
+			for n := 1; n <= seasonEpisodes; n++ {
+				all = append(all, episode(n)...)
+			}
+			return all
+		}
 		with := func(more ...string) []string { return append(append([]string{}, title...), more...) }
 		switch {
 		case t == "tvsearch" && errS == nil && strings.Contains(ep, "/"): // a daily show: year and month/day
@@ -298,44 +309,63 @@ func (s *Server) torznab(w http.ResponseWriter, r *http.Request) {
 			}
 			queries = []query{{words: title, any: episode(n)}}
 			keep = episodeMatch(season, n)
+			// Several episodes of a season asked together, as when a whole
+			// season is wanted episode by episode, share one search for
+			// the season: searches on the servers go one at a time.
+			if all := wholeSeason(); n <= seasonEpisodes && (s.eng.ArrSearching(strings.Join(title, " "), all) || s.otherEpisode(strings.Join(title, " "), season, n)) {
+				queries = []query{{words: title, any: all}}
+			}
 		case t == "tvsearch" && errS == nil:
 			// A search for the title alone is cut short at a few hundred
 			// files of any season, so the season's episodes are asked by
 			// name as well; the title alone finds the season packs.
-			var all []string
-			for n := 1; n <= seasonEpisodes; n++ {
-				all = append(all, episode(n)...)
-			}
-			queries = []query{{words: title, any: all}, {words: title}}
+			queries = []query{{words: title, any: wholeSeason()}, {words: title}}
 			keep = seasonMatch(season)
 		case yearWord.MatchString(title[len(title)-1]) && len(title) > 1:
 			queries = []query{{words: title}, {words: title[:len(title)-1]}} // many names on eD2K leave the year out
 		default:
 			queries = []query{{words: title}}
 		}
-		// Kad searches run beside the ones on the servers, which go one
-		// after the other.
+		// The searches are asked together and each waits its turn inside.
+		// Those programs give up after 100 seconds: before that, they get
+		// what has been found, and the searches go on for the next time.
 		type answer struct {
 			found []engine.SearchResult
+			whole bool
 			err   error
 		}
 		answers := make([]answer, len(queries))
+		until := time.Now().Add(answerWithin)
 		var wg sync.WaitGroup
 		for i, one := range queries {
-			if one.where == "kad" {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					answers[i].found, answers[i].err = s.eng.ArrSearch(r.Context(), strings.Join(one.words, " "), one.any, one.where)
-				}()
-			}
-		}
-		for i, one := range queries {
-			if one.where != "kad" {
-				answers[i].found, answers[i].err = s.eng.ArrSearch(r.Context(), strings.Join(one.words, " "), one.any, one.where)
-			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				a := &answers[i]
+				a.found, a.whole, a.err = s.eng.ArrSearch(r.Context(), strings.Join(one.words, " "), one.any, until)
+			}()
 		}
 		wg.Wait()
+		for i, one := range queries {
+			if answers[i].whole || answers[i].err != nil {
+				continue
+			}
+			// What comes after the answer goes to the feed, which those
+			// programs read every few minutes: nothing found is lost.
+			go func() {
+				found, whole, _ := s.eng.ArrSearch(context.Background(), strings.Join(one.words, " "), one.any, time.Now().Add(10*time.Minute))
+				if !whole {
+					return
+				}
+				var late []engine.SearchResult
+				for _, f := range found {
+					if keep == nil || keep.MatchString(f.Name) {
+						late = append(late, f)
+					}
+				}
+				s.eng.ArrRemember(s.eng.ArrFilter(late, kinds))
+			}()
+		}
 		seen := map[string]bool{}
 		var lastErr error
 		answered := false
@@ -451,4 +481,32 @@ func (s *Server) linkFromMagnet(text string) (ed2k.Link, error) {
 		return ed2k.Link{}, fmt.Errorf("the link lost the file's name or size on the way")
 	}
 	return l, nil
+}
+
+// otherEpisode notes that this episode was asked and tells whether another
+// one of the same season was asked a short while ago.
+func (s *Server) otherEpisode(title string, season, n int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.episodes == nil {
+		s.episodes = map[string]map[int]time.Time{}
+	}
+	for k, eps := range s.episodes {
+		for e, at := range eps {
+			if time.Since(at) > 15*time.Minute {
+				delete(eps, e)
+			}
+		}
+		if len(eps) == 0 {
+			delete(s.episodes, k)
+		}
+	}
+	key := title + "\x00" + strconv.Itoa(season)
+	eps := s.episodes[key]
+	if eps == nil {
+		eps = map[int]time.Time{}
+		s.episodes[key] = eps
+	}
+	eps[n] = time.Now()
+	return len(eps) > 1
 }

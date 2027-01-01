@@ -74,6 +74,11 @@ a tool such as Unpackerr.
 - **Searches take 15 to 25 seconds**, a whole season about twice that: each
   one goes round all the servers, one server at a time, and the answers do
   not say which search they belong to. They are remembered for 15 minutes.
+  Asked for many things at once, KMule still answers within 70 seconds
+  (those programs give up after 100) with what it has found by then; the
+  searches go on, and what they find later is in the answer to the next
+  request and in the feed those programs read every few minutes. Several
+  episodes of one season asked together share a single search.
 
 ## What was tried
 
@@ -173,7 +178,12 @@ uno strumento come Unpackerr.
 - **Una ricerca dura da 15 a 25 secondi**, una stagione intera circa il
   doppio: ciascuna fa il giro di tutti i server, un server alla volta, e le
   risposte non dicono a quale ricerca appartengono. Vengono ricordate per 15
-  minuti.
+  minuti. Anche con molte richieste insieme KMule risponde entro 70 secondi
+  (quei programmi rinunciano dopo 100) con ciò che ha trovato fin lì; le
+  ricerche proseguono, e ciò che trovano dopo è nella risposta alla
+  richiesta successiva e nel feed che quei programmi leggono ogni pochi
+  minuti. Più episodi della stessa stagione chiesti insieme condividono una
+  sola ricerca.
 
 ## Che cosa è stato provato
 

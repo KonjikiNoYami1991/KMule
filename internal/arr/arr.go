@@ -23,7 +23,8 @@ type Server struct {
 	mu       sync.Mutex
 	sessions map[string]time.Time
 	failures map[string][]time.Time
-	offers   map[string]offered // what was shown to those programs, by hash
+	offers   map[string]offered           // what was shown to those programs, by hash
+	episodes map[string]map[int]time.Time // episodes asked lately, by title and season
 }
 
 // New makes the handler for /arr/.

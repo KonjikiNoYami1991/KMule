@@ -222,6 +222,20 @@ func (s *Server) Handler() http.Handler {
 	})
 	a("POST /api/server/reconnect", func(w http.ResponseWriter, r *http.Request) { s.eng.Reconnect(); reply(w, nil) })
 	a("POST /api/arr/key", func(w http.ResponseWriter, r *http.Request) { reply(w, map[string]string{"key": s.eng.NewArrKey()}) })
+	a("POST /api/arr/apps/test", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ URL, Key string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		name, version, err := s.eng.ArrTestApp(r.Context(), in.URL, in.Key)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		reply(w, map[string]string{"name": name, "version": version})
+	})
+	a("GET /api/arr/givenup", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.ArrGivenUp()) })
 	a("GET /api/log", func(w http.ResponseWriter, r *http.Request) { reply(w, s.eng.Log()) })
 	a("POST /api/password", s.changePassword)
 	return secure(mux)

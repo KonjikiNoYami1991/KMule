@@ -372,5 +372,11 @@
  "arr_stalled": "Ore senza fonti prima che un download risulti in stallo (0 = 24, -1 = mai)",
  "arr_share_days": "Giorni in cui un file finito resta condiviso prima di poter essere spostato o rimosso (0 = finché c'è)",
  "arr_dir": "Cartella dei loro download, una sottocartella per categoria (vuoto = cartella dei file in arrivo)",
+ "arr_discard": "Ore senza fonti, contate mentre si è connessi, prima che un download venga abbandonato e cercato di nuovo (0 = mai, altrimenti almeno 6)",
+ "arr_apps": "Programmi da avvisare, uno per riga: indirizzo, spazio, chiave API",
+ "arr_apps_hint": "Le chiavi salvate non vengono mostrate: una riga con il solo indirizzo conserva la sua chiave. Un download a metà aspetta il triplo; uno ai nove decimi non viene mai abbandonato.",
+ "arr_apps_test": "Prova",
+ "arr_app_ok": "{0}: risponde {1} {2}",
+ "arr_givenup": "Abbandonati di recente:",
  "arr_save_first": "Salva per avere la chiave e gli indirizzi."
 }

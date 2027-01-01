@@ -133,5 +133,11 @@
  "arr_stalled": "Horas sem fontes antes de uma transferência ser indicada como parada (0 = 24, -1 = nunca)",
  "arr_share_days": "Dias em que um ficheiro terminado fica partilhado antes de poder ser movido ou removido (0 = enquanto existir)",
  "arr_dir": "Pasta das transferências deles, uma subpasta por categoria (vazio = pasta de entrada)",
+ "arr_discard": "Horas sem fontes, contadas enquanto há ligação, antes de um download ser abandonado e procurado de novo (0 = nunca, senão 6 ou mais)",
+ "arr_apps": "Programas a avisar, um por linha: endereço, espaço, chave API",
+ "arr_apps_hint": "As chaves guardadas não são mostradas: uma linha só com o endereço mantém a sua chave. Um download a meio espera o triplo; um com nove décimos nunca é abandonado.",
+ "arr_apps_test": "Testar",
+ "arr_app_ok": "{0}: {1} {2} responde",
+ "arr_givenup": "Abandonados recentemente:",
  "arr_save_first": "Guarde para obter a chave e os endereços."
 }

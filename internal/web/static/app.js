@@ -744,11 +744,23 @@ const VIEWS = {
         kad_nodes: String(g("kadnodes", (s.kad_nodes || []).join("\n"))).split(/\s+/).filter(Boolean),
         servers: String(g("servers", (s.servers || []).join("\n"))).split(/\s+/).filter(Boolean),
         arr: Object.assign({}, s.arr, { enabled: g("arr-on", s.arr.enabled), min_sources: Number(g("arr-src", s.arr.min_sources)), min_size_mb: Number(g("arr-size", s.arr.min_size_mb)),
-          search_seconds: Number(g("arr-wait", s.arr.search_seconds)), stalled_hours: Number(g("arr-stall", s.arr.stalled_hours)), share_days: Number(g("arr-days", s.arr.share_days)), dir: g("arr-dir", s.arr.dir) }),
+          search_seconds: Number(g("arr-wait", s.arr.search_seconds)), stalled_hours: Number(g("arr-stall", s.arr.stalled_hours)), share_days: Number(g("arr-days", s.arr.share_days)), dir: g("arr-dir", s.arr.dir),
+          discard_hours: Number(g("arr-discard", s.arr.discard_hours || 0)), apps: arrApps(g("arr-apps", (s.arr.apps || []).map((a) => a.url).join("\n"))) }),
       });
       const r = await api("PUT", "settings", out);
       state.data.settings = null; clearDraft("set-");
       toast(r.restart_needed ? t("saved_restart") : t("saved")); refresh();
+    });
+    // One program per line: its address, then its API key. Stored keys
+    // never come to the page: a line without one keeps the key it has.
+    const arrApps = (text) => String(text).split("\n").map((l) => l.trim().split(/\s+/)).filter((p) => p[0]).map((p) => ({ url: p[0], key: p[1] || "" }));
+    const arrTest = guard(async () => {
+      const out = [];
+      for (const a of arrApps(val("set-arr-apps", (s.arr.apps || []).map((a) => a.url).join("\n")))) {
+        try { const r = await api("POST", "arr/apps/test", a); out.push({ ok: true, text: t("arr_app_ok", a.url, r.name, r.version) }); }
+        catch (err) { out.push({ ok: false, text: a.url + ": " + err.message }); }
+      }
+      state.arrTest = out; state.arrGivenUp = await api("GET", "arr/givenup"); render();
     });
     const pw = guard(async () => {
       await api("POST", "password", { old: val("pw-old", ""), new: val("pw-new", "") });
@@ -793,7 +805,12 @@ const VIEWS = {
           h("div", { class: "hint" }, t("arr_client", "/arr/qbit"))] : arr.enabled ? h("div", { class: "hint" }, t("arr_save_first")) : null,
         h("div", { class: "form2" }, f("arr-src", t("arr_min_sources"), "number", arr.min_sources, { min: 0, max: 1000 }), f("arr-size", t("arr_min_size"), "number", arr.min_size_mb, { min: 0 })),
         h("div", { class: "form2" }, f("arr-wait", t("arr_search_seconds"), "number", arr.search_seconds, { min: 0, max: 60 }), f("arr-stall", t("arr_stalled"), "number", arr.stalled_hours, { min: -1 })),
-        h("div", { class: "form2" }, f("arr-days", t("arr_share_days"), "number", arr.share_days, { min: 0, max: 3650 }), f("arr-dir", t("arr_dir"), "text", arr.dir, { spellcheck: "false" }))),
+        h("div", { class: "form2" }, f("arr-days", t("arr_share_days"), "number", arr.share_days, { min: 0, max: 3650 }), f("arr-dir", t("arr_dir"), "text", arr.dir, { spellcheck: "false" })),
+        f("arr-discard", t("arr_discard"), "number", arr.discard_hours || 0, { min: 0 }),
+        f("arr-apps", t("arr_apps"), "textarea", (arr.apps || []).map((a) => a.url).join("\n"), { rows: 3, spellcheck: "false", autocomplete: "off", placeholder: "http://sonarr:8989 …" }),
+        h("div", { class: "row" }, h("span", { class: "hint grow" }, t("arr_apps_hint")), h("button", { class: "btn small", onclick: arrTest }, t("arr_apps_test"))),
+        (state.arrTest || []).map((r) => h("div", { class: "why " + (r.ok ? "good" : "stop") }, r.text)),
+        (state.arrGivenUp || []).length ? h("div", { class: "hint" }, t("arr_givenup"), (state.arrGivenUp || []).slice(0, 8).map((g) => h("div", {}, new Date(g.at * 1000).toLocaleString(lang) + " · " + g.app + " · " + g.name))) : null),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: save }, t("save"))), h("br"),
       panel(t("change_password"), h("div", { class: "form2" },
         h("div", {}, h("label", { for: "pw-old" }, t("password_old")), field("pw-old", "password", "", { autocomplete: "current-password" })),

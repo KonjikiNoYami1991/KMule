@@ -133,5 +133,11 @@
  "arr_stalled": "Heures sans sources avant de signaler un téléchargement comme bloqué (0 = 24, -1 = jamais)",
  "arr_share_days": "Jours pendant lesquels un fichier terminé reste partagé avant de pouvoir être déplacé ou supprimé (0 = tant qu'il existe)",
  "arr_dir": "Dossier de leurs téléchargements, un sous-dossier par catégorie (vide = dossier de réception)",
+ "arr_discard": "Heures sans sources, comptées pendant la connexion, avant qu'un téléchargement soit abandonné et recherché à nouveau (0 = jamais, sinon 6 ou plus)",
+ "arr_apps": "Programmes à prévenir, un par ligne : adresse, espace, clé API",
+ "arr_apps_hint": "Les clés enregistrées ne sont pas affichées : une ligne avec l'adresse seule garde sa clé. Un téléchargement à moitié fait attend trois fois plus ; à neuf dixièmes, il n'est jamais abandonné.",
+ "arr_apps_test": "Tester",
+ "arr_app_ok": "{0} : {1} {2} répond",
+ "arr_givenup": "Abandonnés récemment :",
  "arr_save_first": "Enregistrez pour obtenir la clé et les adresses."
 }

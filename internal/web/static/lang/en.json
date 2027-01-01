@@ -372,5 +372,11 @@
  "arr_stalled": "Hours without sources before a download is reported as stalled (0 = 24, -1 = never)",
  "arr_share_days": "Days a finished file stays shared before it may be moved or removed (0 = for as long as it is there)",
  "arr_dir": "Folder for their downloads, one subfolder per category (empty = the incoming folder)",
+ "arr_discard": "Hours without sources, counted while connected, before a download is given up and searched again (0 = never, otherwise 6 or more)",
+ "arr_apps": "Programs to tell, one per line: address, a space, API key",
+ "arr_apps_hint": "Stored keys are not shown: a line with the address alone keeps its key. A download that is half done waits three times as long; one that is nine tenths done is never given up.",
+ "arr_apps_test": "Test",
+ "arr_app_ok": "{0}: {1} {2} answers",
+ "arr_givenup": "Given up lately:",
  "arr_save_first": "Save to get the key and the addresses."
 }

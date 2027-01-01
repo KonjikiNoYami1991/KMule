@@ -133,5 +133,11 @@
  "arr_stalled": "Horas sin fuentes antes de indicar una descarga como detenida (0 = 24, -1 = nunca)",
  "arr_share_days": "Días que un archivo terminado sigue compartido antes de poder moverse o eliminarse (0 = mientras exista)",
  "arr_dir": "Carpeta de sus descargas, una subcarpeta por categoría (vacío = carpeta de entrada)",
+ "arr_discard": "Horas sin fuentes, contadas mientras hay conexión, antes de abandonar una descarga y buscarla de nuevo (0 = nunca, si no 6 o más)",
+ "arr_apps": "Programas a avisar, uno por línea: dirección, espacio, clave API",
+ "arr_apps_hint": "Las claves guardadas no se muestran: una línea solo con la dirección conserva su clave. Una descarga a medias espera el triple; una con nueve décimas partes nunca se abandona.",
+ "arr_apps_test": "Probar",
+ "arr_app_ok": "{0}: responde {1} {2}",
+ "arr_givenup": "Abandonadas recientemente:",
  "arr_save_first": "Guarda para obtener la clave y las direcciones."
 }

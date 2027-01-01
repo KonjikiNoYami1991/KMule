@@ -133,5 +133,11 @@
  "arr_stalled": "Stunden ohne Quellen, bevor ein Download als hängend gemeldet wird (0 = 24, -1 = nie)",
  "arr_share_days": "Tage, die eine fertige Datei geteilt bleibt, bevor sie verschoben oder entfernt werden darf (0 = solange sie da ist)",
  "arr_dir": "Ordner für ihre Downloads, ein Unterordner je Kategorie (leer = Eingangsordner)",
+ "arr_discard": "Stunden ohne Quellen, gezählt während der Verbindung, bevor ein Download aufgegeben und neu gesucht wird (0 = nie, sonst mindestens 6)",
+ "arr_apps": "Zu benachrichtigende Programme, eines pro Zeile: Adresse, Leerzeichen, API-Schlüssel",
+ "arr_apps_hint": "Gespeicherte Schlüssel werden nicht angezeigt: eine Zeile nur mit der Adresse behält ihren Schlüssel. Ein halb fertiger Download wartet dreimal so lange; ein zu neun Zehnteln fertiger wird nie aufgegeben.",
+ "arr_apps_test": "Testen",
+ "arr_app_ok": "{0}: {1} {2} antwortet",
+ "arr_givenup": "Kürzlich aufgegeben:",
  "arr_save_first": "Speichern, um Schlüssel und Adressen zu erhalten."
 }

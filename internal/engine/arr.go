@@ -38,6 +38,11 @@ type ArrSettings struct {
 	// Dir holds one folder per category; empty = the incoming folder.
 	Dir        string            `json:"dir"`
 	Categories map[string]string `json:"categories"` // name -> folder, "" = Dir/name
+	// DiscardHours: a download that had no source for this many hours,
+	// counted while KMule was connected, is reported to the programs below
+	// so that they discard it and look for another; 0 = never.
+	DiscardHours int      `json:"discard_hours"`
+	Apps         []ArrApp `json:"apps"`
 }
 
 func (a ArrSettings) minSources() int {
@@ -90,10 +95,12 @@ type arrState struct {
 	cache     map[string]*arrCached
 	busy      chan struct{} // one search at a time
 	lastSent  time.Time
-	probed    map[string]bool // servers already tested with a made-up search
-	marks     []string        // text that fake answers carry, learned from those tests
-	fakes     map[string]bool // hashes of fake answers
-	recent    []SearchResult  // what the last searches offered, newest first
+	probed    map[string]bool             // servers already tested with a made-up search
+	marks     []string                    // text that fake answers carry, learned from those tests
+	fakes     map[string]bool             // hashes of fake answers
+	recent    []SearchResult              // what the last searches offered, newest first
+	dead      map[ed2k.Hash]time.Duration // time without sources while connected
+	givenUp   []arrGivenUp                // downloads those programs were told to discard
 	lastPrune time.Time
 }
 
@@ -116,6 +123,9 @@ func (e *Engine) arrInitLocked() {
 		e.arr.cache, e.arr.probed, e.arr.fakes = map[string]*arrCached{}, map[string]bool{}, map[string]bool{}
 		e.arr.busy = make(chan struct{}, 1)
 	}
+	if e.arr.dead == nil {
+		e.arr.dead = map[ed2k.Hash]time.Duration{}
+	}
 }
 
 func (e *Engine) loadArr() {
@@ -125,6 +135,7 @@ func (e *Engine) loadArr() {
 	if b, err := os.ReadFile(e.path("arr.json")); err == nil {
 		json.Unmarshal(b, &e.arr.done)
 	}
+	e.loadArrDiscardLocked()
 }
 
 func (e *Engine) saveArrLocked() {
@@ -169,7 +180,10 @@ func (e *Engine) arrSettingsLocked(old ArrSettings) error {
 		a.StalledHours < -1 || a.StalledHours > 24*365 || a.ShareDays < 0 || a.ShareDays > 3650 {
 		return errors.New("a value of the *arr settings is out of range")
 	}
-	return nil
+	if a.DiscardHours != 0 && (a.DiscardHours < 6 || a.DiscardHours > 24*365) {
+		return errors.New("the hours before a download without sources is given up must be 0 (never) or at least 6")
+	}
+	return e.arrAppsLocked(old)
 }
 
 // --- categories and folders ---
@@ -852,7 +866,7 @@ func (e *Engine) ArrFilter(results []SearchResult, kinds []string) []SearchResul
 		// even for a file that many have: there the limit would hide
 		// nearly everything, so it holds for what servers report.
 		enough := r.Sources >= a.minSources() || (r.Network != "ed2k" && r.Sources >= 1)
-		if !ok || !enough || fakes[r.Hash] || notOnED2K(r.Hash) {
+		if !ok || !enough || fakes[r.Hash] || notOnED2K(r.Hash) || e.arrGivenUpLocked(r.Hash) {
 			continue
 		}
 		if r.Type == "video" && r.Size < a.minSize() {

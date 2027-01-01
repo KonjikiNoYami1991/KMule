@@ -328,9 +328,10 @@ calls [`scripts/mount-disk.sh`](scripts/mount-disk.sh), which:
 
 A drive plugged in after the boot is mounted with `mount /mnt/kmule/<name>`,
 then `pct reboot <CTID>`. `DRY_RUN=1` in front of the command prints the steps
-and changes nothing. Not tried on a real Proxmox host or with a real USB drive:
-the drive script was run on test images (ext4), the container steps against a
-stand-in for `pct`.
+and changes nothing. Creating the container and installing KMule in it
+has been done on a real Proxmox host (x86-64, `local-lvm`, `vmbr0`). Mounts,
+USB drives, `--update` and `--uninstall` have not: the drive script was run on
+test images (ext4), those container steps against a stand-in for `pct`.
 
 **Linux: VM, server, Raspberry Pi** (also inside an existing LXC), as root,
 from the repository's folder:
@@ -1003,9 +1004,11 @@ lo script chiama [`scripts/mount-disk.sh`](scripts/mount-disk.sh), che:
 
 Un disco collegato dopo l'avvio si monta con `mount /mnt/kmule/<nome>`, poi
 `pct reboot <CTID>`. `DRY_RUN=1` davanti al comando stampa i passi e non cambia
-nulla. Non provato su un vero host Proxmox né con un vero disco USB: lo script
-dei dischi è stato eseguito su immagini di prova (ext4), i passi del container
-contro un sostituto di `pct`.
+nulla. La creazione del container e l'installazione di KMule al suo interno sono
+state fatte su un vero host Proxmox (x86-64, `local-lvm`, `vmbr0`). Montaggi,
+dischi USB, `--update` e `--uninstall` no: lo script dei dischi è stato eseguito
+su immagini di prova (ext4), quei passi del container contro un sostituto di
+`pct`.
 
 **Linux: VM, server, Raspberry Pi** (anche dentro un LXC esistente), come root,
 dalla cartella del repository:

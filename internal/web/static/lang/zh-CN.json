@@ -302,5 +302,13 @@
  "err_desk_off": "KMule 未在此电脑上运行",
  "err_desk_old": "此 KMule 没有预览功能：版本较旧",
  "err_desk_file": "此文件已不在原处",
- "err_listen": "无法监听 TCP 端口 {0}：{1}"
+ "err_listen": "无法监听 TCP 端口 {0}：{1}",
+ "err_arr_addr": "{0}：地址无效",
+ "err_arr_code": "{0} 返回 {1}",
+ "err_arr_kind": "{0} 不支持 {1}",
+ "err_arr_indexer": "索引器：{0}",
+ "err_arr_client": "下载客户端：{0}",
+ "err_arr_cat": "类别名称无效",
+ "err_arr_abs": "文件夹必须是绝对路径",
+ "err_net_none": "未连接到服务器或 Kad"
 }

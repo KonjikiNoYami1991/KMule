@@ -115,7 +115,8 @@ window.kmuleDesk = (() => {
     if (here()) {
       const st = s.local.state;
       return box(h("p", {}, h("b", {}, t("desk_here"))), h("p", { class: st === "error" ? "why stop" : "" }, t("desk_st_" + st)), s.local.error ? h("p", { class: "mono" }, told(s.local.error)) : null,
-        st === "off" || st === "error" ? h("button", { class: "btn primary", onclick: guard(async () => { await post("local", { on: true }); again(); }) }, t("desk_start")) : null, rest);
+        st === "off" || st === "error" ? h("button", { class: "btn primary", onclick: guard(async () => { await post("local", { on: true }); again(); }) }, t("desk_start")) : null, rest,
+        st === "off" || st === "error" ? h("div", { class: "elsewhere" }, h("b", {}, t("desk_w_server")), adder()) : null);
     }
     const r = remote();
     if (!r) return box(h("p", {}, t("desk_conns")), rest, adder());

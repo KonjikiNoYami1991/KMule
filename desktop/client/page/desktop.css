@@ -26,3 +26,4 @@ tr.cur td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .linklist { max-height: 40vh; overflow: auto; margin: 10px 0 4px; border: 1px solid var(--line); border-radius: var(--radius); }
 .linklist > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 9px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .linklist > div:last-child { border-bottom: 0; } .linklist .mono { flex: none; }
+.elsewhere { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }

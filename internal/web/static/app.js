@@ -150,7 +150,7 @@ function render() {
   const srv = ov ? ov.server : null;
   const seg = (label, kind, value) => h("span", { class: "seg" }, h("b", {}, label), kind ? h("i", { class: "dot " + kind }) : null, value);
   const kad = ov ? ov.kad : null;
-  const top = h("div", { class: "top" }, h("h1", {}, t(state.tab === "downloads" ? "transfers" : state.tab)), !ov ? null : h("div", { class: "statusbar" },
+  const top = h("div", { class: "top" }, h("h1", {}, t(state.tab === "downloads" ? "transfers" : state.tab)), !ov ? null : state.lost ? h("div", { class: "statusbar" }, seg("KMule", "bad", t("offline"))) : h("div", { class: "statusbar" },
     srv.connected ? seg("eD2K", srv.high_id ? "ok" : "warn", (srv.name || srv.address) + " · " + (srv.high_id ? t("high_id") : t("low_id")) + (srv.obfuscated ? " · " + t("obf_short") : ""))
       : seg("eD2K", "bad", srv.trying ? t("connecting_to", srv.trying) : t("offline")),
     !kad.running ? seg("Kad", "", t("kad_off")) : !kad.verified ? seg("Kad", "bad", t("kad_connecting"))
@@ -910,7 +910,7 @@ const VIEWS = {
       const out = [];
       for (const a of arrLines()) {
         try { out.push({ ok: true, text: arrSay(a, await call(a)) }); }
-        catch (err) { out.push({ ok: false, text: /^https?:/.test(err.message) ? err.message : a.url + ": " + err.message }); }
+        catch (err) { out.push({ ok: false, text: err.message.includes(a.url) ? err.message : a.url + ": " + err.message }); }
       }
       state.arrTest = out; state.arrGivenUp = await api("GET", "arr/givenup");
     };

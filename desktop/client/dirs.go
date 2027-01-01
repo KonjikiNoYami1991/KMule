@@ -37,3 +37,27 @@ func firstIncoming() string {
 	}
 	return filepath.Join(home, "Downloads", "KMule")
 }
+
+// pickFrom is where a folder dialog opens: the folder written in the page,
+// or the closest one above it that exists, or the one of finished files.
+// Left to itself the system may open on its own folder.
+func (a *App) pickFrom(path string) string {
+	tries := []string{path}
+	if eng := a.local.engine(); eng != nil {
+		tries = append(tries, eng.GetSettings().IncomingDir)
+	}
+	home, _ := os.UserHomeDir()
+	for _, p := range append(tries, filepath.Join(home, "Downloads")) {
+		for filepath.IsAbs(p) {
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				return p
+			}
+			up := filepath.Dir(p)
+			if up == p || filepath.Dir(up) == up { // a bare drive or / helps nobody
+				break
+			}
+			p = up
+		}
+	}
+	return home
+}

@@ -302,5 +302,13 @@
  "err_desk_off": "KMule läuft auf diesem Computer nicht",
  "err_desk_old": "dieses KMule hat keine Vorschau: es ist eine ältere Version",
  "err_desk_file": "diese Datei ist nicht mehr da",
- "err_listen": "TCP-Port {0} kann nicht geöffnet werden: {1}"
+ "err_listen": "TCP-Port {0} kann nicht geöffnet werden: {1}",
+ "err_arr_addr": "{0}: ungültige Adresse",
+ "err_arr_code": "{0} antwortet {1}",
+ "err_arr_kind": "{0} kennt {1} nicht",
+ "err_arr_indexer": "Indexer: {0}",
+ "err_arr_client": "Download-Client: {0}",
+ "err_arr_cat": "ungültiger Kategoriename",
+ "err_arr_abs": "der Ordner muss ein absoluter Pfad sein",
+ "err_net_none": "weder mit einem Server noch mit Kad verbunden"
 }

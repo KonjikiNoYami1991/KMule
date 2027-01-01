@@ -541,5 +541,13 @@
  "err_desk_off": "KMule non è in funzione su questo computer",
  "err_desk_old": "questo KMule non ha le anteprime: è una versione precedente",
  "err_desk_file": "questo file non è più lì",
- "err_listen": "impossibile ascoltare sulla porta TCP {0}: {1}"
+ "err_listen": "impossibile ascoltare sulla porta TCP {0}: {1}",
+ "err_arr_addr": "{0}: indirizzo non valido",
+ "err_arr_code": "{0} risponde {1}",
+ "err_arr_kind": "{0} non conosce {1}",
+ "err_arr_indexer": "indexer: {0}",
+ "err_arr_client": "client di download: {0}",
+ "err_arr_cat": "nome della categoria non valido",
+ "err_arr_abs": "la cartella va scritta con il percorso completo",
+ "err_net_none": "non connesso a un server né a Kad"
 }

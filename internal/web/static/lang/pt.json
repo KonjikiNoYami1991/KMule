@@ -302,5 +302,13 @@
  "err_desk_off": "o KMule não está a funcionar neste computador",
  "err_desk_old": "este KMule não tem pré-visualização: é uma versão anterior",
  "err_desk_file": "este ficheiro já não está lá",
- "err_listen": "não é possível escutar na porta TCP {0}: {1}"
+ "err_listen": "não é possível escutar na porta TCP {0}: {1}",
+ "err_arr_addr": "{0}: endereço inválido",
+ "err_arr_code": "{0} responde {1}",
+ "err_arr_kind": "{0} não conhece {1}",
+ "err_arr_indexer": "indexador: {0}",
+ "err_arr_client": "cliente de transferências: {0}",
+ "err_arr_cat": "nome de categoria inválido",
+ "err_arr_abs": "a pasta tem de ser um caminho absoluto",
+ "err_net_none": "sem ligação a um servidor nem à Kad"
 }

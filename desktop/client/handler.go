@@ -365,7 +365,7 @@ func (a *App) calls(mux *http.ServeMux) {
 		return nil, a.conf.update(func(c *Config) { c.Theme = in.Key })
 	})
 	post("pick", func(_ context.Context, in input) (any, error) {
-		p, err := a.desk.PickFolder(cut(in.Title, 200), in.Path)
+		p, err := a.desk.PickFolder(cut(in.Title, 200), a.pickFrom(in.Path))
 		return map[string]string{"path": p}, err
 	})
 	// file shows a finished file of the local KMule in its folder, or opens

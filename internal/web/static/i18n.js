@@ -43,7 +43,7 @@ function told(msg) {
   if (lang === "en") return msg;
   if (!errTexts) errTexts = Object.entries(TEXTS.en).filter(([k]) => k.startsWith("err_"))
     .map(([k, text]) => [k, new RegExp("^" + text.split(/\{\d\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("([^]+?)") + "$")]);
-  for (const [k, re] of errTexts) { const m = re.exec(msg); if (m) return t(k, ...m.slice(1)); }
+  for (const [k, re] of errTexts) { const m = re.exec(msg); if (m) return t(k, ...m.slice(1).map(told)); } // one message can hold another
   return msg;
 }
 

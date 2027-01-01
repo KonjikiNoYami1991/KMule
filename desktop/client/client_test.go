@@ -24,7 +24,7 @@ type fakeDesk struct {
 	opened []string
 }
 
-func (f *fakeDesk) PickFolder(string, string) (string, error) { return "", nil }
+func (f *fakeDesk) PickFolder(_, from string) (string, error) { return from, nil }
 func (f *fakeDesk) Reveal(p string) error                     { f.opened = append(f.opened, "reveal "+p); return nil }
 func (f *fakeDesk) Open(p string) error                       { f.opened = append(f.opened, p); return nil }
 func (f *fakeDesk) Show()                                     {}
@@ -335,5 +335,20 @@ func TestAnnounce(t *testing.T) {
 	a.announce(a.Config(), "NAS", ev(9))
 	if strings.Join(d.notes, "\n") != "Download complete: a.iso\nDownload complete · NAS: 9 files" {
 		t.Errorf("%q", d.notes)
+	}
+}
+
+func TestPickFrom(t *testing.T) {
+	a, _ := testApp(t, fakeKeys{})
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	there := filepath.Join(home, "a", "b")
+	os.MkdirAll(there, 0o755)
+	for path, want := range map[string]string{there: there, filepath.Join(there, "gone", "too"): there, "": home, "relative": home} {
+		b, _ := json.Marshal(map[string]string{"path": path})
+		if _, out := do(a, "POST", "/desktop/pick", "", string(b)); out["path"] != want {
+			t.Errorf("%q opens on %v, not %s", path, out["path"], want)
+		}
 	}
 }

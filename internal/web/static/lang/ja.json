@@ -302,5 +302,13 @@
  "err_desk_off": "KMule はこのコンピューターで動いていません",
  "err_desk_old": "この KMule は古い版で、プレビューがありません",
  "err_desk_file": "このファイルはもうそこにありません",
- "err_listen": "TCP ポート {0} で待ち受けできません: {1}"
+ "err_listen": "TCP ポート {0} で待ち受けできません: {1}",
+ "err_arr_addr": "{0}: アドレスが不正です",
+ "err_arr_code": "{0} の応答は {1} です",
+ "err_arr_kind": "{0} は {1} に対応していません",
+ "err_arr_indexer": "インデクサー: {0}",
+ "err_arr_client": "ダウンロードクライアント: {0}",
+ "err_arr_cat": "カテゴリ名が不正です",
+ "err_arr_abs": "フォルダーは絶対パスで指定してください",
+ "err_net_none": "サーバーにも Kad にも接続していません"
 }

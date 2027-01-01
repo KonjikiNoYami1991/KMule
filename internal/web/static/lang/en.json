@@ -541,5 +541,13 @@
  "err_desk_off": "KMule is not running on this computer",
  "err_desk_old": "this KMule has no previews: it is an older version",
  "err_desk_file": "this file is no longer there",
- "err_listen": "cannot listen on TCP port {0}: {1}"
+ "err_listen": "cannot listen on TCP port {0}: {1}",
+ "err_arr_addr": "{0}: bad address",
+ "err_arr_code": "{0} answers {1}",
+ "err_arr_kind": "{0} does not know {1}",
+ "err_arr_indexer": "indexer: {0}",
+ "err_arr_client": "download client: {0}",
+ "err_arr_cat": "bad category name",
+ "err_arr_abs": "the folder must be an absolute path",
+ "err_net_none": "not connected to a server or to Kad"
 }

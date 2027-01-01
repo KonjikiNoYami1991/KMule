@@ -302,5 +302,13 @@
  "err_desk_off": "KMule no está en marcha en este equipo",
  "err_desk_old": "este KMule no tiene vistas previas: es una versión anterior",
  "err_desk_file": "este archivo ya no está ahí",
- "err_listen": "no se puede escuchar en el puerto TCP {0}: {1}"
+ "err_listen": "no se puede escuchar en el puerto TCP {0}: {1}",
+ "err_arr_addr": "{0}: dirección no válida",
+ "err_arr_code": "{0} responde {1}",
+ "err_arr_kind": "{0} no conoce {1}",
+ "err_arr_indexer": "indexador: {0}",
+ "err_arr_client": "cliente de descarga: {0}",
+ "err_arr_cat": "nombre de categoría no válido",
+ "err_arr_abs": "la carpeta debe ser una ruta absoluta",
+ "err_net_none": "sin conexión a un servidor ni a Kad"
 }

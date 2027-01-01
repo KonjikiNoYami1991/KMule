@@ -70,17 +70,23 @@ func (e *Engine) OpenPreview(h ed2k.Hash) (*PreviewFile, error) {
 	e.mu.Lock()
 	d, sf := e.downloads[h], e.shared[h]
 	e.mu.Unlock()
+	// A file can be both, when it is downloaded again: the finished one is
+	// worth showing, unless it is gone from its folder.
+	var gone error
+	if sf != nil {
+		f, err := os.Open(sf.Path)
+		if err == nil {
+			return &PreviewFile{Name: sf.Name, Size: sf.Size, f: f}, nil
+		}
+		gone = err
+	}
 	if d != nil {
 		return &PreviewFile{Name: d.Name, Size: d.Size, d: d}, nil
 	}
-	if sf == nil {
-		return nil, errors.New("no such file")
+	if gone != nil {
+		return nil, gone
 	}
-	f, err := os.Open(sf.Path)
-	if err != nil {
-		return nil, err
-	}
-	return &PreviewFile{Name: sf.Name, Size: sf.Size, f: f}, nil
+	return nil, errors.New("no such file")
 }
 
 func (p *PreviewFile) Close() {

@@ -510,8 +510,8 @@ packages end up in `dist/`:
 | Linux | GTK 4 and WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4`) | On GNOME the icon beside the clock needs the AppIndicator extension; without it, closing the window minimises it |
 
 Limits: VPN and kill switch exist only where KMule runs on Linux with its helper, so
-not for a local KMule on Windows or macOS. The window was tried on Linux; the macOS
-package has only been built, never run.
+not for a local KMule on Windows or macOS. The client was tried on Windows and
+Linux; the macOS package has only been built, never run.
 
 ## Sonarr, Radarr and the like
 
@@ -1120,8 +1120,8 @@ I pacchetti finiscono in `dist/`:
 | Linux | GTK 4 e WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4`) | Su GNOME l'icona vicino all'orologio richiede l'estensione AppIndicator; senza, chiudere la finestra la riduce a icona |
 
 Limiti: VPN e kill switch ci sono solo dove KMule gira su Linux con il suo helper,
-quindi non per un KMule locale su Windows o macOS. La finestra è stata provata su
-Linux; il pacchetto macOS è solo stato compilato, mai avviato.
+quindi non per un KMule locale su Windows o macOS. Il client è stato provato su
+Windows e Linux; il pacchetto macOS è solo stato compilato, mai avviato.
 
 ## Sonarr, Radarr e simili
 

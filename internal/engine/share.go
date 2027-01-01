@@ -2,6 +2,8 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -286,8 +288,13 @@ func (e *Engine) scanShares() (unsettled bool) {
 		if err != nil {
 			continue
 		}
-		hash, set, aich, n, err := ed2k.HashReaderAICH(file, nil)
+		hash, set, aich, n, err := ed2k.HashReaderAICH(stopReader{file, e.stop}, nil)
 		file.Close()
+		select {
+		case <-e.stop:
+			return false
+		default:
+		}
 		changed := true // while it was read: it is still being written
 		if fi, err := os.Stat(f.path); err == nil {
 			changed = fi.Size() != f.size || fi.ModTime().UnixNano() != f.mtime
@@ -414,4 +421,20 @@ func (e *Engine) lookupOffered(h ed2k.Hash) *offered {
 		}}
 	}
 	return nil
+}
+
+// stopReader ends a read when KMule stops, so that hashing a large file
+// does not hold the stop back.
+type stopReader struct {
+	r    io.Reader
+	stop <-chan struct{}
+}
+
+func (s stopReader) Read(p []byte) (int, error) {
+	select {
+	case <-s.stop:
+		return 0, errors.New("stopping")
+	default:
+		return s.r.Read(p)
+	}
 }

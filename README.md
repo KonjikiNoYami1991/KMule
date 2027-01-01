@@ -243,9 +243,10 @@ Known limits, which matter on the real network:
 ## Installation
 
 **The command builder.** [`docs/index.html`](docs/index.html) is a page that
-writes the commands below for you: where KMule goes (Proxmox LXC, Docker, VM or
-server), new installation or update, the options, and the folders and drives to
-use. Its commands download the repository by themselves (the one-command form
+writes the commands below for you: where KMule goes (Proxmox LXC, Docker with
+notes for Synology, QNAP and UGREEN, a Linux VM, server or Raspberry Pi, the
+desktop client), installation, update or removal, the options, and the folders
+and drives to use. Its commands download the repository by themselves (the one-command form
 below); a tick switches to a clone that is on the machine already. Open the file
 in a browser: it works from your disk, sends nothing anywhere and is not
 published.
@@ -258,6 +259,7 @@ switch on Windows, and the VPN page says so; no service either. The notes in
 the package ([`windows/README.txt`](windows/README.txt)) have the rest. Not yet
 tried in real use on Windows.
 
+<!-- private:start -->
 **One command on a machine without a browser.** While the repository is private
 there is no anonymous link, so the command asks for a GitHub token at a hidden
 prompt, downloads the repository into `/root/kmule` and starts the installer.
@@ -270,6 +272,18 @@ after the script the same arguments as below (`--mount ...`, or `--update <CTID>
 bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
   ./proxmox/create-kmule-lxc.sh
 ```
+<!-- private:end -->
+<!-- public:
+**One command on a machine without a browser.** The command downloads the
+repository into `/root/kmule` and starts the installer; nothing has to be copied
+to the machine first. Add after the script the same arguments as below
+(`--mount ...`, or `--update <CTID>` to update):
+
+```bash
+bash -c 'set -o pipefail; mkdir -p "$0" && curl -fsSL "https://github.com/$1/archive/refs/heads/main.tar.gz" | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
+  ./proxmox/create-kmule-lxc.sh
+```
+-->
 
 **Proxmox LXC** (on the Proxmox host, as root, from the repository's folder):
 
@@ -283,6 +297,9 @@ bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p
 ./proxmox/create-kmule-lxc.sh --add-mounts <CTID> --mount /tank/media:/mnt/media:ro
 # update an existing container after `git pull` (or after the download above):
 ./proxmox/create-kmule-lxc.sh --update <CTID>
+# remove KMule from a container; the container, its settings and downloads stay
+# (--purge removes the settings too):
+./proxmox/create-kmule-lxc.sh --uninstall <CTID>
 ```
 
 The script creates an unprivileged Debian 13 container, builds KMule inside it and
@@ -315,7 +332,8 @@ and changes nothing. Not tried on a real Proxmox host or with a real USB drive:
 the drive script was run on test images (ext4), the container steps against a
 stand-in for `pct`.
 
-**Debian/Ubuntu VM or server** (also inside an existing LXC), as root:
+**Linux: VM, server, Raspberry Pi** (also inside an existing LXC), as root,
+from the repository's folder:
 
 ```bash
 ./install.sh
@@ -323,19 +341,49 @@ stand-in for `pct`.
 KMULE_DOWNLOADS=/path/to/downloads KMULE_SHARE=/path/to/share:/another ./install.sh
 # a physical drive, mounted now and at every boot, as the downloads folder:
 ./install.sh --mount UUID=1234-ABCD:/mnt/usb:downloads
+# remove the program and its services; settings and downloads stay:
+./install.sh --uninstall
+# the settings too (downloads and shared folders are never deleted):
+./install.sh --uninstall --purge
 ```
 
-Running it again rebuilds and restarts KMule and keeps settings and data. It needs
-Go 1.24 or newer: it uses the distribution's package when that is new enough
-(Debian 13), otherwise it downloads the current Go from go.dev and checks its
-SHA-256.
+Running it again is the update: it rebuilds and restarts KMule and keeps
+settings and data. The same script serves these systems:
 
-**Docker** (Synology Container Manager and similar), from the root of the repository:
+| System | Service | Tried |
+|---|---|---|
+| Debian 12 and 13, Ubuntu 24.04 | systemd | yes, x86-64 |
+| Fedora, Rocky Linux 9 (the RHEL family) | systemd | yes, x86-64 |
+| Arch | systemd | yes, x86-64 |
+| openSUSE Leap 15.6 and Tumbleweed | systemd | yes, x86-64 |
+| Alpine 3.20 and 3.22 | OpenRC | yes, x86-64 (`apk add bash` first) |
+| Raspberry Pi OS, arm64, 32-bit ARM | systemd | the program starts under emulation (arm64, ARMv6); the installer was not run there |
+
+"Tried" means install, update, removal and a second install in a container
+with the system's own service manager running, not on real hardware. The
+script needs Go 1.24 or newer to build: it takes the system's package when
+that is new enough, otherwise the current Go from go.dev, checked against its
+SHA-256. Where `firewalld` or `ufw` is in force it opens the web port and the
+two eD2K ports, and closes them again on removal (`KMULE_FIREWALL=0` leaves
+the firewall alone; this part has not been run against a real firewall). On
+the RHEL family OpenVPN, needed only for the VPN support, comes from EPEL.
+Other systems (the BSDs, a Linux without one of those package managers) are
+not supported by the script; `go build ./cmd/kmule` still gives the program.
+
+**Windows and macOS.** There is no installer and no ready-made download: the
+[desktop client](#desktop-client) is built from the source with
+`./scripts/build-desktop.sh`, and the builder writes that command too.
+
+**Docker** (a NAS or any machine with Docker and Compose), from the root of the repository:
 
 ```bash
 mkdir -p data/kmule/state data/kmule/downloads data/kmule/shared
 docker compose -f docker/kmule/compose.yaml up -d --build
 docker compose -f docker/kmule/compose.yaml logs kmule   # shows the setup code
+# update: fetch the new source, then
+docker compose -f docker/kmule/compose.yaml up -d --build
+# remove the container and its image; the data folders stay:
+docker compose -f docker/kmule/compose.yaml down --rmi local
 ```
 
 The container runs as user `1000:1000` unless `KMULE_UID` and `KMULE_GID` say
@@ -344,6 +392,15 @@ volume mounted on `/shared` in `docker/kmule/compose.yaml`. For other folders,
 each with the place you choose inside the container, the builder writes a
 `mounts.yaml` that is given to `docker compose` with a second `-f`; a physical
 drive is first mounted on the Docker host with `scripts/mount-disk.sh`.
+
+The image is built on the machine itself, for its own processor (the first
+time Docker downloads the Go image, about 300 MB). On a NAS the commands go in
+over SSH; the builder has the steps for each. Synology offers Container Manager
+for DSM 7.2 on the models it lists, and not on others such as the DS218. On
+QNAP models with a 32-bit ARM processor some containers do not run, and QNAP
+names the 32K memory pages of several models as the cause. UGREEN NAS with
+UGOS Pro have a Docker app. None of the three has been tried on a real device:
+the Docker path was run on an x86-64 Linux machine only.
 
 ## First start
 
@@ -860,9 +917,10 @@ Limiti noti, che sulla rete vera contano:
 ## Installazione
 
 **Il costruttore di comandi.** [`docs/index.html`](docs/index.html) è una pagina
-che scrive per te i comandi qui sotto: dove va KMule (Proxmox LXC, Docker, VM o
-server), nuova installazione o aggiornamento, le opzioni, le cartelle e i dischi
-da usare. I suoi comandi scaricano il repository da soli (la forma a un solo
+che scrive per te i comandi qui sotto: dove va KMule (Proxmox LXC, Docker con le
+note per Synology, QNAP e UGREEN, una VM, un server o un Raspberry Pi con Linux,
+il client desktop), installazione, aggiornamento o rimozione, le opzioni, le
+cartelle e i dischi da usare. I suoi comandi scaricano il repository da soli (la forma a un solo
 comando qui sotto); una spunta passa a un clone già presente sulla macchina.
 Apri il file in un browser: funziona dal tuo disco, non manda nulla da nessuna
 parte e non è pubblicata.
@@ -875,6 +933,7 @@ né kill switch, e la pagina VPN lo dice; nemmeno il servizio. Il resto è nelle
 note del pacchetto ([`windows/LEGGIMI.txt`](windows/LEGGIMI.txt)). Non ancora
 provata nell'uso reale su Windows.
 
+<!-- private:start -->
 **Un solo comando su una macchina senza browser.** Finché il repository è
 privato non esiste un link anonimo, quindi il comando chiede un token GitHub con
 un prompt nascosto, scarica il repository in `/root/kmule` e avvia
@@ -888,6 +947,18 @@ oppure `--update <CTID>` per aggiornare):
 bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p "$0" && curl -fsSL -K - "https://api.github.com/repos/$1/tarball/main" <<< "header = \"Authorization: Bearer $T\"" | tar -xz --strip-components=1 -C "$0" && unset T && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
   ./proxmox/create-kmule-lxc.sh
 ```
+<!-- private:end -->
+<!-- public:
+**Un solo comando su una macchina senza browser.** Il comando scarica il
+repository in `/root/kmule` e avvia l'installazione; non devi copiare nulla
+sulla macchina prima. Aggiungi dopo lo script gli stessi argomenti di sotto
+(`--mount ...`, oppure `--update <CTID>` per aggiornare):
+
+```bash
+bash -c 'set -o pipefail; mkdir -p "$0" && curl -fsSL "https://github.com/$1/archive/refs/heads/main.tar.gz" | tar -xz --strip-components=1 -C "$0" && cd "$0" && shift && exec "$@"' /root/kmule KonjikiNoYami1991/KMule \
+  ./proxmox/create-kmule-lxc.sh
+```
+-->
 
 **Proxmox LXC** (sull'host Proxmox, come root, dalla cartella del repository):
 
@@ -901,6 +972,9 @@ bash -c 'set -o pipefail; read -rsp "GitHub token: " T </dev/tty; echo; mkdir -p
 ./proxmox/create-kmule-lxc.sh --add-mounts <CTID> --mount /tank/media:/mnt/media:ro
 # aggiornare un container esistente dopo `git pull` (o dopo lo scaricamento qui sopra):
 ./proxmox/create-kmule-lxc.sh --update <CTID>
+# togliere KMule da un container; il container, le impostazioni e i download
+# restano (--purge toglie anche le impostazioni):
+./proxmox/create-kmule-lxc.sh --uninstall <CTID>
 ```
 
 Lo script crea un container Debian 13 non privilegiato, ci compila KMule dentro e
@@ -933,7 +1007,8 @@ nulla. Non provato su un vero host Proxmox né con un vero disco USB: lo script
 dei dischi è stato eseguito su immagini di prova (ext4), i passi del container
 contro un sostituto di `pct`.
 
-**VM o server Debian/Ubuntu** (anche dentro un LXC esistente), come root:
+**Linux: VM, server, Raspberry Pi** (anche dentro un LXC esistente), come root,
+dalla cartella del repository:
 
 ```bash
 ./install.sh
@@ -941,19 +1016,50 @@ contro un sostituto di `pct`.
 KMULE_DOWNLOADS=/percorso/download KMULE_SHARE=/percorso/condivisa:/un/altro ./install.sh
 # un disco fisico, montato ora e a ogni avvio, come cartella dei download:
 ./install.sh --mount UUID=1234-ABCD:/mnt/usb:downloads
+# togliere il programma e i suoi servizi; impostazioni e download restano:
+./install.sh --uninstall
+# anche le impostazioni (download e cartelle condivise non vengono mai cancellati):
+./install.sh --uninstall --purge
 ```
 
-Rilanciandolo ricompila e riavvia KMule, e conserva impostazioni e dati. Serve Go
-1.24 o successivo: usa il pacchetto della distribuzione quando è abbastanza
-recente (Debian 13), altrimenti scarica il Go attuale da go.dev e ne controlla lo
-SHA-256.
+Rilanciarlo è l'aggiornamento: ricompila e riavvia KMule, e conserva
+impostazioni e dati. Lo stesso script serve questi sistemi:
 
-**Docker** (Synology Container Manager e simili), dalla radice del repository:
+| Sistema | Servizio | Provato |
+|---|---|---|
+| Debian 12 e 13, Ubuntu 24.04 | systemd | sì, x86-64 |
+| Fedora, Rocky Linux 9 (la famiglia RHEL) | systemd | sì, x86-64 |
+| Arch | systemd | sì, x86-64 |
+| openSUSE Leap 15.6 e Tumbleweed | systemd | sì, x86-64 |
+| Alpine 3.20 e 3.22 | OpenRC | sì, x86-64 (prima `apk add bash`) |
+| Raspberry Pi OS, arm64, ARM a 32 bit | systemd | il programma parte in emulazione (arm64, ARMv6); lo script di installazione lì non è stato eseguito |
+
+"Provato" vuol dire installazione, aggiornamento, rimozione e una seconda
+installazione in un container con il gestore dei servizi del sistema in
+funzione, non su hardware vero. Per compilare serve Go 1.24 o successivo: lo
+script usa il pacchetto del sistema quando è abbastanza recente, altrimenti il
+Go attuale da go.dev, controllato con il suo SHA-256. Dove è attivo `firewalld`
+o `ufw` apre la porta web e le due porte eD2K, e le richiude alla rimozione
+(`KMULE_FIREWALL=0` lascia stare il firewall; questa parte non è stata eseguita
+contro un firewall vero). Sulla famiglia RHEL OpenVPN, che serve solo per il
+supporto VPN, arriva da EPEL. Altri sistemi (i BSD, un Linux senza uno di quei
+gestori di pacchetti) non sono supportati dallo script; `go build ./cmd/kmule`
+dà comunque il programma.
+
+**Windows e macOS.** Non c'è un installatore né un download pronto: il
+[client desktop](#client-desktop) si costruisce dal sorgente con
+`./scripts/build-desktop.sh`, e il costruttore scrive anche quel comando.
+
+**Docker** (un NAS o qualsiasi macchina con Docker e Compose), dalla radice del repository:
 
 ```bash
 mkdir -p data/kmule/state data/kmule/downloads data/kmule/shared
 docker compose -f docker/kmule/compose.yaml up -d --build
 docker compose -f docker/kmule/compose.yaml logs kmule   # mostra il codice di configurazione
+# aggiornare: scarica il nuovo sorgente, poi
+docker compose -f docker/kmule/compose.yaml up -d --build
+# togliere il container e la sua immagine; le cartelle dei dati restano:
+docker compose -f docker/kmule/compose.yaml down --rmi local
 ```
 
 Il container gira come utente `1000:1000`, salvo indicazione diversa in
@@ -963,6 +1069,16 @@ cartella da condividere è il volume montato su `/shared` in
 che scegli tu, il costruttore scrive un `mounts.yaml` da passare a
 `docker compose` con un secondo `-f`; un disco fisico viene prima montato
 sull'host Docker con `scripts/mount-disk.sh`.
+
+L'immagine viene costruita sulla macchina stessa, per il suo processore (la
+prima volta Docker scarica l'immagine di Go, circa 300 MB). Su un NAS i comandi
+si danno via SSH; il costruttore ha i passi per ognuno. Synology offre Container
+Manager per DSM 7.2 sui modelli che elenca, e non su altri come il DS218. Sui
+modelli QNAP con processore ARM a 32 bit alcuni container non partono, e QNAP
+indica come causa le pagine di memoria da 32K di diversi modelli. I NAS UGREEN
+con UGOS Pro hanno un'app Docker. Nessuno dei tre è stato provato su un
+dispositivo vero: il percorso Docker è stato eseguito solo su una macchina
+Linux x86-64.
 
 ## Primo avvio
 

@@ -90,6 +90,7 @@ type Engine struct {
 	upLast                        int64
 	extraSlots, underUse, fullUse int // slots added because the others are slow, and the seconds counted toward a change
 	limiter                       *limiter
+	bg                            sync.WaitGroup // background work that writes in the data folder
 	callbacks                     map[uint32]ed2k.Hash
 	busyAddrs                     map[string]bool
 
@@ -267,7 +268,8 @@ func (e *Engine) Start() error {
 	go e.vpnLoop()
 	go e.acceptLoop()
 	e.startServerUDP()
-	go e.shareLoop()
+	e.bg.Add(1)
+	go func() { defer e.bg.Done(); e.shareLoop() }()
 	go e.serverLoop()
 	go e.srvSourceLoop()
 	go e.tickLoop()
@@ -302,6 +304,10 @@ func (e *Engine) Stop() {
 		d.close()
 	}
 	e.mu.Unlock()
+	// The scan of the shared folders writes its results: it must be over
+	// before the data folder is anyone else's. A file being hashed is given
+	// up at its next read.
+	e.bg.Wait()
 	e.credits.save(e.path("credits.json"))
 	e.saveSharePrefs()
 	e.saveBans()

@@ -6,7 +6,13 @@
 #   ./proxmox/create-kmule-lxc.sh [--mount SPEC]...
 #   ./proxmox/create-kmule-lxc.sh --update CTID
 #   ./proxmox/create-kmule-lxc.sh --add-mounts CTID --mount SPEC [--mount SPEC]...
+#   ./proxmox/create-kmule-lxc.sh --uninstall CTID [--purge]
 #   ./proxmox/create-kmule-lxc.sh --list-disks
+#
+# --uninstall removes KMule from the container and leaves the container, the
+# settings, the downloads and the mounts as they are; --purge removes the
+# settings too. Nothing here ever destroys a container: "pct destroy" does,
+# and it deletes the downloads kept on the container's own disk with it.
 #
 # docs/index.html in this repository is a page that writes these commands
 # for you: open it in a browser.
@@ -67,12 +73,14 @@ run() { if [ -n "${DRY_RUN:-}" ]; then printf 'would run: %s\n' "$*"; else "$@";
 MOUNTS=()
 MODE=create
 TARGET=
+PURGE=
 while [ $# -gt 0 ]; do
   case "$1" in
     --mount) [ -n "${2:-}" ] || die "--mount needs SOURCE:DESTINATION"; MOUNTS+=("$2"); shift 2 ;;
-    --update|--add-mounts) MODE=${1#--}; TARGET=${2:-}; [ -n "$TARGET" ] || die "usage: $0 $1 <CTID>"; shift 2 ;;
+    --update|--add-mounts|--uninstall) MODE=${1#--}; TARGET=${2:-}; [ -n "$TARGET" ] || die "usage: $0 $1 <CTID>"; shift 2 ;;
+    --purge) PURGE=--purge; shift ;;
     --list-disks) exec "$REPO/scripts/mount-disk.sh" --list ;;
-    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
@@ -168,6 +176,16 @@ if [ "$MODE" = add-mounts ]; then
   [ -z "$SHARE_DESTS" ] || echo "  add to the Sharing page: ${SHARE_DESTS//:/, }"
   exit 0
 fi
+
+if [ "$MODE" = uninstall ]; then
+  case "$TARGET" in ''|*[!0-9]*) die "the container is named by its number" ;; esac
+  pct push "$TARGET" "$REPO/install.sh" /root/kmule-install.sh
+  pct exec "$TARGET" -- bash /root/kmule-install.sh --uninstall $PURGE
+  pct exec "$TARGET" -- rm -rf /root/kmule-install.sh /root/kmule-src /root/kmule-src.tar.gz
+  echo "Container $TARGET itself was left as it is."
+  exit 0
+fi
+[ -z "$PURGE" ] || die "--purge goes with --uninstall"
 
 if [ "$MODE" = update ]; then set -- --update "$TARGET"; fi
 if [ "${1:-}" = "--update" ]; then
